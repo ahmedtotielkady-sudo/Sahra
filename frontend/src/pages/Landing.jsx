@@ -80,7 +80,11 @@ export default function Landing() {
             </div>
             <h1 className="font-logo text-5xl md:text-6xl leading-none gold-text mb-2">{settings.appName}</h1>
             <p className="text-[11px] tracking-[0.45em] text-amber-200/60 font-semibold">SAHRA LIVE</p>
-            <p className="text-sm text-white/45 mt-4 leading-relaxed">{settings.tagline}</p>\n            <button type="button" aria-label="دخول المالك" onClick={() => { setOwnerMode(v => !v); setMode('login'); setError(''); setSuccess('') }} className="mt-3 inline-flex items-center gap-1.5 rounded-full px-2 py-1 text-[10px] text-white/20 hover:text-amber-200/70 transition">\n              <ShieldCheck size={12} />\n              {ownerMode ? 'إغلاق مدخل المالك' : ' '}\n            </button>
+            <p className="text-sm text-white/45 mt-4 leading-relaxed">{settings.tagline}</p>
+            <button type="button" aria-label="دخول المالك" onClick={() => { setOwnerMode(v => !v); setMode('login'); setError(''); setSuccess('') }} className="mt-3 inline-flex items-center gap-1.5 rounded-full px-2 py-1 text-[10px] text-white/20 hover:text-amber-200/70 transition">
+              <ShieldCheck size={12} />
+              {ownerMode ? 'إغلاق مدخل المالك' : ' '}
+            </button>
           </div>
 
           <form onSubmit={submit} className="animate-fade-up" style={{ animationDelay: '120ms' }}>
