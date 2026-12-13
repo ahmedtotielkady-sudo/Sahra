@@ -37,10 +37,16 @@ const loginSchema = z.object({ email: z.string().email().max(254), password: z.s
 const tokenFor = user => jwt.sign({ sub: user.id, role: user.role }, process.env.JWT_SECRET, { expiresIn: '12h', issuer: 'sahra-api', audience: 'sahra-app' });
 const publicUser = user => ({ id: user.id, email: user.email, displayName: user.displayName, role: user.role });
 
-function requireAuth(req, res, next) {
-  const token = (req.headers.authorization || '').replace(/^Bearer\s+/i, '');
-  try { req.claims = jwt.verify(token, process.env.JWT_SECRET, { issuer: 'sahra-api', audience: 'sahra-app' }); next(); }
-  catch { res.status(401).json({ error: 'UNAUTHORIZED' }); }
+async function requireAuth(req, res, next) {
+  const token = (req.headers.authorization || '').replace(/^Bearer\\s+/i, '');
+  try {
+    const claims = jwt.verify(token, process.env.JWT_SECRET, { issuer: 'sahra-api', audience: 'sahra-app' });
+    const user = await User.findById(claims.sub);
+    if (!user || !user.active) return res.status(401).json({ error: 'UNAUTHORIZED' });
+    // Use the current database role, not a stale role embedded in a JWT.
+    req.claims = { ...claims, role: user.role };
+    next();
+  } catch { res.status(401).json({ error: 'UNAUTHORIZED' }); }
 }
 
 app.get('/api/health', (_req, res) => res.json({ ok: true, service: 'sahra-api' }));
