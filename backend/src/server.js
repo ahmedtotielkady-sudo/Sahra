@@ -8,6 +8,7 @@ import jwt from 'jsonwebtoken';
 import bcrypt from 'bcryptjs';
 import { z } from 'zod';
 import { mountWalletRoutes } from './wallet.js';
+import { mountDataRoutes } from './data.js';
 
 const required = ['MONGODB_URI', 'JWT_SECRET'];
 for (const key of required) if (!process.env[key]) throw new Error(`Missing required environment variable: ${key}`);
@@ -52,6 +53,7 @@ async function requireAuth(req, res, next) {
 app.get('/api/health', (_req, res) => res.json({ ok: true, service: 'sahra-api' }));
 
 mountWalletRoutes(app, { requireAuth });
+mountDataRoutes(app, { requireAuth });
 
 app.post('/api/auth/register', async (req, res, next) => {
   try {
@@ -97,6 +99,7 @@ app.post('/api/auth/bootstrap-owner', async (req, res, next) => {
 app.use((err, _req, res, _next) => {
   if (err instanceof z.ZodError) return res.status(400).json({ error: 'VALIDATION_ERROR', details: err.issues.map(x => ({ path: x.path, message: x.message })) });
   if (err?.code === 11000) return res.status(409).json({ error: 'DUPLICATE' });
+  if (Number.isInteger(err?.status) && err.status >= 400 && err.status < 500) return res.status(err.status).json({ error: err.message });
   console.error('[sahra-api]', err);
   res.status(500).json({ error: 'INTERNAL_ERROR' });
 });
