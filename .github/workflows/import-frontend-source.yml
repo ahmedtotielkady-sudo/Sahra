@@ -31,6 +31,8 @@ jobs:
         uses: actions/setup-node@v4
         with:
           node-version: 22
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
 
       - name: Extract uploaded source archive
         shell: bash
@@ -46,13 +48,18 @@ jobs:
           mkdir -p frontend
           cp -a "$ROOT"/. frontend/
           rm -f frontend/.env
-          echo "Imported $(find frontend -type f | wc -l) frontend files"
+          rm -rf frontend/node_modules frontend/dist
+          echo "Imported $(find frontend -type f -not -path '*/node_modules/*' -not -path '*/dist/*' | wc -l) source files"
 
       - name: Install and build frontend
         working-directory: frontend
         run: |
-          npm install
+          npm ci
           npm run build
+
+      - name: Remove generated files from Git index
+        run: |
+          git rm -r --cached --ignore-unmatch frontend/node_modules frontend/dist
 
       - name: Commit extracted frontend
         run: |
@@ -60,8 +67,8 @@ jobs:
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git add frontend
           if git diff --cached --quiet; then
-            echo "No frontend changes to commit"
+            echo "No frontend source changes to commit"
           else
-            git commit -m "chore(frontend): import Sahra source archive"
+            git commit -m "chore(frontend): import Sahra source without build artifacts"
             git push origin HEAD:migration/sahra-independent-backend
           fi
