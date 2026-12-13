@@ -6,11 +6,11 @@ import cors from 'cors';
 import rateLimit from 'express-rate-limit';
 import jwt from 'jsonwebtoken';
 import bcrypt from 'bcryptjs';
-import { timingSafeEqual } from 'node:crypto';
 import { z } from 'zod';
 import { mountWalletRoutes } from './wallet.js';
 import { mountDataRoutes, roomPermission } from './data.js';
 import { mountLiveKitRoutes } from './livekit.js';
+import { matchesBootstrapSecret } from './security.js';
 
 const required = ['MONGODB_URI', 'JWT_SECRET'];
 for (const key of required) if (!process.env[key]) throw new Error(`Missing required environment variable: ${key}`);
@@ -30,13 +30,6 @@ const ownerBootstrapLimiter = rateLimit({
   legacyHeaders: false,
   message: { error: 'TOO_MANY_BOOTSTRAP_ATTEMPTS' }
 });
-function matchesBootstrapSecret(supplied, expected) {
-  if (typeof supplied !== 'string' || typeof expected !== 'string') return false;
-  const a = Buffer.from(supplied);
-  const b = Buffer.from(expected);
-  return a.length === b.length && timingSafeEqual(a, b);
-}
-
 const userSchema = new mongoose.Schema({
   email: { type: String, required: true, unique: true, lowercase: true, trim: true },
   displayName: { type: String, required: true, trim: true, maxlength: 60 },
