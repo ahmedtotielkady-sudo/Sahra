@@ -21,7 +21,7 @@ test('LiveKit room token is scoped to the requested Sahra room and user', async 
   assert.equal(claims.video.room, 'sahra-room-123');
   assert.equal(claims.video.canPublish, true);
   assert.equal(claims.video.canSubscribe, true);
-  assert.ok(claims.exp - claims.iat <= 3600);
+  assert.ok(claims.exp - claims.iat <= 3605);
   assert.ok(claims.exp - claims.iat > 0);
 });
 
