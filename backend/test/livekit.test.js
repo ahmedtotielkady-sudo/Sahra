@@ -8,6 +8,7 @@ function decodePayload(token) {
 }
 
 test('LiveKit room token is scoped to the requested Sahra room and user', async () => {
+  const now = Math.floor(Date.now() / 1000);
   const token = await createRoomToken({
     roomId: 'room-123',
     userId: 'user-456',
@@ -21,8 +22,8 @@ test('LiveKit room token is scoped to the requested Sahra room and user', async 
   assert.equal(claims.video.room, 'sahra-room-123');
   assert.equal(claims.video.canPublish, true);
   assert.equal(claims.video.canSubscribe, true);
-  assert.ok(claims.exp - claims.iat <= 3605);
-  assert.ok(claims.exp - claims.iat > 0);
+  assert.ok(claims.exp <= now + 3605, 'token expiry must be no more than one hour ahead (with clock tolerance)');
+  assert.ok(claims.exp > now, 'token must not already be expired');
 });
 
 test('LiveKit tokens for different users have distinct identities', async () => {
