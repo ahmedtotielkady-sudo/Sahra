@@ -12,6 +12,7 @@ on:
       - migration/sahra-independent-backend
     paths:
       - 'backend/**'
+      - 'frontend/**'
       - '.github/workflows/sahra-backend.yml'
 
 jobs:
