@@ -13,6 +13,7 @@ const recordSchema = new mongoose.Schema({
   expiresAt: { type: Date, default: null }
 }, { timestamps: true, versionKey: false, strict: 'throw' });
 recordSchema.index({ collection: 1, ownerId: 1, docId: 1 }, { unique: true });
+recordSchema.index({ collection: 1, ownerId: 1, 'data.roomId': 1, createdAt: -1 });
 recordSchema.index({ expiresAt: 1 }, { expireAfterSeconds: 0, sparse: true });
 const Record = mongoose.models.SahraRecord || mongoose.model('SahraRecord', recordSchema);
 
@@ -81,7 +82,7 @@ export function mountDataRoutes(app, { requireAuth }) {
       const { userId } = memberSchema.parse(req.body);
       if (userId === String(req.claims.sub)) return res.status(400).json({ error: 'OWNER_IS_ALREADY_MEMBER' });
       const access = await RoomAccess.findOneAndUpdate(
-        { roomId: req.params.roomId },
+        { roomId: req.params.roomId, ownerId: req.claims.sub },
         { $setOnInsert: { ownerId: req.claims.sub }, $addToSet: { memberIds: new mongoose.Types.ObjectId(userId) } },
         { upsert: true, new: true, runValidators: true }
       ).lean();
