@@ -54,3 +54,17 @@ SAHRA_IMPORT_MODE=staging npm run import:legacy -- /path/to/export/data --apply
 The importer is idempotent: existing `(collection, legacyId)` records are not overwritten. It validates collection names, JSON shape, record IDs, file size, row count, and rejects obvious credential-like fields. It processes records in bounded batches.
 
 Do not run against production. The import is a preservation step only; a separate reviewed migration must map each legacy collection into its final Sahra domain model. In particular, exported `wallet.json` rows are transaction/history snapshots, not an authoritative current balance. Reconcile balances from verified records before any wallet credit is issued.
+
+
+## Authenticated data API — first implementation slice
+
+The backend now mounts `backend/src/data.js`:
+
+- `POST /api/data/:collection` creates a user-owned record.
+- `GET /api/data/:collection` lists the signed-in user's records; optional `id` and bounded `limit` are supported.
+- `PATCH /api/data/:collection/:id` shallow-merges a record owned by the signed-in user.
+- `DELETE /api/data/:collection/:id` deletes only a record owned by the signed-in user.
+
+The initial collection allow-list is `gifts`, `messages`, `packages`, `profiles`, `requests`, `rooms`, and `settings`. This slice deliberately does not expose the legacy `wallet` collection, shared/cross-user rows, arbitrary filters, aggregation, history, batch writes, or secret operations. Sensitive fields such as credentials, role flags, and client-written balances/coin totals are rejected recursively. Record payloads are limited to 48 KiB and list results to 100 rows.
+
+**Compatibility warning:** these are Sahra-owned REST routes, not yet a drop-in replacement for the old `db.js` action transport. Do not switch the frontend to them until the adapter and shared authorization model are implemented and end-to-end tested. This first CRUD slice is intentionally user-scoped; it is not yet sufficient for room-wide chat, public rooms, agency data, or administrative shared views.
