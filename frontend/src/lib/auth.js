@@ -52,7 +52,12 @@ export const auth = {
     return request('/api/auth/login', { email: email.trim().toLowerCase(), password })
   },
 
-  async bootstrapOwner({ email, password, displayName, code } = {}) {\n    if (!email || !password || !displayName || !code) throw apiError('FIELDS_REQUIRED', 400)\n    return request('/api/auth/bootstrap-owner', { email: email.trim().toLowerCase(), password, displayName: displayName.trim() }, { 'x-owner-bootstrap-secret': code })\n  },\n\n  async signUp({ email, password, displayName } = {}) {
+  async bootstrapOwner({ email, password, displayName, code } = {}) {
+    if (!email || !password || !displayName || !code) throw apiError('FIELDS_REQUIRED', 400)
+    return request('/api/auth/bootstrap-owner', { email: email.trim().toLowerCase(), password, displayName: displayName.trim() }, { 'x-owner-bootstrap-secret': code })
+  },
+
+  async signUp({ email, password, displayName } = {}) {
     if (!email || !password || !displayName) throw apiError('FIELDS_REQUIRED', 400)
     return request('/api/auth/register', {
       email: email.trim().toLowerCase(),
