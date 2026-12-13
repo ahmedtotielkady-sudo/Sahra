@@ -13,6 +13,8 @@ const recordSchema = new mongoose.Schema({
   expiresAt: { type: Date, default: null }
 }, { timestamps: true, versionKey: false, strict: 'throw' });
 recordSchema.index({ collection: 1, ownerId: 1, docId: 1 }, { unique: true });
+// Room IDs are used by shared-room and LiveKit routes, so they must be globally unique.
+recordSchema.index({ collection: 1, docId: 1 }, { unique: true, partialFilterExpression: { collection: 'rooms' } });
 recordSchema.index({ collection: 1, ownerId: 1, 'data.roomId': 1, createdAt: -1 });
 recordSchema.index({ expiresAt: 1 }, { expireAfterSeconds: 0, sparse: true });
 const Record = mongoose.models.SahraRecord || mongoose.model('SahraRecord', recordSchema);
