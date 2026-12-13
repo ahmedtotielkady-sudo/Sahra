@@ -74,6 +74,12 @@ Required migration behavior:
 - Test owner, agent, and ordinary-user access boundaries.
 - Do not delete or overwrite the legacy data until the new service passes acceptance tests and a rollback backup exists.
 
-## Build status
+## Build and import status (updated 2026-12-13)
 
-The supplied project build has not yet been verified in this environment. An `npm ci` attempt exceeded the execution time limit, so no successful build result is claimed.
+- GitHub Actions run `49054863647` completed successfully for the frontend import workflow.
+- Source extraction, `npm ci`, and `npm run build` all passed.
+- The post-build cleanup step passed explicit checks that `frontend/node_modules` and `frontend/dist` do not exist.
+- The workflow committed the imported source in commit `764c55c7fd9fd05aad4c44a29eeeb53351ea69b4`.
+- A recursive Git tree inspection of that commit also found no tracked `node_modules/` or `dist/` paths.
+
+This verifies the import/build/cleanup pipeline only. It does not verify a full frontend-to-Sahra API migration, production database import, authentication cutover, room lifecycle, realtime chat, LiveKit microphone connection, or wallet end-to-end behavior. Those remain release gates.
