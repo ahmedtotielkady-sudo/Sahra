@@ -1,0 +1,59 @@
+name: Import Sahra frontend source
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  import-and-build:
+    if: github.ref == 'refs/heads/migration/sahra-independent-backend'
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout migration branch
+        uses: actions/checkout@v4
+        with:
+          ref: migration/sahra-independent-backend
+          token: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+
+      - name: Extract uploaded source archive
+        shell: bash
+        run: |
+          set -euo pipefail
+          ARCHIVE="Sahra-frontend-source-import.zip"
+          test -f "$ARCHIVE"
+          mkdir -p /tmp/sahra-frontend-import
+          unzip -q "$ARCHIVE" -d /tmp/sahra-frontend-import
+          ROOT="/tmp/sahra-frontend-import/Sahra-frontend-source-import"
+          test -f "$ROOT/package.json"
+          test -f "$ROOT/src/App.jsx"
+          mkdir -p frontend
+          cp -a "$ROOT"/. frontend/
+          rm -f frontend/.env
+          echo "Imported $(find frontend -type f | wc -l) frontend files"
+
+      - name: Install and build frontend
+        working-directory: frontend
+        run: |
+          npm ci
+          npm run build
+
+      - name: Commit extracted frontend
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add frontend
+          if git diff --cached --quiet; then
+            echo "No frontend changes to commit"
+          else
+            git commit -m "chore(frontend): import Sahra source archive"
+            git push origin HEAD:migration/sahra-independent-backend
+          fi
