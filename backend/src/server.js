@@ -28,6 +28,7 @@ const userSchema = new mongoose.Schema({
   legacyUserId: { type: String, index: true, sparse: true },
   active: { type: Boolean, default: true }
 }, { timestamps: true, strict: 'throw' });
+userSchema.index({ role: 1 }, { unique: true, partialFilterExpression: { role: 'owner' } });
 const User = mongoose.model('User', userSchema);
 
 const registerSchema = z.object({ email: z.string().email().max(254), displayName: z.string().trim().min(2).max(60), password: z.string().min(10).max(128) });
@@ -93,4 +94,7 @@ app.use((err, _req, res, _next) => {
 
 const port = Number(process.env.PORT || 3000);
 await mongoose.connect(process.env.MONGODB_URI);
+// Build the partial unique index before accepting traffic: concurrent bootstrap
+// requests must never be able to create two owner accounts.
+await User.init();
 app.listen(port, '0.0.0.0', () => console.log(`Sahra API listening on ${port}`));
