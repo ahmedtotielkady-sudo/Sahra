@@ -22,7 +22,7 @@ const writeSchema = z.object({
   expiresAt: z.string().datetime().optional()
 }).strict();
 
-function validateData(data) {
+export function validateData(data) {
   const json = JSON.stringify(data);
   if (!json || Buffer.byteLength(json, 'utf8') > MAX_DOC_BYTES) {
     const err = new Error('DOCUMENT_TOO_LARGE'); err.status = 413; throw err;
