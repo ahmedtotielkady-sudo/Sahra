@@ -35,3 +35,22 @@ Do not point the current frontend at this API until the compatibility API and mi
 ### Important deployment prerequisite
 
 MongoDB transactions require a replica set or sharded cluster. A standalone MongoDB server will reject the wallet adjustment transaction. Configure a replica-set-capable MongoDB deployment before enabling this endpoint. The wallet routes have not yet been run against a live database, and no existing exported wallet rows have been imported. Do not use this initial adjustment endpoint as the final recharge/payment integration: payment verification, agency rules, host salary, refunds, and domain-specific audit metadata still need dedicated server-side workflows.
+
+
+## Legacy export importer (staging snapshots only)
+
+The supplied export contains JSON collections named `gifts`, `messages`, `packages`, `profiles`, `requests`, `rooms`, `settings`, and `wallet`. The importer stores these as immutable legacy snapshots in the `LegacyRecord` collection, keyed by original collection and record ID. It does not create login accounts, grant owner privileges, or turn exported wallet rows into spendable balances.
+
+Dry-run (default):
+```sh
+npm run import:legacy -- /path/to/export/data
+```
+
+Apply only to a staging database:
+```sh
+SAHRA_IMPORT_MODE=staging npm run import:legacy -- /path/to/export/data --apply
+```
+
+The importer is idempotent: existing `(collection, legacyId)` records are not overwritten. It validates collection names, JSON shape, record IDs, file size, row count, and rejects obvious credential-like fields. It processes records in bounded batches.
+
+Do not run against production. The import is a preservation step only; a separate reviewed migration must map each legacy collection into its final Sahra domain model. In particular, exported `wallet.json` rows are transaction/history snapshots, not an authoritative current balance. Reconcile balances from verified records before any wallet credit is issued.
