@@ -1,0 +1,79 @@
+# Sahra independent-backend migration audit
+
+Date: 2026-12-13
+Base branch: `main`
+Base commit: `27d4d29512515be9f18dff70f19f4bae1ce06aa0`
+
+## Status
+
+This is an audit and migration plan only. No production service has been replaced, no user data has been imported into a new database, and no live app has been changed.
+
+## Findings from the supplied export
+
+- The frontend is a Vite + React application.
+- The runtime platform SDK is spread through `src/lib/`, not limited to branding.
+- Authentication uses platform-hosted modal and API endpoints.
+- CRUD requests use `POST {VITE_API_BASE}/api/app/{VITE_PROJECT_ID}/data`.
+- Realtime uses a Supabase client and platform-issued tokens.
+- File uploads/downloads, audio, push, payments, messaging, team, triggers, AI, and other capabilities call platform API routes.
+- The export includes data snapshots and stored media. The export README states that passwords are not included.
+
+## Data snapshot inventory
+
+| Collection | Records |
+|---|---:|
+| gifts | 8 |
+| messages | 4 |
+| packages | 1 |
+| profiles | 3 |
+| requests | 12 |
+| rooms | 3 |
+| settings | 1 |
+| wallet | 15 |
+
+Additional export files: people/users.csv, people/team.csv, people/groups.csv, and files/index.csv with stored media under files/.
+
+## Critical identity migration constraint
+
+The export contains profile records and user identifiers, but does not contain password hashes or reusable credentials. The owner profile is present in the profiles snapshot, while the team.csv snapshot has no team login rows. Do not attempt to recreate passwords, silently grant owner access based only on a client-side ID, or expose imported private records.
+
+Required migration behavior:
+1. Preserve each legacy user ID as `legacyUserId`.
+2. Create a new account identity and require password reset / invitation flow.
+3. Link the new identity to the legacy profile only after verified email ownership or an administrator-approved recovery process.
+4. Bootstrap the owner through a one-time server-side setup secret stored only in deployment secrets; never ship it in Vite variables.
+5. Re-issue all sessions and revoke old platform sessions after cutover.
+
+## Required replacement architecture
+
+- Backend: Node.js + Express (or Fastify), server-side validation, rate limits, secure password hashing, JWT/session rotation, role checks, and audit logs.
+- Database: MongoDB with unique indexes and transactions for wallet/coin mutations; wallet balance changes must be ledger-backed and idempotent.
+- Realtime: Socket.IO or a dedicated realtime provider controlled by Sahra. Authorize every room/channel subscription on the server.
+- File storage: private object storage with signed upload/download URLs; migrate file references from platform URLs to Sahra-owned object keys.
+- Payments: do not copy old payment state into a new provider as proof of payment. Reconcile historical records and configure a new provider separately.
+- Secrets: all database, JWT, storage, and provider secrets stay on the server. No service-role key or private secret may use a `VITE_` variable.
+
+## Frontend migration order
+
+1. Introduce a Sahra-owned API client and server contract.
+2. Replace `src/lib/auth.js` and `auth-modal.js` with Sahra registration, login, reset, and owner bootstrap.
+3. Replace `src/lib/db.js` with a compatibility adapter implementing the exact CRUD operations used by app hooks/pages; preserve filters, sorting, pagination, and shared/private access semantics.
+4. Replace realtime token issuance and subscriptions.
+5. Replace storage, audio, push, messaging, payments, team, triggers, and auxiliary platform routes as individually required by actual app imports.
+6. Remove platform-only host bridge, visitor checks, badge/branding injection, analytics/error reporting, and platform-specific OAuth flows.
+7. Migrate media URLs and verify all pages against the new API.
+8. Run build, automated tests, authorization tests, wallet concurrency/idempotency tests, and a staged data import before cutover.
+
+## Non-negotiable data safety checks
+
+- Keep the original export immutable.
+- Import into a separate staging database first.
+- Compare record counts and stable IDs before and after import.
+- Preserve timestamps, ownership, visibility, group IDs, and media references.
+- Verify wallet totals and each ledger entry; never derive balances by summing arbitrary client-supplied values.
+- Test owner, agent, and ordinary-user access boundaries.
+- Do not delete or overwrite the legacy data until the new service passes acceptance tests and a rollback backup exists.
+
+## Build status
+
+The supplied project build has not yet been verified in this environment. An `npm ci` attempt exceeded the execution time limit, so no successful build result is claimed.
