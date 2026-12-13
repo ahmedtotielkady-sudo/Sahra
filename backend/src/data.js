@@ -29,7 +29,7 @@ const RoomAccess = mongoose.models.SahraRoomAccess || mongoose.model('SahraRoomA
 const memberSchema = z.object({ userId: z.string().regex(/^[a-f0-9]{24}$/i) }).strict();
 const roomMessageSchema = z.object({ text: z.string().trim().min(1).max(2000) }).strict();
 
-async function roomPermission(roomId, userId) {
+export async function roomPermission(roomId, userId) {
   const room = await Record.findOne({ collection: 'rooms', docId: roomId }).lean();
   if (!room) return { allowed: false, room: null, owner: false };
   if (String(room.ownerId) === String(userId)) return { allowed: true, room, owner: true };
