@@ -23,13 +23,13 @@ function apiError(code, status) {
   return error
 }
 
-async function request(path, body) {
+async function request(path, body, extraHeaders = {}) {
   if (!API_BASE) throw apiError('API_NOT_CONFIGURED', 0)
   let response
   try {
     response = await fetch(API_BASE + path, {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
+      headers: { 'Content-Type': 'application/json', Accept: 'application/json', ...extraHeaders },
       body: JSON.stringify(body),
     })
   } catch {
@@ -52,7 +52,7 @@ export const auth = {
     return request('/api/auth/login', { email: email.trim().toLowerCase(), password })
   },
 
-  async signUp({ email, password, displayName } = {}) {
+  async bootstrapOwner({ email, password, displayName, code } = {}) {\n    if (!email || !password || !displayName || !code) throw apiError('FIELDS_REQUIRED', 400)\n    return request('/api/auth/bootstrap-owner', { email: email.trim().toLowerCase(), password, displayName: displayName.trim() }, { 'x-owner-bootstrap-secret': code })\n  },\n\n  async signUp({ email, password, displayName } = {}) {
     if (!email || !password || !displayName) throw apiError('FIELDS_REQUIRED', 400)
     return request('/api/auth/register', {
       email: email.trim().toLowerCase(),
