@@ -6,7 +6,8 @@
   "scripts": {
     "start": "node src/server.js",
     "dev": "node --watch src/server.js",
-    "import:legacy": "node src/import-legacy.js"
+    "import:legacy": "node src/import-legacy.js",
+    "test": "node --test"
   },
   "engines": {
     "node": ">=22"
