@@ -2,6 +2,12 @@ name: Import Sahra frontend source
 
 on:
   workflow_dispatch:
+  push:
+    branches:
+      - migration/sahra-independent-backend
+    paths:
+      - '.github/workflows/import-frontend-source.yml'
+      - 'Sahra-frontend-source-import.zip'
 
 permissions:
   contents: write
