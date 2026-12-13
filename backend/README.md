@@ -68,3 +68,18 @@ The backend now mounts `backend/src/data.js`:
 The initial collection allow-list is `gifts`, `messages`, `packages`, `profiles`, `requests`, `rooms`, and `settings`. This slice deliberately does not expose the legacy `wallet` collection, shared/cross-user rows, arbitrary filters, aggregation, history, batch writes, or secret operations. Sensitive fields such as credentials, role flags, and client-written balances/coin totals are rejected recursively. Record payloads are limited to 48 KiB and list results to 100 rows.
 
 **Compatibility warning:** these are Sahra-owned REST routes, not yet a drop-in replacement for the old `db.js` action transport. Do not switch the frontend to them until the adapter and shared authorization model are implemented and end-to-end tested. This first CRUD slice is intentionally user-scoped; it is not yet sufficient for room-wide chat, public rooms, agency data, or administrative shared views.
+
+
+## LiveKit voice token endpoint
+
+Configure these server-only Railway environment variables (never put the API secret in the frontend):
+
+- `LIVEKIT_URL=wss://your-project.livekit.cloud`
+- `LIVEKIT_API_KEY=...`
+- `LIVEKIT_API_SECRET=...`
+
+Authenticated room owners and explicitly added room members can request a one-hour token:
+
+`POST /api/rooms/:roomId/livekit-token`
+
+The API checks Sahra room membership before signing the token. The room name is derived server-side as `sahra-<roomId>`; the participant identity is the opaque Sahra user ID. The endpoint returns `serverUrl`, `roomName`, `identity`, `token`, and `expiresIn`. It returns 503 until all three server environment variables are configured. This is token issuance only; the frontend still needs the LiveKit client SDK and microphone/room lifecycle integration.
