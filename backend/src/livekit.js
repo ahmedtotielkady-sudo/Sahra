@@ -3,10 +3,23 @@ import { z } from 'zod';
 
 const roomIdSchema = z.string().trim().min(1).max(160);
 
+export async function createRoomToken({ roomId, userId, apiKey, apiSecret }) {
+  const token = new AccessToken(apiKey, apiSecret, { identity: String(userId), ttl: '1h' });
+  token.addGrant({
+    roomJoin: true,
+    room: `sahra-${roomId}`,
+    canPublish: true,
+    canSubscribe: true
+  });
+  return token.toJwt();
+}
+
 export function mountLiveKitRoutes(app, { requireAuth, roomPermission }) {
   app.post('/api/rooms/:roomId/livekit-token', requireAuth, async (req, res, next) => {
     try {
-      const roomId = roomIdSchema.parse(req.params.roomId);
+      const parsed = roomIdSchema.safeParse(req.params.roomId);
+      if (!parsed.success) return res.status(400).json({ error: 'INVALID_ROOM_ID' });
+      const roomId = parsed.data;
       const permission = await roomPermission(roomId, req.claims.sub);
       if (!permission.allowed) return res.status(404).json({ error: 'ROOM_NOT_FOUND' });
 
@@ -18,20 +31,12 @@ export function mountLiveKitRoutes(app, { requireAuth, roomPermission }) {
         return res.status(503).json({ error: 'VOICE_SERVICE_MISCONFIGURED' });
       }
 
-      // Use opaque internal IDs, never email addresses or display names, as LiveKit identities.
       const identity = String(req.claims.sub);
       const roomName = `sahra-${roomId}`;
-      const token = new AccessToken(LIVEKIT_API_KEY, LIVEKIT_API_SECRET, {
-        identity,
-        ttl: '1h'
+      const token = await createRoomToken({
+        roomId, userId: identity, apiKey: LIVEKIT_API_KEY, apiSecret: LIVEKIT_API_SECRET
       });
-      token.addGrant({
-        roomJoin: true,
-        room: roomName,
-        canPublish: true,
-        canSubscribe: true
-      });
-      res.json({ serverUrl: LIVEKIT_URL, roomName, identity, token: await token.toJwt(), expiresIn: 3600 });
+      res.json({ serverUrl: LIVEKIT_URL, roomName, identity, token, expiresIn: 3600 });
     } catch (error) { next(error); }
   });
 }
