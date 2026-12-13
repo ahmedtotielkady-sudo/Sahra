@@ -17,6 +17,9 @@ const ERROR_TEXT = {
   VALIDATION_ERROR: 'راجع البيانات: كلمة المرور 10 أحرف على الأقل والاسم حرفان على الأقل.',
   INVALID_SERVER_RESPONSE: 'استجابة الخادم غير مكتملة. حاول مرة أخرى.',
   DUPLICATE: 'هذا الحساب موجود بالفعل.',
+  OWNER_ALREADY_EXISTS: 'تم إنشاء حساب المالك بالفعل. لا يمكن إنشاء مالك آخر.',
+  NOT_FOUND: 'كود المالك غير صحيح.',
+  TOO_MANY_BOOTSTRAP_ATTEMPTS: 'محاولات كثيرة. انتظر ساعة ثم حاول مرة أخرى.',
 }
 
 export default function Landing() {
@@ -119,7 +122,7 @@ export default function Landing() {
               كلمة المرور
               <span className="relative block mt-1.5">
                 <Lock size={17} className="absolute top-1/2 -translate-y-1/2 right-4 text-white/35" />
-                <input type="password" value={password} onChange={e => setPassword(e.target.value)} placeholder={mode === 'register' ? '10 أحرف على الأقل' : 'أدخل كلمة المرور'} autoComplete={mode === 'register' ? 'new-password' : 'current-password'} minLength={mode === 'register' ? 10 : 1} required className="field pe-11 ps-4 text-left" dir="ltr" />
+                <input type="password" value={password} onChange={e => setPassword(e.target.value)} placeholder={mode === 'register' || ownerMode ? '10 أحرف على الأقل' : 'أدخل كلمة المرور'} autoComplete={mode === 'register' || ownerMode ? 'new-password' : 'current-password'} minLength={mode === 'register' || ownerMode ? 10 : 1} required className="field pe-11 ps-4 text-left" dir="ltr" />
               </span>
             </label>
 
