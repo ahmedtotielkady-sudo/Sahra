@@ -6,10 +6,13 @@ on:
       - 'backend/**'
       - 'frontend/**'
       - '.github/workflows/sahra-backend.yml'
+      - 'backend/wrangler.toml'
+      - 'backend/src/worker.js'
   push:
     branches:
       - main
       - migration/sahra-independent-backend
+      - migration/sahra-cloudflare-workers
     paths:
       - 'backend/**'
       - 'frontend/**'
