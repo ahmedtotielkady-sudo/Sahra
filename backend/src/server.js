@@ -6,6 +6,7 @@ import cors from 'cors';
 import rateLimit from 'express-rate-limit';
 import jwt from 'jsonwebtoken';
 import bcrypt from 'bcryptjs';
+import { timingSafeEqual } from 'node:crypto';
 import { z } from 'zod';
 import { mountWalletRoutes } from './wallet.js';
 import { mountDataRoutes, roomPermission } from './data.js';
@@ -22,6 +23,19 @@ const origins = (process.env.CORS_ORIGINS || '').split(',').map(x => x.trim()).f
 app.use(cors({ origin(origin, cb) { if (!origin || origins.includes(origin)) return cb(null, true); cb(new Error('Origin not allowed')); }, credentials: true }));
 app.use(express.json({ limit: '256kb' }));
 app.use('/api/auth', rateLimit({ windowMs: 15 * 60 * 1000, limit: 30, standardHeaders: 'draft-8', legacyHeaders: false }));
+const ownerBootstrapLimiter = rateLimit({
+  windowMs: 60 * 60 * 1000,
+  limit: 5,
+  standardHeaders: 'draft-8',
+  legacyHeaders: false,
+  message: { error: 'TOO_MANY_BOOTSTRAP_ATTEMPTS' }
+});
+function matchesBootstrapSecret(supplied, expected) {
+  if (typeof supplied !== 'string' || typeof expected !== 'string') return false;
+  const a = Buffer.from(supplied);
+  const b = Buffer.from(expected);
+  return a.length === b.length && timingSafeEqual(a, b);
+}
 
 const userSchema = new mongoose.Schema({
   email: { type: String, required: true, unique: true, lowercase: true, trim: true },
@@ -86,11 +100,11 @@ app.get('/api/auth/me', requireAuth, async (req, res, next) => {
 });
 
 // One-time bootstrap: only works while no owner exists. Never expose this secret in frontend code.
-app.post('/api/auth/bootstrap-owner', async (req, res, next) => {
+app.post('/api/auth/bootstrap-owner', ownerBootstrapLimiter, async (req, res, next) => {
   try {
     const supplied = req.get('x-owner-bootstrap-secret');
     const expected = process.env.OWNER_BOOTSTRAP_SECRET;
-    if (!expected || !supplied || supplied !== expected) return res.status(404).json({ error: 'NOT_FOUND' });
+    if (!matchesBootstrapSecret(supplied, expected)) return res.status(404).json({ error: 'NOT_FOUND' });
     if (await User.exists({ role: 'owner' })) return res.status(409).json({ error: 'OWNER_ALREADY_EXISTS' });
     const data = registerSchema.parse(req.body);
     const user = await User.create({ email: data.email.toLowerCase(), displayName: data.displayName, passwordHash: await bcrypt.hash(data.password, 12), role: 'owner' });
