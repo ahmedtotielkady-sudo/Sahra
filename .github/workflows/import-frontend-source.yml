@@ -8,13 +8,17 @@ on:
     paths:
       - '.github/workflows/import-frontend-source.yml'
       - 'Sahra-frontend-source-import.zip'
+  pull_request:
+    branches:
+      - main
+    types: [opened, synchronize, reopened]
 
 permissions:
   contents: write
 
 jobs:
   import-and-build:
-    if: github.ref == 'refs/heads/migration/sahra-independent-backend'
+    if: github.event_name == 'pull_request' && github.event.pull_request.head.ref == 'migration/sahra-independent-backend' || github.ref == 'refs/heads/migration/sahra-independent-backend'
     runs-on: ubuntu-latest
     steps:
       - name: Checkout migration branch
