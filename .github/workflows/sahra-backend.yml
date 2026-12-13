@@ -45,5 +45,9 @@ jobs:
           node-version: 22
       - name: Syntax-check frontend LiveKit client
         run: node --check frontend/src/lib/voice.js
-      - name: Validate frontend package metadata
-        run: node -e "const p=require('./frontend/package.json'); if(!p.dependencies['livekit-client']) process.exit(1)"
+      - name: Install and validate LiveKit browser client
+        working-directory: frontend
+        run: |
+          npm ci
+          npm install --no-save --package-lock=false --no-audit --no-fund livekit-client
+          node -e "import('livekit-client').then(m => { if (!m.Room || !m.RoomEvent) process.exit(1) })"
