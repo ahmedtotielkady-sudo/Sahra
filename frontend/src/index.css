@@ -1,0 +1,213 @@
+@import url('https://fonts.googleapis.com/css2?family=Baloo+Bhaijaan+2:wght@500;600;700;800&family=Lalezar&family=Tajawal:wght@300;400;500;700&display=swap');
+
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+html, body {
+  overscroll-behavior: none;
+}
+
+:root {
+  --color-bg: 10 6 19;
+  --color-primary: 139 92 246;
+  --color-secondary: 240 198 106;
+  --sat: env(safe-area-inset-top, 0px);
+  --sab: env(safe-area-inset-bottom, 0px);
+  --sal: env(safe-area-inset-left, 0px);
+  --sar: env(safe-area-inset-right, 0px);
+}
+
+body {
+  background-color: rgb(var(--color-bg));
+  color: #f6f2ff;
+  font-family: 'Tajawal', system-ui, -apple-system, sans-serif;
+  -webkit-font-smoothing: antialiased;
+}
+
+.font-display {
+  font-family: 'Baloo Bhaijaan 2', 'Tajawal', sans-serif;
+}
+
+.font-logo {
+  font-family: 'Lalezar', 'Baloo Bhaijaan 2', sans-serif;
+  letter-spacing: 0.01em;
+}
+
+::-webkit-scrollbar { display: none; }
+html { scrollbar-width: none; }
+
+/* ── surfaces ─────────────────────────────── */
+.app-bg {
+  background:
+    radial-gradient(120% 70% at 50% -10%, rgba(124, 58, 237, 0.28) 0%, rgba(10, 6, 19, 0) 60%),
+    radial-gradient(90% 60% at 90% 100%, rgba(192, 38, 211, 0.12) 0%, rgba(10, 6, 19, 0) 55%),
+    #0a0613;
+}
+
+.glass {
+  background: rgba(255, 255, 255, 0.04);
+  border: 1px solid rgba(255, 255, 255, 0.075);
+  backdrop-filter: blur(14px);
+  -webkit-backdrop-filter: blur(14px);
+}
+
+.panel {
+  background: linear-gradient(180deg, rgba(30, 21, 52, 0.92) 0%, rgba(18, 13, 32, 0.94) 100%);
+  border: 1px solid rgba(255, 255, 255, 0.08);
+}
+
+.hairline { border-color: rgba(255, 255, 255, 0.07); }
+
+/* ── brand text / glow ────────────────────── */
+.gold-text {
+  background: linear-gradient(180deg, #fff2c9 0%, #f2c76a 45%, #c9942f 100%);
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+  filter: drop-shadow(0 6px 18px rgba(242, 199, 106, 0.35));
+}
+
+.violet-text {
+  background: linear-gradient(180deg, #f4ecff 0%, #c4b5fd 55%, #8b5cf6 100%);
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+}
+
+.glow-violet { box-shadow: 0 22px 60px -26px rgba(139, 92, 246, 0.95); }
+.glow-gold { box-shadow: 0 18px 50px -24px rgba(240, 198, 106, 0.85); }
+
+/* ── controls ─────────────────────────────── */
+.btn-primary {
+  background: linear-gradient(135deg, #a78bfa 0%, #7c3aed 52%, #5b21b6 100%);
+  color: #fff;
+  font-weight: 700;
+  border-radius: 18px;
+  transition: transform 0.15s ease, filter 0.15s ease, box-shadow 0.15s ease;
+  box-shadow: 0 16px 40px -18px rgba(124, 58, 237, 0.9), inset 0 1px 0 rgba(255, 255, 255, 0.22);
+}
+.btn-primary:hover { filter: brightness(1.08); }
+.btn-primary:active { transform: scale(0.98); }
+.btn-primary:disabled { opacity: 0.55; }
+
+.btn-gold {
+  background: linear-gradient(135deg, #ffe3a3 0%, #f0c66a 45%, #c98f2b 100%);
+  color: #2a1a05;
+  font-weight: 800;
+  border-radius: 16px;
+  transition: transform 0.15s ease, filter 0.15s ease;
+  box-shadow: 0 14px 34px -16px rgba(240, 198, 106, 0.85), inset 0 1px 0 rgba(255, 255, 255, 0.5);
+}
+.btn-gold:hover { filter: brightness(1.05); }
+.btn-gold:active { transform: scale(0.98); }
+.btn-gold:disabled { opacity: 0.5; }
+
+.btn-outline-gold {
+  border: 1px solid rgba(240, 198, 106, 0.5);
+  color: #f7dda1;
+  border-radius: 16px;
+  background: rgba(240, 198, 106, 0.07);
+  transition: background 0.15s ease, border-color 0.15s ease;
+}
+.btn-outline-gold:hover { background: rgba(240, 198, 106, 0.14); border-color: rgba(240, 198, 106, 0.8); }
+
+.btn-ghost {
+  background: rgba(255, 255, 255, 0.06);
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  border-radius: 14px;
+  color: #efeaff;
+  transition: background 0.15s ease;
+}
+.btn-ghost:hover { background: rgba(255, 255, 255, 0.11); }
+
+.field {
+  width: 100%;
+  background: rgba(255, 255, 255, 0.05);
+  border: 1px solid rgba(255, 255, 255, 0.09);
+  border-radius: 18px;
+  padding: 0.85rem 1rem;
+  color: #fff;
+  font-family: inherit;
+  font-size: 0.95rem;
+  outline: none;
+  transition: border-color 0.18s ease, background 0.18s ease, box-shadow 0.18s ease;
+}
+.field::placeholder { color: rgba(255, 255, 255, 0.3); }
+.field:focus {
+  border-color: rgba(168, 139, 250, 0.8);
+  background: rgba(255, 255, 255, 0.08);
+  box-shadow: 0 0 0 4px rgba(139, 92, 246, 0.12);
+}
+
+.press { transition: transform 0.14s ease, background 0.14s ease, border-color 0.14s ease; }
+.press:active { transform: scale(0.97); }
+
+.chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  border-radius: 999px;
+  padding: 0.3rem 0.65rem;
+  font-size: 11px;
+  font-weight: 700;
+}
+
+/* ── motion ───────────────────────────────── */
+@keyframes fadeUp {
+  from { opacity: 0; transform: translateY(14px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+.animate-fade-up { animation: fadeUp 0.5s cubic-bezier(0.16, 1, 0.3, 1) both; }
+
+@keyframes floaty {
+  0%, 100% { transform: translateY(0); }
+  50% { transform: translateY(-9px); }
+}
+.animate-floaty { animation: floaty 7s ease-in-out infinite; }
+
+@keyframes pulseRing {
+  0% { box-shadow: 0 0 0 0 rgba(240, 198, 106, 0.5); }
+  70% { box-shadow: 0 0 0 12px rgba(240, 198, 106, 0); }
+  100% { box-shadow: 0 0 0 0 rgba(240, 198, 106, 0); }
+}
+.animate-pulse-ring { animation: pulseRing 2.4s infinite; }
+
+@keyframes liveDot {
+  0%, 100% { opacity: 1; }
+  50% { opacity: 0.25; }
+}
+.animate-live-dot { animation: liveDot 1.6s ease-in-out infinite; }
+
+@keyframes barPulse {
+  0%, 100% { transform: scaleY(0.35); }
+  50% { transform: scaleY(1); }
+}
+.eq-bar { animation: barPulse 0.9s ease-in-out infinite; transform-origin: bottom; }
+
+@keyframes shimmer {
+  0% { background-position: 200% 0; }
+  100% { background-position: -200% 0; }
+}
+.shimmer {
+  background: linear-gradient(90deg, rgba(255,255,255,0.04) 25%, rgba(255,255,255,0.11) 50%, rgba(255,255,255,0.04) 75%);
+  background-size: 200% 100%;
+  animation: shimmer 1.8s linear infinite;
+}
+
+/* radial fade used under the eagle artwork */
+.hero-fade {
+  mask-image: linear-gradient(to bottom, #000 0%, #000 62%, transparent 100%);
+  -webkit-mask-image: linear-gradient(to bottom, #000 0%, #000 62%, transparent 100%);
+}
+@media (min-width: 768px) {
+  .hero-fade {
+    mask-image: none;
+    -webkit-mask-image: none;
+  }
+}
+
+/* mobile-first: room cards become a two-column grid on wide screens */
+@media (max-width: 400px) {
+  .tighter { padding-left: 0.6rem; padding-right: 0.6rem; }
+}
