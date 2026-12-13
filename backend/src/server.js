@@ -39,7 +39,7 @@ const tokenFor = user => jwt.sign({ sub: user.id, role: user.role }, process.env
 const publicUser = user => ({ id: user.id, email: user.email, displayName: user.displayName, role: user.role });
 
 async function requireAuth(req, res, next) {
-  const token = (req.headers.authorization || '').replace(/^Bearer\\s+/i, '');
+  const token = (req.headers.authorization || '').replace(/^Bearer\s+/i, '');
   try {
     const claims = jwt.verify(token, process.env.JWT_SECRET, { issuer: 'sahra-api', audience: 'sahra-app' });
     const user = await User.findById(claims.sub);
