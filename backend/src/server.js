@@ -8,7 +8,8 @@ import jwt from 'jsonwebtoken';
 import bcrypt from 'bcryptjs';
 import { z } from 'zod';
 import { mountWalletRoutes } from './wallet.js';
-import { mountDataRoutes } from './data.js';
+import { mountDataRoutes, roomPermission } from './data.js';
+import { mountLiveKitRoutes } from './livekit.js';
 
 const required = ['MONGODB_URI', 'JWT_SECRET'];
 for (const key of required) if (!process.env[key]) throw new Error(`Missing required environment variable: ${key}`);
@@ -54,6 +55,7 @@ app.get('/api/health', (_req, res) => res.json({ ok: true, service: 'sahra-api' 
 
 mountWalletRoutes(app, { requireAuth });
 mountDataRoutes(app, { requireAuth });
+mountLiveKitRoutes(app, { requireAuth, roomPermission });
 
 app.post('/api/auth/register', async (req, res, next) => {
   try {
