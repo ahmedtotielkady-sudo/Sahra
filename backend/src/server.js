@@ -7,6 +7,7 @@ import rateLimit from 'express-rate-limit';
 import jwt from 'jsonwebtoken';
 import bcrypt from 'bcryptjs';
 import { z } from 'zod';
+import { mountWalletRoutes } from './wallet.js';
 
 const required = ['MONGODB_URI', 'JWT_SECRET'];
 for (const key of required) if (!process.env[key]) throw new Error(`Missing required environment variable: ${key}`);
@@ -43,6 +44,8 @@ function requireAuth(req, res, next) {
 }
 
 app.get('/api/health', (_req, res) => res.json({ ok: true, service: 'sahra-api' }));
+
+mountWalletRoutes(app, { requireAuth });
 
 app.post('/api/auth/register', async (req, res, next) => {
   try {
