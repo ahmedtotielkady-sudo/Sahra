@@ -1,0 +1,91 @@
+name: Build Sahra Android APK
+
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - "دردشه صوتيه-whacka-export.zip"
+      - ".github/workflows/android-apk.yml"
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: /tmp/sahra/code/package-lock.json
+
+      - name: Extract app source
+        run: |
+          mkdir -p /tmp/sahra
+          unzip -q "دردشه صوتيه-whacka-export.zip" -d /tmp/sahra
+          test -f /tmp/sahra/code/package.json
+          mkdir -p app
+          cp -a /tmp/sahra/code/. app/
+
+      - name: Configure Capacitor
+        working-directory: app
+        run: |
+          node --input-type=module <<'NODE'
+          import fs from 'node:fs';
+          const p = JSON.parse(fs.readFileSync('package.json', 'utf8'));
+          p.scripts = { ...p.scripts, build: 'vite build', 'cap:sync': 'cap sync android' };
+          p.dependencies = { ...p.dependencies, '@capacitor/core': '^8.5.3' };
+          p.devDependencies = { ...p.devDependencies, '@capacitor/cli': '^8.5.3', '@capacitor/android': '^8.5.3' };
+          fs.writeFileSync('package.json', JSON.stringify(p, null, 2) + '\n');
+          fs.writeFileSync('capacitor.config.json', JSON.stringify({
+            appId: 'com.sahra.voicechat',
+            appName: 'دردشة صوتية',
+            webDir: 'dist',
+            server: { androidScheme: 'https' }
+          }, null, 2) + '\n');
+          NODE
+          npm install --no-audit --no-fund
+
+      - name: Build web app
+        working-directory: app
+        run: npm run build
+
+      - name: Set up Java
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 21
+
+      - name: Set up Android SDK
+        uses: android-actions/setup-android@v3
+
+      - name: Install Android SDK packages
+        run: sdkmanager "platform-tools" "platforms;android-36" "build-tools;36.0.0"
+
+      - name: Generate Android project
+        working-directory: app
+        run: npx cap add android
+
+      - name: Sync Capacitor
+        working-directory: app
+        run: npx cap sync android
+
+      - name: Build installable debug APK
+        working-directory: app/android
+        run: |
+          chmod +x gradlew
+          ./gradlew assembleDebug --no-daemon
+
+      - name: Upload APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: Sahra-Android-APK
+          path: app/android/app/build/outputs/apk/debug/app-debug.apk
+          if-no-files-found: error
+          retention-days: 14
