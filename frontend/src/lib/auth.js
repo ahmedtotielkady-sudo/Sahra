@@ -80,7 +80,7 @@ export const auth = {
    * if (user) console.log('Welcome', user.displayName)
    */
   async signIn(options = {}) {
-    if (import.meta.env.VITE_SAHRA_LOCAL === 'true') throw new Error('أدخل البريد وكلمة المرور لتسجيل الدخول المحلي')
+    if (true) throw new Error('أدخل البريد وكلمة المرور لتسجيل الدخول المحلي')
     const before = currentUser
     const result = await showAuthModal(options)
     if (!result) return null
