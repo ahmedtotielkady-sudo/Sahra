@@ -111,7 +111,7 @@ export const auth = {
   async signInLocal(email, password, displayName = '', createAccount = false) {
     const cleanEmail = String(email || '').trim().toLowerCase()
     const cleanPassword = String(password || '')
-    if (!/^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$/.test(cleanEmail)) throw new Error('أدخل بريدًا إلكترونيًا صحيحًا')
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(cleanEmail)) throw new Error('أدخل بريدًا إلكترونيًا صحيحًا')
     if (cleanPassword.length < 8) throw new Error('كلمة المرور يجب ألا تقل عن 8 أحرف')
     const digest = async value => {
       const bytes = new TextEncoder().encode(value)
