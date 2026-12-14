@@ -64,25 +64,41 @@ mountWalletRoutes(app, { requireAuth });
 mountDataRoutes(app, { requireAuth });
 mountLiveKitRoutes(app, { requireAuth, roomPermission });
 
-app.post('/api/auth/register', async (req, res, next) => {
+async function registerUser(req, res, next) {
   try {
-    const data = registerSchema.parse(req.body);
+    const raw = req.body || {};
+    // Older Sahra frontend forms allow an omitted display name. Derive a neutral
+    // initial label from the email; the user can edit it in their profile later.
+    const data = registerSchema.parse({
+      ...raw,
+      displayName: typeof raw.displayName === 'string' && raw.displayName.trim()
+        ? raw.displayName.trim()
+        : (typeof raw.email === 'string' ? raw.email.split('@')[0] : '')
+    });
     const email = data.email.toLowerCase();
-    if (await User.exists({ email })) return res.status(409).json({ error: 'EMAIL_IN_USE' });
+    if (await User.exists({ email })) return res.status(409).json({ error: 'EMAIL_IN_USE', code: 'email_taken' });
     const passwordHash = await bcrypt.hash(data.password, 12);
     const user = await User.create({ email, displayName: data.displayName, passwordHash, role: 'user' });
     res.status(201).json({ token: tokenFor(user), user: publicUser(user) });
   } catch (e) { next(e); }
-});
+}
 
-app.post('/api/auth/login', async (req, res, next) => {
+async function loginUser(req, res, next) {
   try {
     const data = loginSchema.parse(req.body);
     const user = await User.findOne({ email: data.email.toLowerCase(), active: true }).select('+passwordHash');
-    if (!user || !(await bcrypt.compare(data.password, user.passwordHash))) return res.status(401).json({ error: 'INVALID_CREDENTIALS' });
+    if (!user || !(await bcrypt.compare(data.password, user.passwordHash))) return res.status(401).json({ error: 'INVALID_CREDENTIALS', code: 'invalid_credentials' });
     res.json({ token: tokenFor(user), user: publicUser(user) });
   } catch (e) { next(e); }
-});
+}
+
+// Canonical Sahra endpoints plus compatibility aliases used by the imported
+// email/password form. OAuth, password reset, and one-time-code flows remain
+// deliberately unsupported until their Sahra implementations are complete.
+app.post('/api/auth/register', registerUser);
+app.post('/api/auth/signup', registerUser);
+app.post('/api/auth/login', loginUser);
+app.post('/api/auth/signin', loginUser);
 
 app.get('/api/auth/me', requireAuth, async (req, res, next) => {
   try {
