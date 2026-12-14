@@ -11,6 +11,7 @@ import { mountWalletRoutes } from './wallet.js';
 import { mountDataRoutes, roomPermission } from './data.js';
 import { mountLiveKitRoutes } from './livekit.js';
 import { matchesBootstrapSecret } from './security.js';
+import { mountAgencyHostRoutes, initAgencyHostModels } from './agencies-hosts.js';
 
 const required = ['MONGODB_URI', 'JWT_SECRET'];
 for (const key of required) if (!process.env[key]) throw new Error(`Missing required environment variable: ${key}`);
@@ -61,6 +62,7 @@ app.get('/api/health', (_req, res) => res.json({ ok: true, service: 'sahra-api' 
 mountWalletRoutes(app, { requireAuth });
 mountDataRoutes(app, { requireAuth });
 mountLiveKitRoutes(app, { requireAuth, roomPermission });
+mountAgencyHostRoutes(app, { requireAuth });
 
 async function registerUser(req, res, next) {
   try {
@@ -127,4 +129,5 @@ await mongoose.connect(process.env.MONGODB_URI);
 // Build the partial unique index before accepting traffic: concurrent bootstrap
 // requests must never be able to create two owner accounts.
 await User.init();
+await initAgencyHostModels();
 app.listen(port, '0.0.0.0', () => console.log(`Sahra API listening on ${port}`));
