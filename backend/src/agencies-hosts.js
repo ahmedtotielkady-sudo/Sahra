@@ -1,0 +1,72 @@
+import mongoose from 'mongoose';
+import { z } from 'zod';
+
+const agencySchema = new mongoose.Schema({
+  publicId: { type: String, required: true, unique: true }, name: { type: String, required: true, trim: true, maxlength: 80 },
+  logoUrl: { type: String, default: '' }, contact: { type: String, required: true, maxlength: 160 },
+  ownerId: { type: mongoose.Schema.Types.ObjectId, required: true, index: true },
+  status: { type: String, enum: ['pending','active','suspended','rejected'], default: 'pending', index: true },
+  reviewedBy: mongoose.Schema.Types.ObjectId, reviewedAt: Date, acceptedTermsVersion: Number, activatedAt: Date
+}, { timestamps: true, strict: 'throw' });
+const hostSchema = new mongoose.Schema({
+  publicId: { type: String, required: true, unique: true }, displayName: { type: String, required: true, trim: true, maxlength: 60 },
+  avatarUrl: { type: String, default: '' }, contact: { type: String, required: true, maxlength: 160 },
+  userId: { type: mongoose.Schema.Types.ObjectId, required: true, unique: true, index: true },
+  requestedMode: { type: String, enum: ['agency','independent'], required: true }, requestedAgencyId: mongoose.Schema.Types.ObjectId,
+  agencyId: { type: mongoose.Schema.Types.ObjectId, default: null, index: true },
+  status: { type: String, enum: ['pending','active','inactive','suspended','rejected'], default: 'pending', index: true },
+  workStartAt: Date, reviewedBy: mongoose.Schema.Types.ObjectId, reviewedAt: Date
+}, { timestamps: true, strict: 'throw' });
+const termsSchema = new mongoose.Schema({ version: { type: Number, required: true, unique: true }, approvalFeeUsd: { type: Number, required: true, min: 0 }, graceDays: { type: Number, required: true, min: 0, max: 366 }, monthlySalesTargetCoins: { type: Number, required: true, min: 0 }, effectiveAt: { type: Date, required: true }, changedBy: { type: mongoose.Schema.Types.ObjectId, required: true } }, { timestamps: true, strict: 'throw' });
+const auditSchema = new mongoose.Schema({ actorId: { type: mongoose.Schema.Types.ObjectId, required: true }, action: { type: String, required: true }, entityType: { type: String, required: true }, entityId: { type: mongoose.Schema.Types.ObjectId, required: true }, details: { type: mongoose.Schema.Types.Mixed, default: {} } }, { timestamps: true, strict: 'throw' });
+const Agency = mongoose.models.SahraAgency || mongoose.model('SahraAgency', agencySchema);
+const Host = mongoose.models.SahraHost || mongoose.model('SahraHost', hostSchema);
+const AgencyTerms = mongoose.models.SahraAgencyTerms || mongoose.model('SahraAgencyTerms', termsSchema);
+const AgencyHostAudit = mongoose.models.SahraAgencyHostAudit || mongoose.model('SahraAgencyHostAudit', auditSchema);
+const agencyApply = z.object({ name: z.string().trim().min(2).max(80), logoUrl: z.string().url().max(500).optional().or(z.literal('')), contact: z.string().trim().min(3).max(160) }).strict();
+const hostApply = z.object({ displayName: z.string().trim().min(2).max(60), avatarUrl: z.string().url().max(500).optional().or(z.literal('')), contact: z.string().trim().min(3).max(160), mode: z.enum(['agency','independent']), agencyId: z.string().regex(/^[a-f0-9]{24}$/i).optional() }).strict();
+
+const makeId = prefix => `${prefix}-${new mongoose.Types.ObjectId().toString().slice(-10).toUpperCase()}`;
+const isAdmin = role => ['owner','admin'].includes(role);
+async function audit(actorId, action, entityType, entityId, details = {}) { await AgencyHostAudit.create({ actorId, action, entityType, entityId, details }); }
+
+export async function initAgencyHostModels() {
+  await Promise.all([Agency.init(), Host.init(), AgencyTerms.init(), AgencyHostAudit.init()]);
+  if (!(await AgencyTerms.exists({}))) await AgencyTerms.create({ version: 1, approvalFeeUsd: 500, graceDays: 30, monthlySalesTargetCoins: 5000000, effectiveAt: new Date(), changedBy: new mongoose.Types.ObjectId('000000000000000000000000') });
+}
+
+export function mountAgencyHostRoutes(app, { requireAuth }) {
+  app.post('/api/agencies/apply', requireAuth, async (req, res, next) => {
+    try { const data = agencyApply.parse(req.body); if (await Agency.exists({ ownerId: req.claims.sub, status: { $in: ['pending','active'] } })) return res.status(409).json({ error: 'AGENCY_APPLICATION_EXISTS' });
+      const agency = await Agency.create({ ...data, publicId: makeId('AG'), ownerId: req.claims.sub }); await audit(req.claims.sub, 'agency.applied', 'agency', agency._id);
+      res.status(201).json({ id: agency.id, publicId: agency.publicId, status: agency.status });
+    } catch (e) { next(e); }
+  });
+  app.get('/api/agencies/mine', requireAuth, async (req, res, next) => { try { const items = await Agency.find({ ownerId: req.claims.sub }).lean(); res.json({ items }); } catch (e) { next(e); } });
+  app.get('/api/admin/agencies', requireAuth, async (req, res, next) => { try { if (!isAdmin(req.claims.role)) return res.status(403).json({ error: 'FORBIDDEN' }); const items = await Agency.find().sort({ createdAt: -1 }).lean(); res.json({ items }); } catch (e) { next(e); } });
+  app.post('/api/admin/agencies/:id/review', requireAuth, async (req, res, next) => {
+    try { if (!isAdmin(req.claims.role)) return res.status(403).json({ error: 'FORBIDDEN' }); const data = z.object({ decision: z.enum(['approve','reject','suspend']) }).strict().parse(req.body);
+      const status = ({ approve: 'active', reject: 'rejected', suspend: 'suspended' })[data.decision]; const agency = await Agency.findByIdAndUpdate(req.params.id, { $set: { status, reviewedBy: req.claims.sub, reviewedAt: new Date(), ...(status === 'active' ? { activatedAt: new Date() } : {}) } }, { new: true, runValidators: true });
+      if (!agency) return res.status(404).json({ error: 'AGENCY_NOT_FOUND' }); await audit(req.claims.sub, `agency.${data.decision}`, 'agency', agency._id); res.json({ id: agency.id, status: agency.status });
+    } catch (e) { next(e); }
+  });
+  app.post('/api/hosts/apply', requireAuth, async (req, res, next) => {
+    try { const data = hostApply.parse(req.body); if (await Host.exists({ userId: req.claims.sub, status: { $in: ['pending','active'] } })) return res.status(409).json({ error: 'HOST_APPLICATION_EXISTS' });
+      let requestedAgencyId; if (data.mode === 'agency') { if (!data.agencyId) return res.status(400).json({ error: 'AGENCY_REQUIRED' }); const agency = await Agency.findOne({ _id: data.agencyId, status: 'active' }); if (!agency) return res.status(400).json({ error: 'AGENCY_NOT_AVAILABLE' }); requestedAgencyId = agency._id; }
+      const host = await Host.create({ userId: req.claims.sub, displayName: data.displayName, avatarUrl: data.avatarUrl || '', contact: data.contact, requestedMode: data.mode, requestedAgencyId, publicId: makeId('HT') });
+      await audit(req.claims.sub, 'host.applied', 'host', host._id); res.status(201).json({ id: host.id, publicId: host.publicId, status: host.status });
+    } catch (e) { next(e); }
+  });
+  app.get('/api/hosts/me', requireAuth, async (req, res, next) => { try { const host = await Host.findOne({ userId: req.claims.sub }).lean(); res.json({ host }); } catch (e) { next(e); } });
+  app.get('/api/admin/hosts', requireAuth, async (req, res, next) => { try { if (!isAdmin(req.claims.role)) return res.status(403).json({ error: 'FORBIDDEN' }); const items = await Host.find().sort({ createdAt: -1 }).lean(); res.json({ items }); } catch (e) { next(e); } });
+  app.post('/api/admin/hosts/:id/review', requireAuth, async (req, res, next) => {
+    try { if (!isAdmin(req.claims.role)) return res.status(403).json({ error: 'FORBIDDEN' }); const data = z.object({ decision: z.enum(['approve','reject','suspend','deactivate']) }).strict().parse(req.body); const host = await Host.findById(req.params.id); if (!host) return res.status(404).json({ error: 'HOST_NOT_FOUND' });
+      if (data.decision === 'approve' && host.requestedMode === 'agency') { const agency = await Agency.findOne({ _id: host.requestedAgencyId, status: 'active' }); if (!agency) return res.status(409).json({ error: 'AGENCY_NOT_ACTIVE' }); const existing = await Host.exists({ userId: host.userId, status: 'active', _id: { $ne: host._id } }); if (existing) return res.status(409).json({ error: 'HOST_ALREADY_ACTIVE' }); host.agencyId = agency._id; }
+      host.status = ({ approve: 'active', reject: 'rejected', suspend: 'suspended', deactivate: 'inactive' })[data.decision]; host.reviewedBy = req.claims.sub; host.reviewedAt = new Date(); if (data.decision === 'approve') host.workStartAt = new Date(); await host.save();
+      await audit(req.claims.sub, `host.${data.decision}`, 'host', host._id, { agencyId: host.agencyId }); res.json({ id: host.id, status: host.status, agencyId: host.agencyId });
+    } catch (e) { next(e); }
+  });
+  app.get('/api/agencies/:id/hosts', requireAuth, async (req, res, next) => { try { const agency = await Agency.findOne({ _id: req.params.id, ownerId: req.claims.sub, status: 'active' }); if (!agency && !isAdmin(req.claims.role)) return res.status(404).json({ error: 'AGENCY_NOT_FOUND' }); const filter = isAdmin(req.claims.role) ? { agencyId: req.params.id } : { agencyId: agency._id }; const items = await Host.find(filter).lean(); res.json({ items }); } catch (e) { next(e); } });
+}
+
+export const agencyHostModels = { Agency, Host, AgencyTerms, AgencyHostAudit };
