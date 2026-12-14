@@ -7,7 +7,7 @@
 
 import { showAuthModal } from './auth-modal'
 import { clearSupabaseToken } from './_supabase-token'
-import { storeGet, storeRemove } from './_session-store'
+import { storeGet, storeSet, storeRemove } from './_session-store'
 import { sweepExpiredSession, onSessionExpired } from './_session-expiry'
 import { clearIdentityCaches } from './_identity-cache'
 import { reauthRealtimeClients } from './_realtime-options'
@@ -63,7 +63,7 @@ onSessionExpired((info) => {
 // lists and the device's push registration follow the same change
 // (_identity-change.js, P11).
 function identityChanged() {
-  void reauthRealtimeClients()
+  // Local edition: no realtime authentication or remote identity hooks.
   noteIdentityChange()
 }
 
