@@ -104,3 +104,11 @@ This verifies the import/build/cleanup pipeline only. It does not verify a full 
 - Current commit `9cc9d108a82f04a5018a5d6b881411d4c30ced25` has fresh backend and Android workflows running.
 - Remaining blockers: frontend auth module and headers still use Whacka identity storage and platform-token fallback; password reset and OAuth/one-time-code routes are not implemented by Sahra; Supabase realtime remains in the imported frontend; the backend data contract is not yet a full replacement for the platform data API.
 - Do not remove legacy SDK modules, delete export archives, or merge/publish until auth, user data, rooms, wallet, realtime, and voice flows have replacement implementations and end-to-end tests.
+## Auth validation test checkpoint — 2026-12-14
+
+- Extracted Sahra email/password input schemas and optional display-name normalization into `backend/src/auth-validation.js`; the registration route now uses the shared normalizer and schema.
+- Added `backend/test/auth-validation.test.js` covering valid registration, optional display-name fallback, the 10-character minimum, malformed email rejection, and login input validation.
+- Backend job for the new validation module and tests on commit `197c54a36e2b335958f81312acad14ec2246b5cc` completed successfully.
+- The `frontend-voice` job in the same workflow and the Android APK build were still running when this note was recorded. No APK for this commit is claimed yet.
+- Prior verified APK artifact remains attached to run `49218970101` (commit `fd53b9aaf48f72257735d22f4f82f6d794e3a274`), which predates the latest password validation and auth-test changes.
+- Continue treating Whacka auth/session storage and Supabase realtime as migration blockers; do not delete the legacy modules or merge/publish until replacements and end-to-end flows are verified.
