@@ -92,3 +92,15 @@ This verifies the import/build/cleanup pipeline only. It does not verify a full 
 - The current frontend still imports the Whacka-hosted auth modal and Whacka data transport; the Supabase realtime client also remains in the frontend dependency graph.
 - The Sahra backend currently has basic email/password auth, user-scoped CRUD, a guarded wallet ledger foundation, room membership/message routes, and a LiveKit token endpoint. The README explicitly marks these as incomplete and not yet a drop-in replacement.
 - No frontend auth/data cutover, live database import, realtime migration, production deployment, or APK build from the imported frontend has been verified. Keep the old integration and exported data intact until the Sahra replacements pass end-to-end tests.
+
+## Auth compatibility checkpoint — 2026-12-14 (latest)
+
+- Added `/api/auth/signup` and `/api/auth/signin` aliases that route to Sahra's email/password registration and login handlers. Canonical `/register` and `/login` endpoints remain available.
+- Signup accepts the imported form's optional display name and derives an initial label from the email prefix. Sahra still enforces a minimum 10-character password.
+- Updated the imported auth modal's signup validation and English, Arabic, Portuguese, and Spanish messages to match the 10-character server rule.
+- Android workflow passes `VITE_API_BASE` from the GitHub Actions repository variable `SAHRA_API_URL`.
+- Backend checks for commit `1470632610fbb77b4f78c5ab188e75a85c8ceb22` completed successfully.
+- Android APK builds for commits `1470632610fbb77b4f78c5ab188e75a85c8ceb22` and `fd53b9aaf48f72257735d22f4f82f6d794e3a274` were still running at the time of this checkpoint; no artifact is claimed.
+- Current commit `9cc9d108a82f04a5018a5d6b881411d4c30ced25` has fresh backend and Android workflows running.
+- Remaining blockers: frontend auth module and headers still use Whacka identity storage and platform-token fallback; password reset and OAuth/one-time-code routes are not implemented by Sahra; Supabase realtime remains in the imported frontend; the backend data contract is not yet a full replacement for the platform data API.
+- Do not remove legacy SDK modules, delete export archives, or merge/publish until auth, user data, rooms, wallet, realtime, and voice flows have replacement implementations and end-to-end tests.
