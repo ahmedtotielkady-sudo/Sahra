@@ -26,7 +26,9 @@ function matches(row, filters = {}) {
         if (op === 'ne') return actual !== val
         if (op === 'in') return Array.isArray(val) && val.includes(actual)
         if (op === 'between') return Array.isArray(val) && actual >= val[0] && actual <= val[1]
-        return actual === wanted
+        if (op === 'eq') return actual === val
+        if (op === 'contains') return Array.isArray(actual) ? actual.includes(val) : String(actual ?? '').includes(String(val))
+        return false
       })
     }
     return actual === wanted
@@ -88,7 +90,7 @@ export async function localApiCall(action, params = {}) {
     case 'avg': case 'avgShared': { const a=rows.filter(r=>matches(r,params.filters)); return a.length ? a.reduce((n,r)=>n+(Number(r[params.field])||0),0)/a.length : 0 }
     case 'search': case 'searchShared': {
       const q = String(params.query || '').toLowerCase()
-      return selected(c, { limit: params.limit, order: params.order }).filter(r => JSON.stringify(r).toLowerCase().includes(q))
+      return selected(c, { filters: params.filters, limit: params.limit, order: params.order, offset: params.offset }).filter(r => JSON.stringify(r).toLowerCase().includes(q))
     }
     case 'increment': case 'incrementShared': {
       const i=find(params.id); if(i<0) return null
@@ -100,7 +102,21 @@ export async function localApiCall(action, params = {}) {
       return [...groups.values()]
     }
     case 'history': return []
-    case 'batch': return { results: [] }
+    case 'batch': {
+      const results = []
+      for (const op of (Array.isArray(params.operations) ? params.operations : [])) {
+        if (!op || typeof op !== 'object' || typeof op.action !== 'string' || typeof op.collection !== 'string') {
+          results.push({ ok: false, error: 'invalid-operation' })
+          continue
+        }
+        const { action: opAction, collection: opCollection, options, ...fields } = op
+        const opParams = { ...fields, collection: opCollection }
+        if (options && typeof options === 'object') Object.assign(opParams, options)
+        const result = await localApiCall(opAction, opParams)
+        results.push({ ok: true, result })
+      }
+      return { results }
+    }
     case 'migrateSharedToGroup': return { results: (params.ids||[]).map(id=>({id,ok:false,reason:'local-mode'})) }
     case 'clearSecret': return { cleared: true }
     case 'checkSecret': return { ok: false }
