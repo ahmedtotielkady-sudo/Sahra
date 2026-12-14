@@ -83,3 +83,12 @@ Required migration behavior:
 - A recursive Git tree inspection of that commit also found no tracked `node_modules/` or `dist/` paths.
 
 This verifies the import/build/cleanup pipeline only. It does not verify a full frontend-to-Sahra API migration, production database import, authentication cutover, room lifecycle, realtime chat, LiveKit microphone connection, or wallet end-to-end behavior. Those remain release gates.
+
+## Build/import checkpoint (updated 2026-12-14)
+
+- Frontend import workflow run `49218534503` completed successfully for commit `2bbbe66a4ba7fb120be16c9d26ffb9ff60e8b2d1`.
+- The imported React/Vite source is present under `frontend/src`; its production build passed in the import workflow.
+- The Android artifact currently available is from the earlier commit `2234f2560f760d57ead9e231b696c0e14d49635a` (workflow run `49197530534`, artifact `Sahra-Android-APK`, 4,018,582 bytes). It predates the successful frontend import and is not verified as the current imported app.
+- The current frontend still imports the Whacka-hosted auth modal and Whacka data transport; the Supabase realtime client also remains in the frontend dependency graph.
+- The Sahra backend currently has basic email/password auth, user-scoped CRUD, a guarded wallet ledger foundation, room membership/message routes, and a LiveKit token endpoint. The README explicitly marks these as incomplete and not yet a drop-in replacement.
+- No frontend auth/data cutover, live database import, realtime migration, production deployment, or APK build from the imported frontend has been verified. Keep the old integration and exported data intact until the Sahra replacements pass end-to-end tests.
