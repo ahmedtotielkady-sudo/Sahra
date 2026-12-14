@@ -18,7 +18,7 @@ const hostSchema = new mongoose.Schema({
   status: { type: String, enum: ['pending','active','inactive','suspended','rejected'], default: 'pending', index: true },
   workStartAt: Date, reviewedBy: mongoose.Schema.Types.ObjectId, reviewedAt: Date
 }, { timestamps: true, strict: 'throw' });
-const termsSchema = new mongoose.Schema({ version: { type: Number, required: true, unique: true }, approvalFeeUsd: { type: Number, required: true, min: 0 }, graceDays: { type: Number, required: true, min: 0, max: 366 }, monthlySalesTargetCoins: { type: Number, required: true, min: 0 }, effectiveAt: { type: Date, required: true }, changedBy: { type: mongoose.Schema.Types.ObjectId, required: true } }, { timestamps: true, strict: 'throw' });
+const termsSchema = new mongoose.Schema({ version: { type: Number, required: true, unique: true }, approvalFeeUsd: { type: Number, required: true, min: 0 }, graceDays: { type: Number, required: true, min: 0, max: 366 }, monthlySalesTargetCoins: { type: Number, required: true, min: 0 }, effectiveAt: { type: Date, required: true }, changedBy: { type: mongoose.Schema.Types.ObjectId, default: null } }, { timestamps: true, strict: 'throw' });
 const agencyLedgerSchema = new mongoose.Schema({
   agencyId: { type: mongoose.Schema.Types.ObjectId, required: true, index: true },
   amount: { type: Number, required: true },
@@ -64,7 +64,7 @@ async function audit(actorId, action, entityType, entityId, details = {}) { awai
 
 export async function initAgencyHostModels() {
   await Promise.all([Agency.init(), Host.init(), AgencyTerms.init(), AgencyHostAudit.init(), AgencyLedger.init(), AgencyWallet.init(), AgencyStaff.init()]);
-  if (!(await AgencyTerms.exists({}))) await AgencyTerms.create({ version: 1, approvalFeeUsd: 500, graceDays: 30, monthlySalesTargetCoins: 5000000, effectiveAt: new Date(), changedBy: new mongoose.Types.ObjectId('000000000000000000000000') });
+  if (!(await AgencyTerms.exists({})) ) await AgencyTerms.create({ version: 1, approvalFeeUsd: 500, graceDays: 30, monthlySalesTargetCoins: 5000000, effectiveAt: new Date(), changedBy: null });
 }
 
 export function mountAgencyHostRoutes(app, { requireAuth }) {
@@ -86,7 +86,7 @@ export function mountAgencyHostRoutes(app, { requireAuth }) {
         const agency = await Agency.findOne({ _id: agencyId, status: 'active' }).session(session);
         if (!agency) { const e = new Error('AGENCY_NOT_ACTIVE'); e.status = 404; throw e; }
         const prior = await AgencyLedger.findOne({ agencyId, idempotencyKey: data.idempotencyKey }).session(session);
-        if (prior) { result = { balance: prior.balanceAfter, duplicate: true, ledgerId: prior.id }; return; }
+        if (prior) { if (prior.type !== 'inventory_credit' || prior.amount !== data.amount) { const e = new Error('IDEMPOTENCY_CONFLICT'); e.status = 409; throw e; } result = { balance: prior.balanceAfter, duplicate: true, ledgerId: prior.id }; return; }
         const wallet = await AgencyWallet.findOneAndUpdate({ agencyId }, { $inc: { balance: data.amount }, $set: { updatedAt: new Date() }, $setOnInsert: { agencyId } }, { new: true, upsert: true, session });
         const [entry] = await AgencyLedger.create([{ agencyId, amount: data.amount, balanceAfter: wallet.balance, type: 'inventory_credit', actorId, reason: data.reason, idempotencyKey: data.idempotencyKey }], { session });
         result = { balance: wallet.balance, duplicate: false, ledgerId: entry.id };
@@ -154,7 +154,7 @@ export function mountAgencyHostRoutes(app, { requireAuth }) {
         const target = await mongoose.model('User').findById(userId).session(session);
         if (!target || target.role !== 'user' || !target.active) { const e = new Error('USER_NOT_ELIGIBLE_FOR_AGENCY_RECHARGE'); e.status = 400; throw e; }
         const prior = await AgencyLedger.findOne({ agencyId, idempotencyKey: data.idempotencyKey }).session(session);
-        if (prior) { result = { agencyBalance: prior.balanceAfter, duplicate: true, ledgerId: prior.id }; return; }
+        if (prior) { if (prior.type !== 'user_recharge' || prior.amount !== -data.amount || String(prior.userId) !== String(userId)) { const e = new Error('IDEMPOTENCY_CONFLICT'); e.status = 409; throw e; } result = { agencyBalance: prior.balanceAfter, duplicate: true, ledgerId: prior.id }; return; }
         const agencyWallet = await AgencyWallet.findOneAndUpdate({ agencyId, balance: { $gte: data.amount } }, { $inc: { balance: -data.amount }, $set: { updatedAt: new Date() } }, { new: true, session });
         if (!agencyWallet) { const e = new Error('INSUFFICIENT_AGENCY_INVENTORY'); e.status = 409; throw e; }
         const userWallet = await Wallet.findOneAndUpdate({ userId }, { $inc: { balance: data.amount }, $set: { updatedAt: new Date() }, $setOnInsert: { userId } }, { new: true, upsert: true, session, setDefaultsOnInsert: true });
@@ -185,10 +185,10 @@ export function mountAgencyHostRoutes(app, { requireAuth }) {
     } catch (e) { next(e); }
   });
   app.post('/api/hosts/apply', requireAuth, async (req, res, next) => {
-    try { const data = hostApply.parse(req.body); if (await Host.exists({ userId: req.claims.sub, status: { $in: ['pending','active'] } })) return res.status(409).json({ error: 'HOST_APPLICATION_EXISTS' });
+    try { const data = hostApply.parse(req.body); if (data.mode === 'independent' && data.agencyId) return res.status(400).json({ error: 'AGENCY_NOT_ALLOWED_FOR_INDEPENDENT_HOST' }); const existingHost = await Host.findOne({ userId: req.claims.sub }); if (existingHost && ['pending','active','suspended'].includes(existingHost.status)) return res.status(409).json({ error: 'HOST_APPLICATION_EXISTS' });
       let requestedAgencyId; if (data.mode === 'agency') { if (!data.agencyId) return res.status(400).json({ error: 'AGENCY_REQUIRED' }); const agency = await Agency.findOne({ _id: data.agencyId, status: 'active' }); if (!agency) return res.status(400).json({ error: 'AGENCY_NOT_AVAILABLE' }); requestedAgencyId = agency._id; }
-      const host = await Host.create({ userId: req.claims.sub, displayName: data.displayName, avatarUrl: data.avatarUrl || '', contact: data.contact, requestedMode: data.mode, requestedAgencyId, publicId: makeId('HT') });
-      await audit(req.claims.sub, 'host.applied', 'host', host._id); res.status(201).json({ id: host.id, publicId: host.publicId, status: host.status });
+      const host = existingHost ? await Host.findOneAndUpdate({ _id: existingHost._id, status: { $in: ['rejected','inactive'] } }, { $set: { displayName: data.displayName, avatarUrl: data.avatarUrl || '', contact: data.contact, requestedMode: data.mode, requestedAgencyId: requestedAgencyId || null, agencyId: null, status: 'pending', reviewedBy: null, reviewedAt: null, workStartAt: null } }, { new: true, runValidators: true }) : await Host.create({ userId: req.claims.sub, displayName: data.displayName, avatarUrl: data.avatarUrl || '', contact: data.contact, requestedMode: data.mode, requestedAgencyId, publicId: makeId('HT') });
+      if (!host) return res.status(409).json({ error: 'HOST_APPLICATION_CHANGED_RETRY' }); await audit(req.claims.sub, 'host.applied', 'host', host._id); res.status(existingHost ? 200 : 201).json({ id: host.id, publicId: host.publicId, status: host.status });
     } catch (e) { next(e); }
   });
   app.get('/api/hosts/me', requireAuth, async (req, res, next) => { try { const host = await Host.findOne({ userId: req.claims.sub }).lean(); res.json({ host }); } catch (e) { next(e); } });
