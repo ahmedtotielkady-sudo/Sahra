@@ -71,7 +71,7 @@ const STRINGS = {
     fillAll: 'Please fill in all fields.',
     invalidCreds: 'Invalid credentials',
     needEmailPassword: 'Email and password are required.',
-    passwordMin: 'Password must be at least 6 characters.',
+    passwordMin: 'Password must be at least 10 characters.',
     couldNotCreate: 'Could not create account',
     signupsClosed: 'Whacka is closing and no longer takes new sign-ups.',
     enterEmail: 'Please enter your email.',
@@ -145,7 +145,7 @@ const STRINGS = {
     fillAll: 'يرجى تعبئة جميع الحقول.',
     invalidCreds: 'بيانات الدخول غير صحيحة',
     needEmailPassword: 'البريد الإلكتروني وكلمة المرور مطلوبان.',
-    passwordMin: 'يجب ألا تقل كلمة المرور عن 6 أحرف.',
+    passwordMin: 'يجب ألا تقل كلمة المرور عن 10 أحرف.',
     couldNotCreate: 'تعذر إنشاء الحساب',
     signupsClosed: 'Whacka يُغلق أبوابه، ولم يعد يقبل حسابات جديدة.',
     enterEmail: 'يرجى إدخال بريدك الإلكتروني.',
@@ -213,7 +213,7 @@ const STRINGS = {
     fillAll: 'Preencha todos os campos.',
     invalidCreds: 'Dados de login inválidos',
     needEmailPassword: 'E-mail e senha são obrigatórios.',
-    passwordMin: 'A senha precisa ter pelo menos 6 caracteres.',
+    passwordMin: 'A senha precisa ter pelo menos 10 caracteres.',
     couldNotCreate: 'Não foi possível criar a conta',
     signupsClosed: 'O Whacka está encerrando e não aceita mais novos cadastros.',
     enterEmail: 'Digite seu e-mail.',
@@ -281,7 +281,7 @@ const STRINGS = {
     fillAll: 'Completa todos los campos.',
     invalidCreds: 'Datos de acceso incorrectos',
     needEmailPassword: 'El correo y la contraseña son obligatorios.',
-    passwordMin: 'La contraseña debe tener al menos 6 caracteres.',
+    passwordMin: 'La contraseña debe tener al menos 10 caracteres.',
     couldNotCreate: 'No se pudo crear la cuenta',
     signupsClosed: 'Whacka está cerrando y ya no acepta registros nuevos.',
     enterEmail: 'Escribe tu correo.',
@@ -1679,7 +1679,7 @@ export function showAuthModal({ reason, pricing, context } = {}) {
           const displayName = root.querySelector('#wk-signup-name').value.trim() || undefined
           if (!email || !password) return showError(T.needEmailPassword)
           if (!plausibleEmail(email)) return showError(T.invalidEmail)
-          if (password.length < 6) return showError(T.passwordMin)
+          if (password.length < 10) return showError(T.passwordMin)
 
           setLoading(true)
           try {
