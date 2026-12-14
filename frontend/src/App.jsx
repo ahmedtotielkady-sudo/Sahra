@@ -11,6 +11,7 @@ import WalletPage from './pages/Wallet'
 import Profile from './pages/Profile'
 import OwnerPanel from './pages/OwnerPanel'
 import Agency from './pages/Agency'
+import Family from './pages/Family'
 
 function RtlSetup() {
   useEffect(() => {
@@ -136,6 +137,7 @@ function Shell() {
           <Route path="/wallet" element={<WalletPage />} />
           <Route path="/profile" element={<Profile />} />
           <Route path="/agency" element={<Agency />} />
+          <Route path="/family" element={<Family />} />
           <Route path="/owner" element={<OwnerPanel />} />
           <Route path="*" element={<Home />} />
         </Routes>
