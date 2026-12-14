@@ -9,6 +9,7 @@ const PERKS = [
   { icon: Coins, text: 'محفظة عملات' },
 ]
 
+// Device-local edition: this screen never contacts an authentication server.
 export default function Landing() {
   const { settings } = useSettings()
   const [mode, setMode] = useState('login')
