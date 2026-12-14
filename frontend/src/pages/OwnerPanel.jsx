@@ -264,8 +264,9 @@ export default function OwnerPanel() {
     message('تم حفظ بيانات الحساب.')
   }
   async function createAgency() {
-    if (!agencyForm.name.trim() || !agencyForm.ownerId) { message('اكتب اسم الوكالة وحدد مالكها.'); return }
-    const owner = accountFor(agencyForm.ownerId)
+    if (!agencyForm.name.trim() || !agencyForm.ownerId) { message('اكتب اسم الوكالة وأدخل ID مالكها.'); return }
+    const owner = accountFor(agencyForm.ownerId.trim())
+    if (!owner) { message('لم يتم العثور على مستخدم بهذا الـ ID.'); return }
     const row = {
       id: uid('agency_'), ownerId: owner.id, ownerName: nameFor(owner.id),
       name: agencyForm.name.trim(), about: agencyForm.about.trim(), city: agencyForm.city.trim(),
@@ -317,6 +318,7 @@ export default function OwnerPanel() {
   }
   async function linkHostToAgency(profile, agencyId) {
     const agency = agencies.find(a => a.id === agencyId)
+    if (agencyId && !agency) { message('لم يتم العثور على وكالة بهذا الـ ID.'); return }
     const why = askReason(agency ? 'ربط المضيف بوكالة ' + agency.name : 'فك ربط المضيف من الوكالة')
     if (!why) return
     await saveRow('profiles', { ...profile, agencyId: agency ? agency.id : '', agencyName: agency ? agency.name : '' }, profile.id)
@@ -495,7 +497,7 @@ export default function OwnerPanel() {
     {tab === 'phoneBans' && <section className="space-y-3"><div className="rounded-2xl border border-white/10 bg-white/[.04] p-4"><h3 className="mb-3 font-bold">حظر رقم هاتف</h3><Field label="رقم الهاتف" value={phone} onChange={setPhone} placeholder="01xxxxxxxxx أو +20..."/><div className="mt-3 grid grid-cols-2 gap-2"><SelectField label="مدة الحظر" value={phoneBanDuration} onChange={setPhoneBanDuration}><option value="1">ساعة</option><option value="6">6 ساعات</option><option value="24">يوم</option><option value="168">7 أيام</option><option value="720">30 يوم</option><option value="permanent">نهائي</option></SelectField><Field label="سبب الحظر" value={reason} onChange={setReason} placeholder="سبب واضح"/></div><button className={PRIMARY + ' mt-3 w-full'} onClick={() => { if (!reason.trim()) { message('اكتب سبب الحظر.'); return } banPhone(phone, phoneBanDuration, reason.trim()); setPhone(''); setReason('') }}>حظر الرقم</button></div>{phoneBansFiltered.map(row => <article key={row.id} className="flex items-center justify-between gap-3 rounded-xl border border-white/10 bg-white/[.04] p-3"><div><b dir="ltr">{row.phone}</b><p className="mt-1 text-xs text-white/45">{row.permanent ? 'حظر نهائي' : 'ينتهي: ' + dateOf(row.bannedUntil)} · {row.reason}</p></div><button className={BTN} onClick={() => unbanPhone(row)}>رفع الحظر</button></article>)}{!phoneBansFiltered.length && <Empty text="لا توجد أرقام محظورة."/>}</section>}
 
     {tab === 'agencies' && <section className="space-y-3">
-      <div className="rounded-2xl border border-white/10 bg-white/[.04] p-4"><h3 className="mb-3 font-bold">إنشاء وكالة جديدة</h3><div className="grid gap-3 sm:grid-cols-2"><Field label="اسم الوكالة" value={agencyForm.name} onChange={v => setAgencyForm({ ...agencyForm, name: v })}/><SelectField label="مالك الوكالة" value={agencyForm.ownerId} onChange={v => setAgencyForm({ ...agencyForm, ownerId: v })}><option value="">اختر المالك</option>{accounts.map(a => <option key={a.id} value={a.id}>{titleOf(a)} - {a.phone || a.email || a.id}</option>)}</SelectField><Field label="المدينة" value={agencyForm.city} onChange={v => setAgencyForm({ ...agencyForm, city: v })}/><Field label="هاتف التواصل" value={agencyForm.contactPhone} onChange={v => setAgencyForm({ ...agencyForm, contactPhone: v })}/><div className="sm:col-span-2"><Field label="نبذة الوكالة" value={agencyForm.about} onChange={v => setAgencyForm({ ...agencyForm, about: v })}/></div></div><button className={PRIMARY + ' mt-3 w-full'} onClick={createAgency}><Plus size={14} className="inline"/> إنشاء الوكالة</button></div>
+      <div className="rounded-2xl border border-white/10 bg-white/[.04] p-4"><h3 className="mb-3 font-bold">إنشاء وكالة جديدة</h3><div className="grid gap-3 sm:grid-cols-2"><Field label="اسم الوكالة" value={agencyForm.name} onChange={v => setAgencyForm({ ...agencyForm, name: v })}/><Field label="ID مالك الوكالة" value={agencyForm.ownerId} onChange={v => setAgencyForm({ ...agencyForm, ownerId: v.trim() })} placeholder="أدخل ID المستخدم"/><Field label="المدينة" value={agencyForm.city} onChange={v => setAgencyForm({ ...agencyForm, city: v })}/><Field label="هاتف التواصل" value={agencyForm.contactPhone} onChange={v => setAgencyForm({ ...agencyForm, contactPhone: v })}/><div className="sm:col-span-2"><Field label="نبذة الوكالة" value={agencyForm.about} onChange={v => setAgencyForm({ ...agencyForm, about: v })}/></div></div><button className={PRIMARY + ' mt-3 w-full'} onClick={createAgency}><Plus size={14} className="inline"/> إنشاء الوكالة</button></div>
       {agencies.filter(a => JSON.stringify(a).toLowerCase().includes(query.toLowerCase())).map(agency => {
         const members = profiles.filter(p => p.agencyId === agency.id)
         const agencyAgents = members.filter(p => p.role === 'agent')
