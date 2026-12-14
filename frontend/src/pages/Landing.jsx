@@ -9,7 +9,7 @@ const PERKS = [
   { icon: Coins, text: 'محفظة عملات' },
 ]
 
-// Device-local edition: this screen never contacts an authentication server.
+// Sahra accounts authenticate against the independent Sahra API.
 export default function Landing() {
   const { settings } = useSettings()
   const [mode, setMode] = useState('login')
@@ -56,10 +56,10 @@ export default function Landing() {
               <input className="field mb-4 text-right" value={name} onChange={e => setName(e.target.value)} placeholder="اكتب اسمك" maxLength={24} />
             </>}
 
-            <label className="block text-xs text-white/55 mb-2">البريد الإلكتروني أو رقم الهاتف</label>
+            <label className="block text-xs text-white/55 mb-2">البريد الإلكتروني</label>
             <div className="relative mb-4">
               <Mail size={18} className="absolute right-4 top-1/2 -translate-y-1/2 text-white/35" />
-              <input className="field pe-12 text-left" dir="auto" type="text" inputMode="text" autoComplete="username" value={identifier} onChange={e => setIdentifier(e.target.value)} placeholder="name@example.com أو 01012345678" />
+              <input className="field pe-12 text-left" dir="auto" type="email" inputMode="email" autoComplete="username" value={identifier} onChange={e => setIdentifier(e.target.value)} placeholder="name@example.com" />
             </div>
 
             <label className="block text-xs text-white/55 mb-2">كلمة المرور</label>
@@ -71,16 +71,16 @@ export default function Landing() {
             {error && <p className="text-sm text-rose-300 mb-4 text-center">{error}</p>}
             <button onClick={enter} disabled={busy} className="btn-primary w-full py-4 flex items-center justify-center gap-3 text-lg rounded-2xl">
               {busy ? <Loader2 size={20} className="animate-spin" /> : mode === 'login' ? <LogIn size={20} /> : <UserPlus size={20} />}
-              {mode === 'login' ? 'دخول إلى سهرة' : 'إنشاء حساب محلي'}
+              {mode === 'login' ? 'دخول إلى سهرة' : 'إنشاء حساب'}
               {!busy && <ArrowRight size={18} />}
             </button>
-            <p className="text-[10px] text-center text-white/35 mt-4 leading-relaxed">بيانات الحساب محفوظة على هذا الجهاز فقط، ولا تتم مزامنتها مع أجهزة أخرى.</p>
+            <p className="text-[10px] text-center text-white/35 mt-4 leading-relaxed">يتم التحقق من الحساب على خادم سهرة. استخدم بريدك الإلكتروني وكلمة مرور لا تقل عن 10 أحرف.</p>
           </div>
 
           <div className="flex flex-wrap items-center justify-center gap-2 mt-6">
             {PERKS.map(({ icon: Icon, text }) => <span key={text} className="inline-flex items-center gap-2 rounded-full bg-white/[0.05] border border-white/10 px-3 py-2 text-[11px] text-white/55"><Icon size={13} className="text-violet-300" />{text}</span>)}
           </div>
-          <p className="flex items-center justify-center gap-2 text-[10px] text-white/25 mt-6"><ShieldCheck size={13} /> وضع محلي — لا يوجد خادم خارجي</p>
+          <p className="flex items-center justify-center gap-2 text-[10px] text-white/25 mt-6"><ShieldCheck size={13} /> اتصال آمن بخادم سهرة</p>
         </div>
       </div>
     </div>
