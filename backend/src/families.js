@@ -83,6 +83,8 @@ export function mountFamilyRoutes(app, { requireAuth, User }) {
   app.post('/:id/members', async (req, res, next) => {
     try {
       const { userId } = memberSchema.parse(req.body);
+      if (!idSchema.safeParse(req.params.id).success) return fail(res, 400, 'INVALID_FAMILY_ID');
+      if (!idSchema.safeParse(req.params.id).success) return fail(res, 400, 'INVALID_FAMILY_ID');
       const row = await Family.findById(req.params.id);
       if (!row) return fail(res, 404, 'FAMILY_NOT_FOUND');
       if (!isAppOwner(req) && !isFamilyOwner(row, req) && !isModerator(row, req)) return fail(res, 403, 'MEMBER_MANAGEMENT_FORBIDDEN');
@@ -112,17 +114,29 @@ export function mountFamilyRoutes(app, { requireAuth, User }) {
 
   app.put('/:id/moderators', async (req, res, next) => {
     try {
-      if (!isAppOwner(req) && !idSchema.safeParse(req.claims.sub).success) return fail(res, 403, 'OWNER_ONLY');
       const { userId, enabled } = z.object({ userId: idSchema, enabled: z.boolean() }).strict().parse(req.body);
+      if (!idSchema.safeParse(req.params.id).success) return fail(res, 400, 'INVALID_FAMILY_ID');
       const row = await Family.findById(req.params.id);
       if (!row) return fail(res, 404, 'FAMILY_NOT_FOUND');
       if (!isAppOwner(req) && !isFamilyOwner(row, req)) return fail(res, 403, 'OWNER_ONLY');
       if (!row.memberIds.some(x => String(x) === userId)) return fail(res, 409, 'USER_MUST_BE_MEMBER');
       if (String(row.ownerId) === userId) return fail(res, 409, 'OWNER_CANNOT_BE_MODERATOR');
       const current = row.moderatorIds.map(String);
-      if (enabled && !current.includes(userId) && current.length >= 5) return fail(res, 409, 'MODERATOR_LIMIT_REACHED');
-      if (enabled) await Family.updateOne({ _id: row._id }, { $addToSet: { moderatorIds: userId } });
-      else await Family.updateOne({ _id: row._id }, { $pull: { moderatorIds: userId } });
+      if (enabled && !current.includes(userId)) {
+        // Atomic capacity check: concurrent owner requests cannot exceed five moderators.
+        const changed = await Family.updateOne({
+          _id: row._id,
+          $expr: { $lt: [{ $size: '$moderatorIds' }, 5] },
+          moderatorIds: { $ne: new mongoose.Types.ObjectId(userId) }
+        }, { $addToSet: { moderatorIds: userId } });
+        if (!changed.modifiedCount) {
+          const latest = await Family.findById(row._id).select('moderatorIds');
+          if ((latest?.moderatorIds || []).some(x => String(x) === userId)) return res.json({ family: publicFamily(await Family.findById(row._id)) });
+          return fail(res, 409, 'MODERATOR_LIMIT_REACHED');
+        }
+      } else if (!enabled) {
+        await Family.updateOne({ _id: row._id }, { $pull: { moderatorIds: userId } });
+      }
       const fresh = await Family.findById(row._id);
       res.json({ family: publicFamily(fresh) });
     } catch (e) { next(e); }
