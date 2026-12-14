@@ -73,6 +73,56 @@ export default function Profile() {
   const [firstCountry, setFirstCountry] = useState('')
   const [savingCountry, setSavingCountry] = useState(false)
 
+  // Profile tools: personal tasks are private to the signed-in account.
+  const [toolPanel, setToolPanel] = useState('')
+  const [toolRows, setToolRows] = useState([])
+  const [toolInput, setToolInput] = useState('')
+  const [toolBusy, setToolBusy] = useState(false)
+
+  useEffect(() => {
+    if (!user?.id || toolPanel !== 'tasks') return
+    let alive = true
+    db.select('profile_tasks', { userId: user.id }, { order: '-createdAt', limit: 50 })
+      .then(rows => { if (alive) setToolRows(rows || []) })
+      .catch(() => { if (alive) setToolRows([]) })
+    return () => { alive = false }
+  }, [user?.id, toolPanel])
+
+  async function addProfileTask() {
+    const title = toolInput.trim()
+    if (!title || !user?.id) return
+    setToolBusy(true)
+    try {
+      const row = await db.insert('profile_tasks', { userId: user.id, title, done: false })
+      setToolRows(rows => [row, ...rows])
+      setToolInput('')
+    } catch (e) { setErr(e.message || 'تعذر إضافة المهمة') }
+    finally { setToolBusy(false) }
+  }
+
+  async function toggleProfileTask(row) {
+    try {
+      const updated = await db.update('profile_tasks', row.id, { done: !row.done })
+      setToolRows(rows => rows.map(item => item.id === row.id ? updated : item))
+    } catch (e) { setErr(e.message || 'تعذر تحديث المهمة') }
+  }
+
+  async function sendProfileRequest(type) {
+    const target = toolInput.trim()
+    if (!target || !user?.id) return
+    setToolBusy(true)
+    try {
+      await db.insertShared('requests', {
+        type, userId: user.id, userName: displayName, targetId: target, status: 'pending'
+      }, undefined, { groupId: APP_GROUP, visibleTo: 'creator-and-admin' })
+      setToolInput('')
+      setToolPanel('')
+      setMsg(type === 'partner_request' ? 'تم إرسال طلب الشراكة' : 'تم إرسال طلب الانضمام للأسرة')
+      setTimeout(() => setMsg(''), 3200)
+    } catch (e) { setErr(e.message || 'تعذر إرسال الطلب') }
+    finally { setToolBusy(false) }
+  }
+
   function openEdit() {
     setEName(displayName)
     setECountry(country)
@@ -261,12 +311,41 @@ export default function Profile() {
         <section className="rounded-3xl glass p-4 mb-4">
           <h2 className="font-bold text-lg mb-4">وظائف أساسية</h2>
           <div className="grid grid-cols-4 gap-2">
+            <button onClick={() => navigate('/wallet')} className="flex flex-col items-center gap-2 rounded-2xl p-2 active:scale-95"><span className="w-14 h-14 rounded-2xl bg-amber-500/15 grid place-items-center"><Coins className="text-amber-300" size={27}/></span><span className="text-xs text-white/70">المستلمة</span></button>
+            <button onClick={() => setToolPanel('tasks')} className="flex flex-col items-center gap-2 rounded-2xl p-2 active:scale-95"><span className="w-14 h-14 rounded-2xl bg-emerald-500/15 grid place-items-center"><Check className="text-emerald-300" size={27}/></span><span className="text-xs text-white/70">المهام</span></button>
+            <button onClick={() => setToolPanel('partner')} className="flex flex-col items-center gap-2 rounded-2xl p-2 active:scale-95"><span className="w-14 h-14 rounded-2xl bg-pink-500/15 grid place-items-center"><Sparkles className="text-pink-300" size={27}/></span><span className="text-xs text-white/70">الشركاء</span></button>
+            <button onClick={() => setToolPanel('family')} className="flex flex-col items-center gap-2 rounded-2xl p-2 active:scale-95"><span className="w-14 h-14 rounded-2xl bg-violet-500/15 grid place-items-center"><ShieldCheck className="text-violet-300" size={27}/></span><span className="text-xs text-white/70">الأسرة</span></button>
             <button onClick={() => navigate('/agency')} className="flex flex-col items-center gap-2 rounded-2xl p-2 active:scale-95"><span className="w-14 h-14 rounded-2xl bg-violet-500/15 grid place-items-center"><Building2 className="text-violet-300" size={27}/></span><span className="text-xs text-white/70">الوكالة</span></button>
             <button onClick={() => navigate('/messages')} className="flex flex-col items-center gap-2 rounded-2xl p-2 active:scale-95"><span className="w-14 h-14 rounded-2xl bg-violet-500/15 grid place-items-center"><MessageCircle className="text-violet-300" size={27}/></span><span className="text-xs text-white/70">الرسائل</span></button>
             <button onClick={() => navigate('/games')} className="flex flex-col items-center gap-2 rounded-2xl p-2 active:scale-95"><span className="w-14 h-14 rounded-2xl bg-amber-500/15 grid place-items-center"><Sparkles className="text-amber-300" size={27}/></span><span className="text-xs text-white/70">الألعاب</span></button>
-            <button onClick={() => navigate('/')} className="flex flex-col items-center gap-2 rounded-2xl p-2 active:scale-95"><span className="w-14 h-14 rounded-2xl bg-amber-500/15 grid place-items-center"><Mic className="text-amber-500" size={27}/></span><span className="text-xs text-white/70">الغرف</span></button>
+            <button onClick={() => navigate('/')} className="flex flex-col items-center gap-2 rounded-2xl p-2 active:scale-95"><span className="w-14 h-14 rounded-2xl bg-amber-500/15 grid place-items-center"><Mic className="text-amber-300" size={27}/></span><span className="text-xs text-white/70">الغرف</span></button>
           </div>
         </section>
+        {toolPanel && (
+          <div className="fixed inset-0 z-40 bg-black/75 backdrop-blur-sm flex items-end md:items-center justify-center p-3" style={{ height: 'var(--visual-height, 100dvh)' }} onClick={() => setToolPanel('')}>
+            <div className="w-full md:max-w-md rounded-3xl glass border border-violet-300/20 p-5 max-h-[82%] overflow-y-auto" onClick={e => e.stopPropagation()}>
+              <div className="flex items-center justify-between mb-4">
+                <h3 className="font-display text-lg">{toolPanel === 'tasks' ? 'مهامي' : toolPanel === 'partner' ? 'الشركاء' : 'الأسرة'}</h3>
+                <button onClick={() => setToolPanel('')} className="w-8 h-8 rounded-full bg-white/10">×</button>
+              </div>
+              {toolPanel === 'tasks' ? (
+                <>
+                  <div className="flex gap-2 mb-3"><input className="field flex-1 min-w-0" value={toolInput} onChange={e => setToolInput(e.target.value)} placeholder="اكتب مهمة شخصية"/><button disabled={toolBusy || !toolInput.trim()} onClick={addProfileTask} className="btn-primary px-4">إضافة</button></div>
+                  <div className="space-y-2">{toolRows.length ? toolRows.map(row => <button key={row.id} onClick={() => toggleProfileTask(row)} className="w-full text-right rounded-xl bg-white/5 border border-white/10 p-3 flex items-center gap-2"><span className={row.done ? 'text-emerald-300' : 'text-white/40'}>{row.done ? '✓' : '○'}</span><span className={row.done ? 'line-through text-white/40' : ''}>{row.title}</span></button>) : <p className="text-sm text-white/45 text-center py-5">لا توجد مهام بعد. أضف أول مهمة لك.</p>}</div>
+                  <p className="text-[10px] text-white/35 mt-3">هذه مهام شخصية محفوظة على هذا الجهاز، ولا تمنح عملات أو مكافآت.</p>
+                </>
+              ) : (
+                <>
+                  <p className="text-xs text-white/45 mb-3">{toolPanel === 'partner' ? 'أدخل ID المستخدم لإرسال طلب شراكة.' : 'أدخل ID الأسرة لإرسال طلب انضمام.'}</p>
+                  <input className="field w-full mb-3" value={toolInput} onChange={e => setToolInput(e.target.value)} placeholder={toolPanel === 'partner' ? 'ID الشريك' : 'ID الأسرة'}/>
+                  <button disabled={toolBusy || !toolInput.trim()} onClick={() => sendProfileRequest(toolPanel === 'partner' ? 'partner_request' : 'family_join')} className="btn-primary w-full py-3">{toolBusy ? 'جارٍ الإرسال...' : 'إرسال الطلب'}</button>
+                  <p className="text-[10px] text-white/35 mt-3">الطلب يُسجل للمراجعة، ولا يتم إنشاء شراكة أو عضوية تلقائيًا.</p>
+                </>
+              )}
+            </div>
+          </div>
+        )}
+
         {msg && (
           <div className="mb-4 flex items-center gap-2 rounded-2xl bg-emerald-500/[0.15] border border-emerald-400/25 px-3.5 py-2.5 text-xs text-emerald-200">
             <Check size={14} /> {msg}
