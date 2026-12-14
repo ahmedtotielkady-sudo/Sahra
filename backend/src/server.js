@@ -6,6 +6,8 @@ import cors from 'cors';
 import rateLimit from 'express-rate-limit';
 import jwt from 'jsonwebtoken';
 import bcrypt from 'bcryptjs';
+import { z } from 'zod';
+import { mountAdminRoutes } from './admin.js';
 import { registerSchema, loginSchema, normalizeRegistrationInput } from './auth-validation.js';
 import { mountWalletRoutes } from './wallet.js';
 import { mountDataRoutes, roomPermission } from './data.js';
@@ -63,6 +65,7 @@ mountWalletRoutes(app, { requireAuth });
 mountDataRoutes(app, { requireAuth });
 mountLiveKitRoutes(app, { requireAuth, roomPermission });
 mountAgencyHostRoutes(app, { requireAuth });
+mountAdminRoutes(app, { requireAuth, User });
 
 async function registerUser(req, res, next) {
   try {
