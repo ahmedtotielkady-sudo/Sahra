@@ -6,7 +6,7 @@ import cors from 'cors';
 import rateLimit from 'express-rate-limit';
 import jwt from 'jsonwebtoken';
 import bcrypt from 'bcryptjs';
-import { z } from 'zod';
+import { registerSchema, loginSchema, normalizeRegistrationInput } from './auth-validation.js';
 import { mountWalletRoutes } from './wallet.js';
 import { mountDataRoutes, roomPermission } from './data.js';
 import { mountLiveKitRoutes } from './livekit.js';
@@ -41,8 +41,6 @@ const userSchema = new mongoose.Schema({
 userSchema.index({ role: 1 }, { unique: true, partialFilterExpression: { role: 'owner' } });
 const User = mongoose.model('User', userSchema);
 
-const registerSchema = z.object({ email: z.string().email().max(254), displayName: z.string().trim().min(2).max(60), password: z.string().min(10).max(128) });
-const loginSchema = z.object({ email: z.string().email().max(254), password: z.string().min(1).max(128) });
 const tokenFor = user => jwt.sign({ sub: user.id, role: user.role }, process.env.JWT_SECRET, { expiresIn: '12h', issuer: 'sahra-api', audience: 'sahra-app' });
 const publicUser = user => ({ id: user.id, email: user.email, displayName: user.displayName, role: user.role });
 
@@ -69,12 +67,7 @@ async function registerUser(req, res, next) {
     const raw = req.body || {};
     // Older Sahra frontend forms allow an omitted display name. Derive a neutral
     // initial label from the email; the user can edit it in their profile later.
-    const data = registerSchema.parse({
-      ...raw,
-      displayName: typeof raw.displayName === 'string' && raw.displayName.trim()
-        ? raw.displayName.trim()
-        : (typeof raw.email === 'string' ? raw.email.split('@')[0] : '')
-    });
+    const data = registerSchema.parse(normalizeRegistrationInput(raw));
     const email = data.email.toLowerCase();
     if (await User.exists({ email })) return res.status(409).json({ error: 'EMAIL_IN_USE', code: 'email_taken' });
     const passwordHash = await bcrypt.hash(data.password, 12);
