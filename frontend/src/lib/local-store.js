@@ -104,7 +104,7 @@ export async function localApiCall(action, params = {}) {
     case 'history': return []
     case 'batch': {
       const results = []
-      for (const op of (Array.isArray(params.operations) ? params.operations : [])) {
+      for (const op of (Array.isArray(params.ops) ? params.ops : Array.isArray(params.operations) ? params.operations : [])) {
         if (!op || typeof op !== 'object' || typeof op.action !== 'string' || typeof op.collection !== 'string') {
           results.push({ ok: false, error: 'invalid-operation' })
           continue
