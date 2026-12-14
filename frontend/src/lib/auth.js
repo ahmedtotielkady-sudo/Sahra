@@ -129,12 +129,27 @@ export const auth = {
     let accounts = []
     try { accounts = JSON.parse(localStorage.getItem(key) || '[]') } catch { accounts = [] }
     if (!Array.isArray(accounts)) accounts = []
+    const isBlocked = row => !!row && (row.permanent === true || row.permanentBan === true || (!!row.bannedUntil && Date.parse(row.bannedUntil) > Date.now()))
+    const phoneBansKey = 'sahra_local_v1:phone_bans'
+    let phoneBans = []
+    try { phoneBans = JSON.parse(localStorage.getItem(phoneBansKey) || '[]') } catch { phoneBans = [] }
+    if (!Array.isArray(phoneBans)) phoneBans = []
+    if (phone && phoneBans.some(row => normalizePhone(row.normalizedPhone || row.phone || '') === phone && isBlocked(row))) {
+      throw new Error('رقم الهاتف محظور من دخول التطبيق على هذا الجهاز')
+    }
     const digest = async (salt, value) => {
       const bytes = new TextEncoder().encode(salt + ':' + value)
       const hash = await crypto.subtle.digest('SHA-256', bytes)
       return Array.from(new Uint8Array(hash), b => b.toString(16).padStart(2, '0')).join('')
     }
     let account = accounts.find(row => email ? String(row.email || '').toLowerCase() === email : normalizePhone(row.phone || '') === phone)
+    if (account && account.phone && phoneBans.some(row => normalizePhone(row.normalizedPhone || row.phone || '') === normalizePhone(account.phone) && isBlocked(row))) {
+      throw new Error('رقم الهاتف المرتبط بالحساب محظور من دخول التطبيق على هذا الجهاز')
+    }
+    if (account && isBlocked(account)) {
+      const until = account.permanentBan ? 'نهائيًا' : ('حتى ' + new Date(account.bannedUntil).toLocaleString('ar-EG'))
+      throw new Error('هذا الحساب محظور ' + until)
+    }
     if (createAccount) {
       if (account) throw new Error(email ? 'هذا البريد مسجل بالفعل على هذا الجهاز' : 'رقم الهاتف مسجل بالفعل على هذا الجهاز')
       const salt = crypto.randomUUID()
