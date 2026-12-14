@@ -41,7 +41,7 @@ function notifyListeners(user) {
 // request and listeners hear null — same path as auth.signOut().
 try { sweepExpiredSession() } catch {}
 currentUser = getStoredUser()
-if (getStoredToken() && String(getStoredToken()).split('.').length !== 3) {
+if (getStoredToken() && !String(getStoredToken()).startsWith('local.')) {
   storeRemove(TOKEN_KEY)
   storeRemove(USER_KEY)
   currentUser = null
