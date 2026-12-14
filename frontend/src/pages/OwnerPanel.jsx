@@ -1,1204 +1,175 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useCallback, useEffect, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
-import {
-  ShieldCheck, Users, Radio, Gift, Settings as SettingsIcon, Coins, MessageCircle,
-  Check, X, Loader2, Trash2, Crown, Ban, BadgeCheck, Plus, Save, Lock, Unlock,
-  ArrowRight, Inbox, Megaphone, Wallet as WalletIcon, ImageIcon, Building2,
-  Globe2, Phone as PhoneIcon,
-} from 'lucide-react'
+import { ShieldCheck, Users, Activity, RefreshCw, Search, Ban, CheckCircle2, Crown, Lock, History } from 'lucide-react'
 import { auth } from '../lib/auth'
-import { db } from '../lib/db'
-import { useLiveShared } from '../lib/useLive'
-import { useAuthUser, useSettings, APP_GROUP, fmt, timeAgo } from '../hooks/useApp'
+import { useAuthUser } from '../hooks/useApp'
 
-const TABS = [
-  { id: 'overview', label: 'نظرة عامة', icon: ShieldCheck },
-  { id: 'rooms', label: 'الغرف', icon: Radio },
-  { id: 'users', label: 'المستخدمون', icon: Users },
-  { id: 'agencies', label: 'الوكلاء والوكالات', icon: Building2 },
-  { id: 'requests', label: 'الطلبات', icon: Inbox },
-  { id: 'gifts', label: 'الهدايا', icon: Gift },
-  { id: 'packages', label: 'باقات الشحن', icon: Coins },
-  { id: 'settings', label: 'الإعدادات', icon: SettingsIcon },
-]
+const API_BASE = String(import.meta.env.VITE_SAHRA_API_URL || '').trim().replace(/\/$/, '')
 
-function Stat({ icon: Icon, label, value, tone = 'violet' }) {
-  const tones = {
-    violet: 'from-violet-500/25 to-fuchsia-500/10 text-violet-200',
-    amber: 'from-amber-400/25 to-orange-400/10 text-amber-200',
-    emerald: 'from-emerald-400/20 to-teal-400/10 text-emerald-200',
-    rose: 'from-rose-500/20 to-pink-500/10 text-rose-200',
+async function adminRequest(path, options = {}) {
+  const token = auth.getToken()
+  if (!token || token.split('.').length !== 3) throw new Error('انتهت جلسة الدخول؛ سجل الدخول مرة أخرى')
+  let response
+  try {
+    response = await fetch(API_BASE + '/api/admin' + path, {
+      ...options,
+      headers: {
+        Authorization: 'Bearer ' + token,
+        Accept: 'application/json',
+        'Content-Type': 'application/json',
+        ...(options.headers || {})
+      }
+    })
+  } catch {
+    throw new Error('تعذر الاتصال بخادم سهرة')
   }
-  return (
-    <div className={`rounded-3xl border border-white/10 bg-gradient-to-br ${tones[tone]} p-4`}>
-      <Icon size={17} className="mb-2 opacity-80" />
-      <p className="font-display text-2xl leading-none">{value}</p>
-      <p className="text-[11px] text-white/[0.45] mt-1">{label}</p>
-    </div>
-  )
+  const data = await response.json().catch(() => ({}))
+  if (!response.ok) throw new Error(data.error || 'تعذر تنفيذ طلب الإدارة')
+  return data
+}
+
+function Stat({ label, value, icon: Icon }) {
+  return <div className="rounded-2xl border border-white/10 bg-white/[.045] p-4">
+    <Icon size={18} className="text-violet-300 mb-3" />
+    <div className="text-2xl font-bold">{Number(value || 0).toLocaleString('ar-EG')}</div>
+    <div className="text-xs text-white/45 mt-1">{label}</div>
+  </div>
 }
 
 export default function OwnerPanel() {
   const navigate = useNavigate()
   const user = useAuthUser()
   const isOwner = !!user && auth.isAppOwner()
-  const { settings } = useSettings()
-
+  const [overview, setOverview] = useState(null)
+  const [users, setUsers] = useState([])
+  const [audit, setAudit] = useState([])
+  const [query, setQuery] = useState('')
   const [tab, setTab] = useState('overview')
-  const [stats, setStats] = useState({ messages: 0, coins: 0, giftMsgs: 0 })
   const [busy, setBusy] = useState('')
+  const [error, setError] = useState('')
   const [notice, setNotice] = useState('')
-  const [err, setErr] = useState('')
 
-  const { data: profileRows } = useLiveShared('profiles', { order: '-createdAt' })
-  const profiles = profileRows || []
-  const { data: roomRows } = useLiveShared('rooms', { order: '-createdAt' })
-  const rooms = roomRows || []
-  const { data: reqRows } = useLiveShared('requests', { order: '-createdAt', limit: 200 })
-  const requests = reqRows || []
-  const { data: giftRows } = useLiveShared('gifts', { order: 'createdAt' })
-  const gifts = giftRows || []
-  const { data: pkgRows } = useLiveShared('packages', { order: 'sortOrder' })
-  const packages = pkgRows || []
-  const { data: walletRows } = useLiveShared('wallet', { limit: 800 })
-  const { data: agencyRows } = useLiveShared('agencies', { order: '-createdAt' })
-  const agencies = agencyRows || []
+  const loadOverview = useCallback(async () => {
+    const data = await adminRequest('/overview')
+    setOverview(data)
+  }, [])
 
-  const coinsByUser = useMemo(() => {
-    const map = {}
-    ;(walletRows || []).forEach((r) => {
-      if (!r.userId) return
-      map[r.userId] = (map[r.userId] || 0) + (Number(r.amount) || 0)
-    })
-    return map
-  }, [walletRows])
+  const loadUsers = useCallback(async () => {
+    const data = await adminRequest('/users?limit=50&q=' + encodeURIComponent(query))
+    setUsers(data.items || [])
+  }, [query])
 
-  const agenciesByOwner = useMemo(() => {
-    const map = {}
-    agencies.forEach((a) => {
-      if (a.ownerId) map[a.ownerId] = a
-    })
-    return map
-  }, [agencies])
+  const loadAudit = useCallback(async () => {
+    const data = await adminRequest('/audit?limit=50')
+    setAudit(data.items || [])
+  }, [])
 
-  const [form, setForm] = useState(null)
-  const [grantAmount, setGrantAmount] = useState('')
-  const [newGift, setNewGift] = useState({ name: '', emoji: '🎁', price: '20' })
-  const [newPkg, setNewPkg] = useState({ name: '', coins: '', price: '', bonus: '' })
-  const [edit, setEdit] = useState({})
-
-  useEffect(() => {
-    if (!isOwner) return
-    ;(async () => {
-      try {
-        const [m, c, g] = await Promise.all([
-          db.countShared('messages'),
-          db.sumShared('wallet', 'amount'),
-          db.countShared('messages', { kind: 'gift' }),
-        ])
-        setStats({ messages: m || 0, coins: c || 0, giftMsgs: g || 0 })
-      } catch (e) {
-        /* ignore */
-      }
-    })()
-  }, [isOwner, requests.length])
-
-  useEffect(() => {
-    if (!notice) return
-    const t = setTimeout(() => setNotice(''), 3200)
-    return () => clearTimeout(t)
-  }, [notice])
-
-  if (!isOwner) {
-    return (
-      <div className="flex-1 min-h-0 grid place-items-center px-6">
-        <div className="text-center max-w-sm">
-          <div className="w-16 h-16 mx-auto rounded-full bg-rose-500/[0.15] grid place-items-center mb-4">
-            <Lock size={26} className="text-rose-300" />
-          </div>
-          <p className="font-display text-xl mb-1">هذه الصفحة للمالك فقط</p>
-          <p className="text-sm text-white/40 mb-5">
-            لوحة التحكم متاحة لحساب مالك التطبيق فقط، وغير ظاهرة للمستخدمين ولا للوكلاء.
-          </p>
-          <button onClick={() => navigate('/')} className="btn-primary px-5 py-2.5 text-sm">
-            رجوع للغرف
-          </button>
-        </div>
-      </div>
-    )
-  }
-
-  async function act(key, fn) {
-    setBusy(key)
-    setErr('')
+  const refresh = useCallback(async () => {
+    setError('')
     try {
-      await fn()
+      await Promise.all([loadOverview(), loadUsers(), loadAudit()])
     } catch (e) {
-      setErr(e.message || 'تعذر تنفيذ العملية')
+      setError(e.message || 'تعذر تحميل بيانات الإدارة')
+    }
+  }, [loadOverview, loadUsers, loadAudit])
+
+  useEffect(() => {
+    if (isOwner) refresh()
+  }, [isOwner, refresh])
+
+  async function changeUser(id, path, body) {
+    const reason = window.prompt('اكتب سبب الإجراء (مطلوب، 3 أحرف على الأقل)')
+    if (!reason || reason.trim().length < 3) return
+    setBusy(id)
+    setError('')
+    setNotice('')
+    try {
+      await adminRequest('/users/' + encodeURIComponent(id) + '/' + path, {
+        method: 'PATCH',
+        body: JSON.stringify({ ...body, reason: reason.trim() })
+      })
+      setNotice('تم تنفيذ الإجراء وتسجيله في سجل التدقيق')
+      await Promise.all([loadUsers(), loadAudit(), loadOverview()])
+    } catch (e) {
+      setError(e.message || 'تعذر تنفيذ الإجراء')
     } finally {
       setBusy('')
     }
   }
 
-  async function approveTopup(req) {
-    await act('req-' + req.id, async () => {
-      await db.batch([
-        {
-          action: 'insertShared',
-          collection: 'wallet',
-          data: {
-            userId: req.userId,
-            amount: Number(req.coins) || 0,
-            kind: 'topup',
-            note:
-              'شحن ' +
-              (req.packageName || 'باقة') +
-              (req.payerNumber ? ' — من ' + req.payerNumber : ''),
-          },
-          groupId: APP_GROUP,
-          visibleTo: 'user:' + req.userId,
-        },
-        {
-          action: 'updateShared',
-          collection: 'requests',
-          id: req.id,
-          data: { status: 'approved', decidedAt: new Date().toISOString(), decidedBy: user.id },
-        },
-      ])
-      setNotice('تم قبول الطلب وإضافة العملات')
-    })
-  }
+  if (!isOwner) return <div className="flex-1 grid place-items-center p-6">
+    <div className="text-center max-w-sm">
+      <Lock size={32} className="mx-auto mb-4 text-rose-300" />
+      <h2 className="text-xl font-bold mb-2">هذه الصفحة للمالك فقط</h2>
+      <p className="text-sm text-white/45 mb-5">صلاحية المالك يتم التحقق منها من جلسة الخادم، وليست من إعدادات الهاتف.</p>
+      <button onClick={() => navigate('/')} className="btn-primary px-5 py-3">العودة</button>
+    </div>
+  </div>
 
-  async function approveAgent(req) {
-    await act('req-' + req.id, async () => {
-      await db.batch([
-        {
-          action: 'updateShared',
-          collection: 'profiles',
-          id: 'u_' + req.userId,
-          data: { role: 'agent' },
-        },
-        {
-          action: 'updateShared',
-          collection: 'requests',
-          id: req.id,
-          data: { status: 'approved', decidedAt: new Date().toISOString(), decidedBy: user.id },
-        },
-      ])
-      setNotice('تمت ترقية المستخدم إلى وكيل')
-    })
-  }
-
-  async function rejectReq(req) {
-    await act('req-' + req.id, async () => {
-      await db.updateShared('requests', req.id, {
-        status: 'rejected',
-        decidedAt: new Date().toISOString(),
-        decidedBy: user.id,
-      })
-      setNotice('تم رفض الطلب')
-    })
-  }
-
-  async function setRole(profile, role) {
-    await act('role-' + profile.id, async () => {
-      await db.updateShared('profiles', profile.id, { role })
-      setNotice(role === 'agent' ? 'تم تعيين وكيل' : 'تم إرجاع الحساب مستخدماً')
-    })
-  }
-
-  async function toggleBan(profile) {
-    await act('ban-' + profile.id, async () => {
-      await db.updateShared('profiles', profile.id, { banned: !profile.banned })
-      setNotice(profile.banned ? 'تم فك الحظر' : 'تم حظر الحساب')
-    })
-  }
-
-  async function setAgencyStatus(a, status) {
-    await act('agency-' + a.id, async () => {
-      await db.updateShared('agencies', a.id, {
-        status,
-        decidedAt: new Date().toISOString(),
-        decidedBy: user.id,
-      })
-      setNotice(status === 'active' ? 'تم تفعيل الوكالة' : 'تم إيقاف الوكالة')
-    })
-  }
-
-  async function removeAgency(a) {
-    await act('agency-' + a.id, async () => {
-      await db.deleteShared('agencies', a.id)
-      setNotice('تم حذف الوكالة')
-    })
-  }
-
-  // country may be changed once by the user — the owner unlocks another change
-  async function allowCountry(p) {
-    await act('country-' + p.id, async () => {
-      await db.updateShared('profiles', p.id, { countryLocked: false })
-      setNotice('تم السماح للمستخدم بتغيير البلد مرة أخرى')
-    })
-  }
-
-  async function grantCoins() {
-    const amount = parseInt(grantAmount, 10)
-    if (!amount || !form) return
-    await act('grant', async () => {
-      await db.insertShared(
-        'wallet',
-        {
-          userId: form.userId,
-          amount,
-          kind: 'grant',
-          note: 'منحة من الإدارة',
-        },
-        undefined,
-        { groupId: APP_GROUP, visibleTo: 'user:' + form.userId }
-      )
-      setNotice('تم منح العملات')
-      setForm(null)
-      setGrantAmount('')
-    })
-  }
-
-  async function toggleRoom(room) {
-    await act('room-' + room.id, async () => {
-      await db.updateShared('rooms', room.id, { isActive: room.isActive === false })
-      setNotice(room.isActive === false ? 'تم فتح الغرفة' : 'تم إغلاق الغرفة')
-    })
-  }
-
-  async function removeRoom(room) {
-    await act('room-' + room.id, async () => {
-      await db.deleteShared('rooms', room.id)
-      setNotice('تم حذف الغرفة')
-    })
-  }
-
-  async function saveGift(g) {
-    await act('gift-' + g.id, async () => {
-      await db.updateShared('gifts', g.id, {
-        name: edit[g.id + '-name'] ?? g.name,
-        emoji: edit[g.id + '-emoji'] ?? g.emoji,
-        price: Number(edit[g.id + '-price'] ?? g.price) || 0,
-      })
-      setNotice('تم تحديث الهدية')
-    })
-  }
-
-  async function toggleGift(g) {
-    await act('gift-' + g.id, async () => {
-      await db.updateShared('gifts', g.id, { active: g.active === false })
-    })
-  }
-
-  async function removeGift(g) {
-    await act('gift-' + g.id, async () => {
-      await db.deleteShared('gifts', g.id)
-      setNotice('تم حذف الهدية')
-    })
-  }
-
-  async function addGift() {
-    if (!newGift.name.trim()) {
-      setErr('اكتب اسم الهدية')
-      return
-    }
-    await act('add-gift', async () => {
-      await db.insertShared('gifts', {
-        name: newGift.name.trim(),
-        emoji: newGift.emoji || '🎁',
-        price: Number(newGift.price) || 10,
-        active: true,
-      })
-      setNewGift({ name: '', emoji: '🎁', price: '20' })
-      setNotice('تمت إضافة الهدية')
-    })
-  }
-
-  // ── recharge packages ────────────────────────────────
-  async function addPackage() {
-    const coins = parseInt(newPkg.coins, 10)
-    const price = parseInt(newPkg.price, 10)
-    if (!coins || !price) {
-      setErr('اكتب عدد العملات والسعر')
-      return
-    }
-    await act('add-pkg', async () => {
-      await db.insertShared(
-        'packages',
-        {
-          name: newPkg.name.trim() || `${coins} عملة`,
-          coins,
-          price,
-          bonus: parseInt(newPkg.bonus, 10) || 0,
-          sortOrder: packages.length + 1,
-          active: true,
-        },
-        undefined,
-        { groupId: APP_GROUP, visibleTo: 'public' }
-      )
-      setNewPkg({ name: '', coins: '', price: '', bonus: '' })
-      setNotice('تمت إضافة باقة الشحن')
-    })
-  }
-
-  async function savePackage(p) {
-    await act('pkg-' + p.id, async () => {
-      await db.updateShared('packages', p.id, {
-        name: edit[p.id + '-pname'] ?? p.name,
-        coins: Number(edit[p.id + '-coins'] ?? p.coins) || 0,
-        price: Number(edit[p.id + '-price'] ?? p.price) || 0,
-      })
-      setNotice('تم حفظ الباقة')
-    })
-  }
-
-  async function togglePackage(p) {
-    await act('pkg-' + p.id, async () => {
-      await db.updateShared('packages', p.id, { active: p.active === false })
-      setNotice(p.active === false ? 'تم تشغيل الباقة' : 'تم إيقاف الباقة')
-    })
-  }
-
-  async function removePackage(p) {
-    await act('pkg-' + p.id, async () => {
-      await db.deleteShared('packages', p.id)
-      setNotice('تم حذف الباقة')
-    })
-  }
-
-  async function saveSettings(patch) {
-    await act('settings', async () => {
-      await db.upsertShared(
-        'settings',
-        { ...patch },
-        'main',
-        { groupId: APP_GROUP, visibleTo: 'public' }
-      )
-      setNotice('تم حفظ الإعدادات')
-    })
-  }
-
-  const pending = requests.filter((r) => r.status === 'pending')
-  const agents = profiles.filter((p) => p.role === 'agent')
-
-  return (
-    <div className="flex-1 min-h-0 overflow-y-auto px-4 md:px-8 pt-[calc(env(safe-area-inset-top,0px)+0.9rem)] pb-28 md:pb-10">
-      <div className="max-w-6xl mx-auto w-full">
-        <div className="flex items-center gap-3 mb-4">
-          <button onClick={() => navigate('/')} className="press w-10 h-10 rounded-full bg-white/[0.08] grid place-items-center md:hidden">
-            <ArrowRight size={18} />
-          </button>
-          <div className="flex-1 min-w-0">
-            <h1 className="font-display text-2xl md:text-3xl flex items-center gap-2">
-              <Crown size={22} className="text-amber-300" />
-              لوحة تحكم المالك
-            </h1>
-            <p className="text-[11px] text-white/40">تحكم كامل في التطبيق — مرئية لك فقط</p>
-          </div>
+  return <div className="flex-1 min-h-0 overflow-y-auto px-4 pt-5 pb-24">
+    <div className="max-w-6xl mx-auto">
+      <header className="flex items-center justify-between gap-3 mb-6">
+        <div>
+          <div className="flex items-center gap-2 text-amber-200"><Crown size={20}/><span className="text-xs font-bold">إدارة سهرة</span></div>
+          <h1 className="text-2xl font-bold mt-2">لوحة تحكم المالك</h1>
+          <p className="text-xs text-white/40 mt-1">بيانات مباشرة من الخادم وصلاحيات محمية</p>
         </div>
+        <button onClick={refresh} disabled={!!busy} className="rounded-xl border border-white/10 p-3" aria-label="تحديث"><RefreshCw size={18}/></button>
+      </header>
 
-        {notice && (
-          <div className="mb-3 flex items-center gap-2 rounded-2xl bg-emerald-500/[0.15] border border-emerald-400/25 px-3.5 py-2.5 text-xs text-emerald-200">
-            <Check size={14} /> {notice}
-          </div>
-        )}
-        {err && (
-          <div className="mb-3 flex items-center justify-between gap-2 rounded-2xl bg-rose-500/[0.15] border border-rose-400/25 px-3.5 py-2.5 text-xs text-rose-200">
-            <span>{err}</span>
-            <button onClick={() => setErr('')}>
-              <X size={13} />
-            </button>
-          </div>
-        )}
-
-        <div className="flex gap-2 overflow-x-auto pb-2 mb-4">
-          {TABS.map(({ id, label, icon: Icon }) => (
-            <button
-              key={id}
-              onClick={() => setTab(id)}
-              className={`press shrink-0 flex items-center gap-1.5 rounded-full px-3.5 py-2 text-xs font-bold transition ${
-                tab === id
-                  ? 'bg-violet-500/25 text-white ring-1 ring-violet-400/40'
-                  : 'bg-white/5 text-white/50 hover:bg-white/10'
-              }`}
-            >
-              <Icon size={14} />
-              {label}
-              {id === 'requests' && pending.length > 0 && (
-                <span className="ms-1 rounded-full bg-amber-400 text-black text-[9px] px-1.5 leading-4">
-                  {pending.length}
-                </span>
-              )}
-            </button>
-          ))}
-        </div>
-
-        {tab === 'overview' && (
-          <div className="space-y-4">
-            <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
-              <Stat icon={Users} label="مستخدم" value={fmt(profiles.length)} tone="violet" />
-              <Stat icon={Radio} label="غرفة" value={fmt(rooms.length)} tone="emerald" />
-              <Stat icon={MessageCircle} label="رسالة" value={fmt(stats.messages)} tone="rose" />
-              <Stat icon={Coins} label="عملات متداولة" value={fmt(stats.coins)} tone="amber" />
-            </div>
-
-            <div className="grid md:grid-cols-2 gap-3">
-              <div className="rounded-3xl glass p-4">
-                <p className="text-sm font-semibold mb-3 flex items-center gap-2">
-                  <BadgeCheck size={15} className="text-violet-300" /> الوكلاء ({fmt(agents.length)})
-                </p>
-                {agents.length === 0 ? (
-                  <p className="text-xs text-white/[0.35]">لا وكلاء بعد — رقّ حساباً من تبويب المستخدمون أو وافق على طلب وكيل.</p>
-                ) : (
-                  <div className="space-y-1.5">
-                    {agents.slice(0, 6).map((a) => (
-                      <div key={a.id} className="flex items-center gap-2 text-xs">
-                        <span className="w-6 h-6 rounded-full bg-violet-500/25 grid place-items-center text-[10px] font-bold">
-                          {(a.name || 'و').slice(0, 1)}
-                        </span>
-                        <span className="truncate flex-1">{a.name || 'وكيل'}</span>
-                        <span className="text-amber-200">{fmt(coinsByUser[a.userId] || 0)}</span>
-                      </div>
-                    ))}
-                  </div>
-                )}
-              </div>
-
-              <div className="rounded-3xl glass p-4">
-                <p className="text-sm font-semibold mb-3 flex items-center gap-2">
-                  <Inbox size={15} className="text-amber-300" /> طلبات معلّقة ({fmt(pending.length)})
-                </p>
-                {pending.length === 0 ? (
-                  <p className="text-xs text-white/[0.35]">لا طلبات جديدة.</p>
-                ) : (
-                  <div className="space-y-1.5">
-                    {pending.slice(0, 5).map((r) => (
-                      <div key={r.id} className="flex items-center gap-2 text-xs">
-                        <span className="flex-1 truncate">
-                          {r.type === 'topup' ? 'شحن' : 'وكيل'} · {r.userName || 'مستخدم'}
-                        </span>
-                        <button onClick={() => setTab('requests')} className="text-amber-200 text-[11px]">
-                          عرض
-                        </button>
-                      </div>
-                    ))}
-                  </div>
-                )}
-              </div>
-            </div>
-          </div>
-        )}
-
-        {tab === 'rooms' && (
-          <div className="space-y-2">
-            {rooms.length === 0 && (
-              <p className="text-center text-xs text-white/30 py-8">لا غرف بعد</p>
-            )}
-            {rooms.map((r) => (
-              <div key={r.id} className="rounded-2xl glass px-3.5 py-3 flex items-center gap-3">
-                <span className="text-xl">{r.emoji || '🎙️'}</span>
-                <div className="flex-1 min-w-0">
-                  <p className="text-sm font-semibold truncate">{r.name}</p>
-                  <p className="text-[10px] text-white/[0.35] truncate">
-                    {r.hostName || 'الإدارة'} · {r.isActive === false ? 'مغلقة' : 'مفتوحة'}
-                  </p>
-                </div>
-                <button
-                  onClick={() => toggleRoom(r)}
-                  disabled={busy === 'room-' + r.id}
-                  className="press w-9 h-9 rounded-full bg-white/[0.08] grid place-items-center"
-                  aria-label="فتح/إغلاق"
-                >
-                  {r.isActive === false ? <Lock size={14} /> : <Unlock size={14} />}
-                </button>
-                <button
-                  onClick={() => removeRoom(r)}
-                  disabled={busy === 'room-' + r.id}
-                  className="press w-9 h-9 rounded-full bg-rose-500/[0.15] text-rose-300 grid place-items-center"
-                  aria-label="حذف"
-                >
-                  <Trash2 size={14} />
-                </button>
-              </div>
-            ))}
-          </div>
-        )}
-
-        {tab === 'users' && (
-          <div className="space-y-2">
-            {profiles.length === 0 && (
-              <p className="text-center text-xs text-white/30 py-8">لا مستخدمين بعد</p>
-            )}
-            {profiles.map((p) => (
-              <div key={p.id} className="rounded-2xl glass px-3.5 py-3">
-                <div className="flex items-center gap-3">
-                  <span className="w-9 h-9 rounded-full bg-violet-500/20 grid place-items-center text-xs font-bold shrink-0">
-                    {(p.name || 'م').slice(0, 1)}
-                  </span>
-                  <div className="flex-1 min-w-0">
-                    <p className="text-sm font-semibold truncate">
-                      {p.name || 'مستخدم'}
-                      {p.banned && <span className="ms-2 text-[9px] text-rose-300">محظور</span>}
-                    </p>
-                    <p className="text-[10px] text-white/[0.35] truncate">
-                      {p.role === 'agent' ? 'وكيل' : 'مستخدم'} · {fmt(coinsByUser[p.userId] || 0)} عملة
-                    </p>
-                  </div>
-                  <button
-                    onClick={() => {
-                      setForm({ userId: p.userId, name: p.name })
-                      setGrantAmount('')
-                    }}
-                    className="press px-2.5 py-1.5 rounded-xl bg-amber-400/[0.15] text-amber-200 text-[11px] font-bold flex items-center gap-1"
-                  >
-                    <Plus size={12} /> عملات
-                  </button>
-                </div>
-                <div className="flex gap-1.5 mt-2.5">
-                  {p.role === 'agent' ? (
-                    <button
-                      onClick={() => setRole(p, 'user')}
-                      disabled={busy === 'role-' + p.id}
-                      className="flex-1 rounded-xl bg-white/[0.06] py-1.5 text-[11px] hover:bg-white/[0.12]"
-                    >
-                      إرجاع مستخدم
-                    </button>
-                  ) : (
-                    <button
-                      onClick={() => setRole(p, 'agent')}
-                      disabled={busy === 'role-' + p.id}
-                      className="flex-1 rounded-xl bg-violet-500/20 py-1.5 text-[11px] text-violet-100 hover:bg-violet-500/30"
-                    >
-                      ترقية إلى وكيل
-                    </button>
-                  )}
-                  <button
-                    onClick={() => toggleBan(p)}
-                    disabled={busy === 'ban-' + p.id}
-                    className={`flex-1 rounded-xl py-1.5 text-[11px] flex items-center justify-center gap-1 ${
-                      p.banned ? 'bg-emerald-500/[0.15] text-emerald-200' : 'bg-rose-500/[0.15] text-rose-200'
-                    }`}
-                  >
-                    <Ban size={11} /> {p.banned ? 'فك الحظر' : 'حظر'}
-                  </button>
-                </div>
-                <div className="flex items-center gap-2 mt-2 text-[10px] text-white/40">
-                  <Globe2 size={11} className="text-emerald-300 shrink-0" />
-                  <span className="flex-1 truncate">
-                    {p.country ? `البلد: ${p.country}` : 'لم يحدد بلده'}
-                    {p.phone ? ` · ${p.phone}` : ''}
-                    {agenciesByOwner[p.userId] ? ` · ${agenciesByOwner[p.userId].name}` : ''}
-                  </span>
-                  {p.country && p.countryLocked !== false && (
-                    <button
-                      onClick={() => allowCountry(p)}
-                      disabled={busy === 'country-' + p.id}
-                      className="press rounded-xl bg-emerald-500/[0.15] text-emerald-200 px-2 py-1 font-bold shrink-0"
-                    >
-                      السماح بتغيير البلد
-                    </button>
-                  )}
-                </div>
-              </div>
-            ))}
-          </div>
-        )}
-
-        {tab === 'requests' && (
-          <div className="space-y-2">
-            {requests.length === 0 && (
-              <p className="text-center text-xs text-white/30 py-8">لا طلبات</p>
-            )}
-            {requests.map((r) => (
-              <div key={r.id} className="rounded-2xl glass px-3.5 py-3">
-                <div className="flex items-center gap-2 mb-1">
-                  <span className="text-[10px] rounded-full bg-white/[0.08] px-2 py-0.5">
-                    {r.type === 'topup' ? 'شحن عملات' : 'طلب وكيل'}
-                  </span>
-                  <span className="text-[10px] text-white/30">{timeAgo(r.createdAt)}</span>
-                  <span
-                    className={`ms-auto text-[10px] rounded-full px-2 py-0.5 ${
-                      r.status === 'approved'
-                        ? 'bg-emerald-500/[0.15] text-emerald-200'
-                        : r.status === 'rejected'
-                        ? 'bg-rose-500/[0.15] text-rose-200'
-                        : 'bg-amber-400/[0.15] text-amber-200'
-                    }`}
-                  >
-                    {r.status === 'approved' ? 'مقبول' : r.status === 'rejected' ? 'مرفوض' : 'معلّق'}
-                  </span>
-                </div>
-                <p className="text-sm">
-                  {r.userName || 'مستخدم'}
-                  {r.type === 'topup' && (
-                    <span className="text-white/50">
-                      {' '}
-                      · {fmt(r.coins)} عملة ({fmt(r.price)} ر.س)
-                    </span>
-                  )}
-                </p>
-                {r.type === 'topup' && (r.payerNumber || r.receiptUrl) && (
-                  <div className="mt-2 rounded-xl bg-white/[0.04] border border-white/10 p-2.5 space-y-2">
-                    {r.payerNumber && (
-                      <p className="text-[11px] text-white/60 flex items-center gap-1.5">
-                        <WalletIcon size={12} className="text-amber-300" />
-                        حوّل من الرقم:{' '}
-                        <span dir="ltr" className="text-white font-bold tracking-wide">
-                          {r.payerNumber}
-                        </span>
-                      </p>
-                    )}
-                    {r.receiptUrl ? (
-                      <a
-                        href={r.receiptUrl}
-                        target="_blank"
-                        rel="noreferrer"
-                        className="inline-flex items-center gap-2 rounded-xl bg-violet-500/[0.15] px-2 py-1.5 text-[11px] text-violet-100"
-                      >
-                        <img
-                          src={r.receiptUrl}
-                          alt="إيصال التحويل"
-                          className="w-9 h-9 rounded-lg object-cover bg-white/10"
-                          onError={(e) => {
-                            e.currentTarget.style.display = 'none'
-                          }}
-                        />
-                        <span className="flex items-center gap-1">
-                          <ImageIcon size={11} /> عرض الإيصال
-                        </span>
-                      </a>
-                    ) : (
-                      <p className="text-[10px] text-white/30">لا يوجد إيصال مُرفق</p>
-                    )}
-                  </div>
-                )}
-                {r.status === 'pending' && (
-                  <div className="flex gap-1.5 mt-2.5">
-                    <button
-                      onClick={() => (r.type === 'topup' ? approveTopup(r) : approveAgent(r))}
-                      disabled={busy === 'req-' + r.id}
-                      className="flex-1 rounded-xl bg-emerald-500/20 text-emerald-200 py-1.5 text-[11px] flex items-center justify-center gap-1"
-                    >
-                      {busy === 'req-' + r.id ? <Loader2 size={12} className="animate-spin" /> : <Check size={12} />}
-                      قبول
-                    </button>
-                    <button
-                      onClick={() => rejectReq(r)}
-                      disabled={busy === 'req-' + r.id}
-                      className="flex-1 rounded-xl bg-rose-500/[0.15] text-rose-200 py-1.5 text-[11px] flex items-center justify-center gap-1"
-                    >
-                      <X size={12} /> رفض
-                    </button>
-                  </div>
-                )}
-              </div>
-            ))}
-          </div>
-        )}
-
-        {tab === 'agencies' && (
-          <div className="space-y-3">
-            <div className="rounded-3xl glass p-4">
-              <p className="text-sm font-semibold mb-1 flex items-center gap-2">
-                <Building2 size={15} className="text-amber-300" /> الوكالات ({fmt(agencies.length)})
-              </p>
-              <p className="text-[11px] text-white/40 leading-relaxed">
-                طلبات إنشاء الوكالات تصل هنا. الوكالة المفعّلة يستطيع صاحبها تعديل بياناتها، والبيانات لا تظهر لباقي
-                المستخدمين.
-              </p>
-            </div>
-
-            {agencies.length === 0 && (
-              <p className="text-center text-xs text-white/30 py-8">لا وكالات بعد</p>
-            )}
-
-            {agencies.map((a) => (
-              <div key={a.id} className="rounded-2xl glass px-3.5 py-3">
-                <div className="flex items-center gap-2 mb-1 flex-wrap">
-                  <span className="text-sm font-semibold">{a.name || 'وكالة'}</span>
-                  <span className="text-[10px] rounded-full bg-white/[0.08] px-2 py-0.5" dir="ltr">
-                    {a.code || '—'}
-                  </span>
-                  <span
-                    className={`ms-auto text-[10px] rounded-full px-2 py-0.5 ${
-                      a.status === 'active'
-                        ? 'bg-emerald-500/[0.15] text-emerald-200'
-                        : a.status === 'suspended'
-                        ? 'bg-rose-500/[0.15] text-rose-200'
-                        : 'bg-amber-400/[0.15] text-amber-200'
-                    }`}
-                  >
-                    {a.status === 'active' ? 'مفعّلة' : a.status === 'suspended' ? 'موقوفة' : 'قيد المراجعة'}
-                  </span>
-                </div>
-                <p className="text-[11px] text-white/50">
-                  صاحبها: {a.ownerName || 'وكيل'}
-                  {a.city ? ` · ${a.city}` : ''}
-                  {a.contactPhone ? ` · ${a.contactPhone}` : ''}
-                </p>
-                {a.about && <p className="text-[11px] text-white/35 mt-1 leading-relaxed">{a.about}</p>}
-
-                <div className="flex gap-1.5 mt-2.5">
-                  {a.status !== 'active' && (
-                    <button
-                      onClick={() => setAgencyStatus(a, 'active')}
-                      disabled={busy === 'agency-' + a.id}
-                      className="flex-1 rounded-xl bg-emerald-500/20 text-emerald-200 py-1.5 text-[11px] flex items-center justify-center gap-1"
-                    >
-                      {busy === 'agency-' + a.id ? (
-                        <Loader2 size={12} className="animate-spin" />
-                      ) : (
-                        <Check size={12} />
-                      )}
-                      تفعيل
-                    </button>
-                  )}
-                  {a.status !== 'suspended' && (
-                    <button
-                      onClick={() => setAgencyStatus(a, 'suspended')}
-                      disabled={busy === 'agency-' + a.id}
-                      className="flex-1 rounded-xl bg-amber-400/[0.15] text-amber-200 py-1.5 text-[11px]"
-                    >
-                      إيقاف
-                    </button>
-                  )}
-                  <button
-                    onClick={() => removeAgency(a)}
-                    disabled={busy === 'agency-' + a.id}
-                    className="flex-1 rounded-xl bg-rose-500/[0.15] text-rose-200 py-1.5 text-[11px] flex items-center justify-center gap-1"
-                  >
-                    <Trash2 size={12} /> حذف
-                  </button>
-                </div>
-              </div>
-            ))}
-
-            <div className="rounded-3xl glass p-4">
-              <p className="text-sm font-semibold mb-3 flex items-center gap-2">
-                <BadgeCheck size={15} className="text-violet-300" /> بيانات الوكلاء ({fmt(agents.length)})
-              </p>
-              {agents.length === 0 ? (
-                <p className="text-xs text-white/[0.35]">لا وكلاء بعد.</p>
-              ) : (
-                <div className="space-y-2">
-                  {agents.map((ag) => {
-                    const own = agenciesByOwner[ag.userId]
-                    const myRooms = rooms.filter((r) => r.hostId === ag.userId).length
-                    return (
-                      <div key={ag.id} className="rounded-2xl bg-white/[0.04] border border-white/10 px-3 py-2.5">
-                        <div className="flex items-center gap-2">
-                          <span className="w-7 h-7 rounded-full bg-violet-500/25 grid place-items-center text-[10px] font-bold shrink-0">
-                            {(ag.name || 'و').slice(0, 1)}
-                          </span>
-                          <span className="text-xs font-semibold flex-1 truncate">{ag.name || 'وكيل'}</span>
-                          <span className="text-[10px] text-amber-200">{fmt(coinsByUser[ag.userId] || 0)} عملة</span>
-                        </div>
-                        <div className="grid grid-cols-2 gap-1 mt-1.5 text-[10px] text-white/40">
-                          <span className="flex items-center gap-1">
-                            <PhoneIcon size={10} /> {ag.phone || 'لا رقم'}
-                          </span>
-                          <span className="flex items-center gap-1">
-                            <WalletIcon size={10} /> {ag.walletNumber || 'لا محفظة'}
-                          </span>
-                          <span className="flex items-center gap-1">
-                            <Globe2 size={10} /> {ag.country || 'بلا بلد'}
-                          </span>
-                          <span className="flex items-center gap-1">
-                            <Radio size={10} /> {fmt(myRooms)} غرفة
-                          </span>
-                        </div>
-                        {own && (
-                          <p className="text-[10px] text-violet-200/70 mt-1">
-                            وكالة: {own.name} ({own.status === 'active' ? 'مفعّلة' : own.status === 'suspended' ? 'موقوفة' : 'قيد المراجعة'})
-                          </p>
-                        )}
-                      </div>
-                    )
-                  })}
-                </div>
-              )}
-            </div>
-          </div>
-        )}
-
-        {tab === 'gifts' && (
-          <div className="space-y-3">
-            <div className="rounded-2xl glass p-3.5">
-              <p className="text-sm font-semibold mb-2">إضافة هدية</p>
-              <div className="flex gap-2">
-                <input
-                  className="field w-16 text-center"
-                  value={newGift.emoji}
-                  onChange={(e) => setNewGift({ ...newGift, emoji: e.target.value })}
-                  maxLength={3}
-                />
-                <input
-                  className="field flex-1"
-                  placeholder="اسم الهدية"
-                  value={newGift.name}
-                  onChange={(e) => setNewGift({ ...newGift, name: e.target.value })}
-                />
-                <input
-                  className="field w-20 text-center"
-                  placeholder="السعر"
-                  inputMode="numeric"
-                  value={newGift.price}
-                  onChange={(e) => setNewGift({ ...newGift, price: e.target.value.replace(/\D/g, '') })}
-                />
-                <button
-                  onClick={addGift}
-                  disabled={busy === 'add-gift'}
-                  className="btn-primary px-3 grid place-items-center"
-                  aria-label="إضافة"
-                >
-                  {busy === 'add-gift' ? <Loader2 size={15} className="animate-spin" /> : <Plus size={16} />}
-                </button>
-              </div>
-            </div>
-
-            {gifts.map((g) => (
-              <div key={g.id} className="rounded-2xl glass px-3 py-2.5">
-                <div className="flex items-center gap-2">
-                  <input
-                    className="field w-14 text-center py-1.5"
-                    value={edit[g.id + '-emoji'] ?? g.emoji ?? '🎁'}
-                    onChange={(e) => setEdit({ ...edit, [g.id + '-emoji']: e.target.value })}
-                    maxLength={3}
-                  />
-                  <input
-                    className="field flex-1 py-1.5"
-                    value={edit[g.id + '-name'] ?? g.name ?? ''}
-                    onChange={(e) => setEdit({ ...edit, [g.id + '-name']: e.target.value })}
-                  />
-                  <input
-                    className="field w-20 text-center py-1.5"
-                    inputMode="numeric"
-                    value={edit[g.id + '-price'] ?? g.price ?? 0}
-                    onChange={(e) =>
-                      setEdit({ ...edit, [g.id + '-price']: e.target.value.replace(/\D/g, '') })
-                    }
-                  />
-                  <button
-                    onClick={() => saveGift(g)}
-                    disabled={busy === 'gift-' + g.id}
-                    className="press w-9 h-9 rounded-xl bg-violet-500/20 text-violet-100 grid place-items-center"
-                    aria-label="حفظ"
-                  >
-                    <Save size={14} />
-                  </button>
-                  <button
-                    onClick={() => toggleGift(g)}
-                    className={`press w-9 h-9 rounded-xl grid place-items-center ${
-                      g.active === false ? 'bg-white/[0.08] text-white/40' : 'bg-emerald-500/[0.15] text-emerald-300'
-                    }`}
-                    aria-label="تشغيل/إيقاف"
-                  >
-                    {g.active === false ? <Lock size={14} /> : <Unlock size={14} />}
-                  </button>
-                  <button
-                    onClick={() => removeGift(g)}
-                    className="press w-9 h-9 rounded-xl bg-rose-500/[0.15] text-rose-300 grid place-items-center"
-                    aria-label="حذف"
-                  >
-                    <Trash2 size={14} />
-                  </button>
-                </div>
-              </div>
-            ))}
-          </div>
-        )}
-
-        {tab === 'packages' && (
-          <div className="space-y-3">
-            <div className="rounded-2xl glass p-3.5">
-              <p className="text-sm font-semibold mb-2">باقة شحن جديدة</p>
-              <div className="grid grid-cols-2 gap-2 mb-2">
-                <input
-                  className="field"
-                  placeholder="اسم الباقة"
-                  value={newPkg.name}
-                  onChange={(e) => setNewPkg({ ...newPkg, name: e.target.value })}
-                />
-                <input
-                  className="field text-center"
-                  placeholder="عدد العملات"
-                  inputMode="numeric"
-                  value={newPkg.coins}
-                  onChange={(e) => setNewPkg({ ...newPkg, coins: e.target.value.replace(/\D/g, '') })}
-                />
-                <input
-                  className="field text-center"
-                  placeholder="السعر (ر.س)"
-                  inputMode="numeric"
-                  value={newPkg.price}
-                  onChange={(e) => setNewPkg({ ...newPkg, price: e.target.value.replace(/\D/g, '') })}
-                />
-                <input
-                  className="field text-center"
-                  placeholder="هدية إضافية"
-                  inputMode="numeric"
-                  value={newPkg.bonus}
-                  onChange={(e) => setNewPkg({ ...newPkg, bonus: e.target.value.replace(/\D/g, '') })}
-                />
-              </div>
-              <button
-                onClick={addPackage}
-                disabled={busy === 'add-pkg'}
-                className="btn-primary w-full py-2.5 text-sm flex items-center justify-center gap-2"
-              >
-                {busy === 'add-pkg' ? <Loader2 size={15} className="animate-spin" /> : <Plus size={15} />}
-                إضافة الباقة
-              </button>
-            </div>
-
-            {packages.length === 0 && (
-              <p className="text-center text-xs text-white/30 py-6">
-                لا باقات — أضف باقة ليتمكن المستخدمون من شحن المحفظة
-              </p>
-            )}
-
-            {packages.map((p) => (
-              <div key={p.id} className="rounded-2xl glass px-3 py-2.5">
-                <div className="flex items-center gap-2">
-                  <input
-                    className="field flex-1 py-1.5"
-                    value={edit[p.id + '-pname'] ?? p.name ?? ''}
-                    onChange={(e) => setEdit({ ...edit, [p.id + '-pname']: e.target.value })}
-                  />
-                  <input
-                    className="field w-[74px] text-center py-1.5"
-                    inputMode="numeric"
-                    value={edit[p.id + '-coins'] ?? p.coins ?? 0}
-                    onChange={(e) =>
-                      setEdit({ ...edit, [p.id + '-coins']: e.target.value.replace(/\D/g, '') })
-                    }
-                  />
-                  <input
-                    className="field w-[70px] text-center py-1.5"
-                    inputMode="numeric"
-                    value={edit[p.id + '-price'] ?? p.price ?? 0}
-                    onChange={(e) =>
-                      setEdit({ ...edit, [p.id + '-price']: e.target.value.replace(/\D/g, '') })
-                    }
-                  />
-                  <button
-                    onClick={() => savePackage(p)}
-                    disabled={busy === 'pkg-' + p.id}
-                    className="press w-9 h-9 rounded-xl bg-violet-500/20 text-violet-100 grid place-items-center shrink-0"
-                    aria-label="حفظ"
-                  >
-                    <Save size={14} />
-                  </button>
-                  <button
-                    onClick={() => togglePackage(p)}
-                    disabled={busy === 'pkg-' + p.id}
-                    className={`press w-9 h-9 rounded-xl grid place-items-center shrink-0 ${
-                      p.active === false ? 'bg-white/[0.08] text-white/40' : 'bg-emerald-500/[0.15] text-emerald-300'
-                    }`}
-                    aria-label="تشغيل/إيقاف"
-                  >
-                    {p.active === false ? <Lock size={14} /> : <Unlock size={14} />}
-                  </button>
-                  <button
-                    onClick={() => removePackage(p)}
-                    disabled={busy === 'pkg-' + p.id}
-                    className="press w-9 h-9 rounded-xl bg-rose-500/[0.15] text-rose-300 grid place-items-center shrink-0"
-                    aria-label="حذف"
-                  >
-                    <Trash2 size={14} />
-                  </button>
-                </div>
-              </div>
-            ))}
-
-            <p className="text-[10px] text-white/25 leading-relaxed">
-              الباقة تظهر للمستخدمين في صفحة المحفظة. طلب الشحن يصل إليك في تبويب الطلبات لتأكيده فتُضاف العملات.
-            </p>
-          </div>
-        )}
-
-        {tab === 'settings' && (
-          <div className="rounded-3xl glass p-4 space-y-4 max-w-2xl">
-            <div>
-              <label className="text-xs text-white/[0.45] mb-1.5 block flex items-center gap-1.5">
-                <Megaphone size={12} /> اسم التطبيق
-              </label>
-              <input
-                className="field"
-                value={edit.appName ?? settings.appName}
-                onChange={(e) => setEdit({ ...edit, appName: e.target.value })}
-              />
-            </div>
-
-            <div>
-              <label className="text-xs text-white/[0.45] mb-1.5 block">إعلان الصفحة الرئيسية</label>
-              <textarea
-                className="field min-h-[80px]"
-                value={edit.announcement ?? settings.announcement}
-                onChange={(e) => setEdit({ ...edit, announcement: e.target.value })}
-              />
-            </div>
-
-            <div className="rounded-2xl border border-amber-300/25 bg-amber-400/[0.07] p-3 space-y-3">
-              <p className="text-xs font-bold text-amber-100 flex items-center gap-1.5">
-                <WalletIcon size={13} /> بيانات استقبال الشحن (تظهر للمستخدم عند طلب الشحن)
-              </p>
-              <div>
-                <label className="text-xs text-white/[0.45] mb-1.5 block">رقم المحفظة / الحساب</label>
-                <input
-                  className="field text-left"
-                  dir="ltr"
-                  placeholder="05xxxxxxxx"
-                  value={edit.payWallet ?? settings.payWallet ?? ''}
-                  onChange={(e) => setEdit({ ...edit, payWallet: e.target.value })}
-                />
-              </div>
-              <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
-                <div>
-                  <label className="text-xs text-white/[0.45] mb-1.5 block">اسم المستفيد</label>
-                  <input
-                    className="field"
-                    placeholder="الاسم على المحفظة"
-                    value={edit.payName ?? settings.payName ?? ''}
-                    onChange={(e) => setEdit({ ...edit, payName: e.target.value })}
-                  />
-                </div>
-                <div>
-                  <label className="text-xs text-white/[0.45] mb-1.5 block">نوع المحفظة</label>
-                  <input
-                    className="field"
-                    placeholder="محفظة إلكترونية / بنك"
-                    value={edit.payChannel ?? settings.payChannel ?? ''}
-                    onChange={(e) => setEdit({ ...edit, payChannel: e.target.value })}
-                  />
-                </div>
-              </div>
-              <p className="text-[10px] text-white/35 leading-relaxed">
-                عند طلب الشحن يرى المستخدم هذا الرقم مع زر نسخ، ويكتب الرقم الذي حوّل منه ويرفع صورة الإيصال.
-              </p>
-            </div>
-
-            <div>
-              <label className="text-xs text-white/[0.45] mb-1.5 block">ملاحظة الشحن</label>
-              <textarea
-                className="field min-h-[60px]"
-                value={edit.topupNote ?? settings.topupNote}
-                onChange={(e) => setEdit({ ...edit, topupNote: e.target.value })}
-              />
-            </div>
-
-            <button
-              onClick={() =>
-                saveSettings({
-                  appName: edit.appName ?? settings.appName,
-                  announcement: edit.announcement ?? settings.announcement,
-                  topupNote: edit.topupNote ?? settings.topupNote,
-                  payWallet: edit.payWallet ?? settings.payWallet ?? '',
-                  payName: edit.payName ?? settings.payName ?? '',
-                  payChannel: edit.payChannel ?? settings.payChannel ?? '',
-                })
-              }
-              disabled={busy === 'settings'}
-              className="btn-primary w-full py-2.5 text-sm flex items-center justify-center gap-2"
-            >
-              {busy === 'settings' ? <Loader2 size={15} className="animate-spin" /> : <Save size={15} />}
-              حفظ الإعدادات
-            </button>
-
-            <div className="border-t border-white/[0.08] pt-4 space-y-2">
-              <p className="text-xs text-white/[0.45] mb-1">صلاحيات التشغيل</p>
-
-              <button
-                onClick={() => saveSettings({ allowRoomCreation: !settings.allowRoomCreation })}
-                className="w-full flex items-center justify-between rounded-2xl bg-white/5 px-3.5 py-3"
-              >
-                <span className="text-sm text-right">
-                  السماح للمستخدمين بإنشاء غرف
-                  <span className="block text-[10px] text-white/[0.35]">
-                    حالياً: {settings.allowRoomCreation ? 'مسموح' : 'للوكلاء فقط'}
-                  </span>
-                </span>
-                <span
-                  className={`w-11 h-6 rounded-full relative transition ${
-                    settings.allowRoomCreation ? 'bg-emerald-500/70' : 'bg-white/[0.15]'
-                  }`}
-                >
-                  <span
-                    className={`absolute top-0.5 w-5 h-5 rounded-full bg-white transition-all ${
-                      settings.allowRoomCreation ? 'right-0.5' : 'right-5.5'
-                    }`}
-                    style={{ right: settings.allowRoomCreation ? '2px' : '22px' }}
-                  />
-                </span>
-              </button>
-
-              <button
-                onClick={() => saveSettings({ giftEnabled: !settings.giftEnabled })}
-                className="w-full flex items-center justify-between rounded-2xl bg-white/5 px-3.5 py-3"
-              >
-                <span className="text-sm text-right">
-                  تشغيل نظام الهدايا
-                  <span className="block text-[10px] text-white/[0.35]">
-                    حالياً: {settings.giftEnabled ? 'مفعّل' : 'موقوف'}
-                  </span>
-                </span>
-                <span
-                  className={`w-11 h-6 rounded-full relative transition ${
-                    settings.giftEnabled ? 'bg-emerald-500/70' : 'bg-white/[0.15]'
-                  }`}
-                >
-                  <span
-                    className="absolute top-0.5 w-5 h-5 rounded-full bg-white transition-all"
-                    style={{ right: settings.giftEnabled ? '2px' : '22px' }}
-                  />
-                </span>
-              </button>
-            </div>
-
-            <p className="text-[10px] text-white/25 leading-relaxed">
-              هذه اللوحة لا تظهر لأي مستخدم أو وكيل — صلاحية الوصول مرتبطة بحساب مالك التطبيق فقط.
-            </p>
-          </div>
+      <div className="flex gap-2 overflow-x-auto mb-5">
+        {[['overview','نظرة عامة'],['users','المستخدمون'],['audit','سجل التدقيق']].map(([id,label]) =>
+          <button key={id} onClick={() => setTab(id)} className={`shrink-0 rounded-xl px-4 py-2 text-sm ${tab===id?'bg-violet-600 text-white':'bg-white/5 text-white/55'}`}>{label}</button>
         )}
       </div>
 
-      {form && (
-        <div
-          className="fixed inset-0 z-40 bg-black/70 backdrop-blur-sm flex items-end md:items-center justify-center"
-          style={{ height: 'var(--visual-height, 100dvh)' }}
-          onClick={() => setForm(null)}
-        >
-          <div
-            className="w-full md:max-w-sm bg-[#100c22] border border-white/10 rounded-t-3xl md:rounded-3xl p-5"
-            onClick={(e) => e.stopPropagation()}
-          >
-            <h3 className="font-display text-lg mb-1">منح عملات</h3>
-            <p className="text-xs text-white/40 mb-3">{form.name || 'مستخدم'}</p>
-            <input
-              className="field mb-3 text-center text-lg font-bold"
-              inputMode="numeric"
-              placeholder="عدد العملات"
-              value={grantAmount}
-              onChange={(e) => setGrantAmount(e.target.value.replace(/[^\d-]/g, ''))}
-            />
-            <div className="flex gap-2">
-              <button
-                onClick={grantCoins}
-                disabled={busy === 'grant'}
-                className="btn-primary flex-1 py-2.5 text-sm flex items-center justify-center gap-2"
-              >
-                {busy === 'grant' ? <Loader2 size={15} className="animate-spin" /> : <Coins size={15} />}
-                منح
-              </button>
-              <button onClick={() => setForm(null)} className="btn-ghost px-4 py-2.5 text-sm">
-                إلغاء
-              </button>
-            </div>
+      {error && <div className="rounded-xl border border-rose-400/20 bg-rose-400/10 p-3 text-sm text-rose-200 mb-4">{error}</div>}
+      {notice && <div className="rounded-xl border border-emerald-400/20 bg-emerald-400/10 p-3 text-sm text-emerald-200 mb-4">{notice}</div>}
+
+      {tab === 'overview' && <section>
+        {!overview ? <p className="text-sm text-white/45">جاري تحميل الإحصائيات…</p> : <>
+          <div className="grid grid-cols-2 md:grid-cols-4 gap-3 mb-4">
+            <Stat label="إجمالي الحسابات" value={overview.users?.total} icon={Users}/>
+            <Stat label="الحسابات النشطة" value={overview.users?.active} icon={Activity}/>
+            <Stat label="الغرف" value={overview.rooms?.total} icon={ShieldCheck}/>
+            <Stat label="الوكلاء" value={overview.agencies?.total} icon={Users}/>
           </div>
+          <div className="rounded-2xl border border-white/10 bg-white/[.04] p-4">
+            <h2 className="font-bold mb-3">حالة الخدمات</h2>
+            <p className="text-sm text-white/70">قاعدة البيانات: {overview.services?.database === 'connected' ? 'متصلة' : 'غير متصلة'}</p>
+            <p className="text-sm text-white/70 mt-2">LiveKit: {overview.services?.livekit === 'configured' ? 'مُعدّ' : 'غير مُعدّ'}</p>
+            <p className="text-sm text-white/70 mt-2">إجمالي أرصدة المحافظ: {Number(overview.wallet?.totalBalance || 0).toLocaleString('ar-EG')}</p>
+          </div>
+        </>}
+      </section>}
+
+      {tab === 'users' && <section>
+        <form className="flex gap-2 mb-4" onSubmit={e => {e.preventDefault();loadUsers().catch(x=>setError(x.message))}}>
+          <div className="flex-1 flex items-center gap-2 rounded-xl bg-white/[.06] px-3"><Search size={17} className="text-white/40"/><input className="w-full bg-transparent py-3 outline-none text-sm" value={query} onChange={e=>setQuery(e.target.value)} placeholder="ابحث بالبريد أو الاسم"/></div>
+          <button className="btn-primary px-4 rounded-xl">بحث</button>
+        </form>
+        <div className="space-y-2">
+          {users.map(u => <article key={u.id} className="rounded-2xl border border-white/10 bg-white/[.035] p-3">
+            <div className="flex items-start justify-between gap-3">
+              <div className="min-w-0"><p className="font-bold truncate">{u.displayName || 'بدون اسم'}</p><p className="text-xs text-white/45 truncate">{u.email}</p><p className="text-[11px] text-white/40 mt-1">الصلاحية: {u.role} · {u.active ? 'نشط' : 'موقوف'}</p></div>
+              {u.role === 'owner' ? <Crown className="text-amber-300 shrink-0"/> : <div className="flex flex-wrap gap-2 justify-end">
+                <button disabled={!!busy} onClick={()=>changeUser(u.id,'status',{active:!u.active})} className="rounded-lg border border-white/10 p-2" title={u.active?'إيقاف':'تفعيل'}>{u.active?<Ban size={16}/>:<CheckCircle2 size={16}/>}</button>
+                <button disabled={!!busy} onClick={()=>changeUser(u.id,'role',{role:u.role==='admin'?'user':'admin'})} className="rounded-lg border border-white/10 px-3 py-2 text-xs">{u.role==='admin'?'إلغاء المدير':'تعيين مدير'}</button>
+              </div>}
+            </div>
+          </article>)}
+          {!users.length && <p className="text-center text-sm text-white/40 py-8">لا توجد حسابات مطابقة</p>}
         </div>
-      )}
+      </section>}
+
+      {tab === 'audit' && <section className="space-y-2">
+        {audit.map(item => <article key={item.id} className="rounded-xl border border-white/10 bg-white/[.035] p-3">
+          <div className="flex items-center gap-2 text-violet-200 text-sm font-semibold"><History size={15}/>{item.action}</div>
+          <p className="text-xs text-white/50 mt-1">الهدف: {item.targetType} · {item.targetId}</p>
+          <p className="text-[11px] text-white/35 mt-1">{item.createdAt ? new Date(item.createdAt).toLocaleString('ar-EG') : ''}</p>
+        </article>)}
+        {!audit.length && <p className="text-center text-sm text-white/40 py-8">لا توجد إجراءات مسجلة بعد</p>}
+      </section>}
     </div>
-  )
+  </div>
 }
