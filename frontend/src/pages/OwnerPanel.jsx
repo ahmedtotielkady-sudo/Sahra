@@ -27,9 +27,16 @@ export default function OwnerPanel() {
   const [tab, setTab] = useState('overview')
   const [busy, setBusy] = useState('')
   const [notice, setNotice] = useState('')
+  const [collections, setCollections] = useState([])
   const refresh = useCallback(() => {
     setAccounts(read(ACCOUNTS_KEY))
     setAudit(read(AUDIT_KEY).slice().reverse())
+    const names = Object.keys(localStorage).filter(key => key.startsWith('sahra_local_v1:') && ![ACCOUNTS_KEY, AUDIT_KEY].includes(key)).sort()
+    setCollections(names.map(key => {
+      let count = 0
+      try { const value = JSON.parse(localStorage.getItem(key) || '[]'); count = Array.isArray(value) ? value.length : (value && typeof value === 'object' ? Object.keys(value).length : 0) } catch {}
+      return { name: key.slice('sahra_local_v1:'.length), count }
+    }))
   }, [])
   useEffect(() => { if (isOwner) refresh() }, [isOwner, refresh])
 
@@ -75,7 +82,7 @@ export default function OwnerPanel() {
         <button onClick={refresh} disabled={!!busy} className="rounded-xl border border-white/10 p-3" aria-label="تحديث"><RefreshCw size={18}/></button>
       </header>
       <div className="flex gap-2 overflow-x-auto mb-5">
-        {[['overview','نظرة عامة'],['users','المستخدمون'],['audit','سجل الإجراءات']].map(([id,label]) =>
+        {[['overview','نظرة عامة'],['users','المستخدمون'],['data','بيانات التطبيق'],['audit','سجل الإجراءات']].map(([id,label]) =>
           <button key={id} onClick={() => setTab(id)} className={`shrink-0 rounded-xl px-4 py-2 text-sm ${tab===id?'bg-violet-600 text-white':'bg-white/5 text-white/55'}`}>{label}</button>)}
       </div>
       {notice && <div className="rounded-xl border border-emerald-400/20 bg-emerald-400/10 p-3 text-sm text-emerald-200 mb-4">{notice}</div>}
@@ -86,7 +93,7 @@ export default function OwnerPanel() {
           <Stat label="المديرون" value={accounts.filter(x=>x.role==='admin').length} icon={ShieldCheck}/>
           <Stat label="إجراءات الإدارة" value={audit.length} icon={History}/>
         </div>
-        <div className="rounded-2xl border border-white/10 bg-white/[.04] p-4 text-sm text-white/65">وضع التشغيل: محلي على الجهاز · لا يوجد اتصال بخادم أو قاعدة بيانات خارجية.</div>
+        <div className="rounded-2xl border border-white/10 bg-white/[.04] p-4 text-sm text-white/65">وضع التشغيل: محلي على الجهاز · الحسابات والبيانات لا تتزامن مع أجهزة أخرى. أول حساب يتم إنشاؤه على تثبيت جديد يحصل على صلاحية المالك؛ لا تستخدم هذه النسخة كخدمة عامة قبل إضافة تهيئة مالك آمنة وخادم موثوق.</div>
       </section>}
       {tab === 'users' && <section>
         <div className="flex gap-2 mb-4">
@@ -99,6 +106,19 @@ export default function OwnerPanel() {
             <button disabled={!!busy} onClick={()=>changeUser(account,{role:account.role==='admin'?'user':'admin'})} className="rounded-lg border border-white/10 px-3 py-2 text-xs">{account.role==='admin'?'إلغاء المدير':'تعيين مدير'}</button>
           </div>}</div></article>)}
           {!filtered.length && <p className="text-center text-sm text-white/40 py-8">لا توجد حسابات على هذا الجهاز</p>}</div>
+      </section>}
+      {tab === 'data' && <section>
+        <div className="rounded-2xl border border-white/10 bg-white/[.04] p-4 mb-4">
+          <h2 className="font-bold mb-1">مخازن البيانات المحلية</h2>
+          <p className="text-xs text-white/45">عرض أسماء مجموعات البيانات وعدد السجلات فقط؛ لا يتم عرض كلمات المرور أو محتويات الرسائل.</p>
+        </div>
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2">
+          {collections.map(item => <article key={item.name} className="rounded-xl border border-white/10 bg-white/[.035] p-3 flex items-center justify-between gap-3">
+            <span className="text-sm truncate" dir="auto">{item.name}</span>
+            <span className="text-sm font-bold text-violet-200 tabular-nums">{item.count.toLocaleString('ar-EG')}</span>
+          </article>)}
+          {!collections.length && <p className="text-sm text-white/40 py-6">لا توجد مجموعات بيانات إضافية حتى الآن.</p>}
+        </div>
       </section>}
       {tab === 'audit' && <section className="space-y-2">{audit.map(item => <article key={item.id} className="rounded-xl border border-white/10 bg-white/[.035] p-3">
         <div className="flex items-center gap-2 text-violet-200 text-sm font-semibold"><History size={15}/>{item.action}</div>
