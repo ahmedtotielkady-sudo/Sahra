@@ -518,12 +518,13 @@ export default function OwnerPanel() {
       <div className="rounded-2xl border border-emerald-400/20 bg-emerald-400/[.04] p-4">
         <h3 className="mb-3 font-bold">شحن رصيد مستخدم</h3>
         <div className="grid gap-3 sm:grid-cols-2">
-          <SelectField label="اختر المستخدم" value={walletUserId} onChange={setWalletUserId}><option value="">اختر المستخدم</option>{accounts.filter(a => a.role !== 'owner').map(a => <option key={a.id} value={a.id}>{titleOf(a)} · {a.phone || a.email || a.id} · الرصيد {balanceFor(a.id).toLocaleString('ar-EG')}</option>)}</SelectField>
+          <SelectField label="اختر المستخدم" value={walletUserId} onChange={setWalletUserId}><option value="">اختر المستخدم</option>{accounts.filter(a => a.role !== 'owner').map(a => <option key={a.id} value={a.id}>{titleOf(a)} · {a.phone || a.email || a.id} · الرصيد {balanceFor(a.id).toLocaleString('ar-EG')}</option>)}{!accounts.some(a => a.role !== 'owner') && <option value="" disabled>لا يوجد مستخدمون مسجلون على هذا الجهاز</option>}</SelectField>
           <Field label="عدد العملات المراد شحنها" value={walletAmount} onChange={setWalletAmount} type="number"/>
           <div className="sm:col-span-2"><Field label="سبب الشحن / رقم العملية" value={walletReason} onChange={setWalletReason} placeholder="مثال: شحن يدوي بعد استلام الدفع"/></div>
         </div>
+        {!accounts.some(a => a.role !== 'owner') && <p className="mt-3 rounded-xl border border-amber-400/20 bg-amber-400/[.06] p-3 text-xs leading-6 text-amber-100">لا توجد حسابات مستخدمين عادية على هذا الجهاز حتى الآن. سجّل حسابًا جديدًا من شاشة التطبيق على نفس الجهاز، ثم ارجع إلى هنا واضغط تحديث. حساب المالك لا يظهر ضمن قائمة الشحن.</p>}
         {walletUserId && <p className="mt-3 text-sm text-white/65">الرصيد الحالي: <b className="text-emerald-300">{balanceFor(walletUserId).toLocaleString('ar-EG')} عملة</b></p>}
-        <button className={PRIMARY + ' mt-3 w-full'} onClick={rechargeUser}><ArrowUpCircle size={14} className="inline"/> تأكيد شحن المستخدم</button>
+        <button disabled={!accounts.some(a => a.id === walletUserId && a.role !== 'owner')} className={PRIMARY + ' mt-3 w-full'} onClick={rechargeUser}><ArrowUpCircle size={14} className="inline"/> تأكيد شحن المستخدم</button>
       </div>
       <h3 className="font-bold">سجل شحن المستخدمين</h3>
       {walletRows.filter(r => ['admin_topup','topup','grant'].includes(r.kind) && JSON.stringify(r).toLowerCase().includes(query.toLowerCase())).slice().reverse().map(r => <article key={r.id} className="rounded-xl border border-white/10 bg-white/[.04] p-3"><div className="flex items-center justify-between gap-2"><b>{nameFor(r.userId)}</b><b className="text-emerald-300">+{Number(r.amount || 0).toLocaleString('ar-EG')}</b></div><p className="mt-1 text-xs text-white/45">{r.note || r.kind} · {dateOf(r.createdAt)}</p></article>)}
