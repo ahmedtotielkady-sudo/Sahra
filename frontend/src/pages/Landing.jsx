@@ -64,7 +64,7 @@ export default function Landing() {
             <label className="block text-xs text-white/55 mb-2">البريد الإلكتروني أو رقم الهاتف</label>
             <div className="relative mb-4">
               <Mail size={18} className="absolute right-4 top-1/2 -translate-y-1/2 text-white/35" />
-              <input className="field pe-12 text-left" dir="auto" type="text" inputMode="email" autoComplete="username" value={identifier} onChange={e => setIdentifier(e.target.value)} placeholder="name@example.com أو 01012345678" />
+              <input className="field pe-12 text-left" dir="auto" type="text" inputMode="text" autoComplete="username" value={identifier} onChange={e => setIdentifier(e.target.value)} placeholder="name@example.com أو 01012345678" />
             </div>
 
             <label className="block text-xs text-white/55 mb-2">كلمة المرور</label>
