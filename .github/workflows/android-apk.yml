@@ -5,6 +5,7 @@ on:
   push:
     branches:
       - migration/sahra-independent-backend
+      - preview/sahra-offline-apk
     paths:
       - 'frontend/**'
       - 'backend/**'
@@ -25,7 +26,9 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 45
     env:
-      VITE_SAHRA_API_URL: ${{ vars.SAHRA_API_URL }}
+      VITE_SAHRA_API_URL: ''
+      VITE_API_BASE: ''
+      VITE_PROJECT_ID: ''
       CAPACITOR_BUILD: 'true'
     steps:
       - name: Checkout Sahra source
