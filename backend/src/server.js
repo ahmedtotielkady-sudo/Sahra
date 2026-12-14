@@ -11,7 +11,7 @@ import { mountDataRoutes, roomPermission } from './data.js';
 import { mountLiveKitRoutes } from './livekit.js';
 import { matchesBootstrapSecret } from './security.js';
 
-const required = ['MONGODB_URI', 'JWT_SECRET'];
+const required = ['MONGODB_URI', 'JWT_SECRET', 'CLOUDFLARE_GATEWAY_SECRET'];
 for (const key of required) if (!process.env[key]) throw new Error(`Missing required environment variable: ${key}`);
 if (process.env.JWT_SECRET.length < 32) throw new Error('JWT_SECRET must be at least 32 characters');
 
@@ -58,6 +58,13 @@ async function requireAuth(req, res, next) {
 }
 
 app.get('/api/health', (_req, res) => res.json({ ok: true, service: 'sahra-api' }));
+
+// Only the Cloudflare gateway may reach application routes. Keep health public
+// so Railway can perform its own process health check.
+app.use((req, res, next) => {
+  if (matchesBootstrapSecret(req.get('x-sahra-gateway-secret'), process.env.CLOUDFLARE_GATEWAY_SECRET)) return next();
+  return res.status(403).json({ error: 'GATEWAY_ONLY' });
+});
 
 mountWalletRoutes(app, { requireAuth });
 mountDataRoutes(app, { requireAuth });
