@@ -20,8 +20,8 @@ const ledgerSchema = new mongoose.Schema({
 }, { timestamps: true, versionKey: false });
 ledgerSchema.index({ userId: 1, idempotencyKey: 1 }, { unique: true });
 
-const Wallet = mongoose.models.Wallet || mongoose.model('Wallet', walletSchema);
-const WalletLedger = mongoose.models.WalletLedger || mongoose.model('WalletLedger', ledgerSchema);
+export const Wallet = mongoose.models.Wallet || mongoose.model('Wallet', walletSchema);
+export const WalletLedger = mongoose.models.WalletLedger || mongoose.model('WalletLedger', ledgerSchema);
 
 const adjustmentSchema = z.object({
   userId: z.string().regex(/^[a-f\\d]{24}$/i),
