@@ -120,6 +120,18 @@ export default function OwnerPanel() {
     window.addEventListener('storage', listener)
     return () => window.removeEventListener('storage', listener)
   }, [isOwner, refresh])
+  useEffect(() => {
+    const saved = (data.settings || [])[0]
+    if (saved) setSettingsForm({
+      appName: saved.appName || 'سهرة',
+      announcement: saved.announcement || '',
+      payChannel: saved.payChannel || '',
+      payName: saved.payName || '',
+      payWallet: saved.payWallet || '',
+      topupNote: saved.topupNote || '',
+      minTopup: String(saved.minTopup ?? 50),
+    })
+  }, [data.settings?.[0]?.id])
 
   const accounts = data.accounts || []
   const profiles = data.profiles || []
@@ -153,7 +165,7 @@ export default function OwnerPanel() {
   ].sort((a, b) => String(b.createdAt || b.updatedAt || '').localeCompare(String(a.createdAt || a.updatedAt || ''))) : []
   const agents = profiles.filter(p => p.role === 'agent' || p.agencyId)
   const hosts = profiles.filter(p => p.isHost === true || p.role === 'host')
-  const agencyHosts = profiles.filter(p => p.agencyId && (p.isHost === true || p.role === 'host'))
+  const agencyHosts = hosts
   const pendingCount = requests.filter(r => r.status === 'pending').length + pendingMemberships.filter(r => r.status === 'pending').length
   const giftCount = walletRows.filter(r => String(r.kind || '').includes('gift')).length
   const walletNet = walletRows.reduce((n, r) => n + (Number(r.amount) || 0), 0)
@@ -295,6 +307,14 @@ export default function OwnerPanel() {
     await saveRow('profiles', { ...profile, isHost: !profile.isHost, hostEnabled: !profile.isHost }, profile.id)
     log(profile.isHost ? 'إلغاء صفة مضيف' : 'تعيين مضيف', profile, why); message('تم تحديث صفة المضيف.')
   }
+  async function linkHostToAgency(profile, agencyId) {
+    const agency = agencies.find(a => a.id === agencyId)
+    const why = askReason(agency ? 'ربط المضيف بوكالة ' + agency.name : 'فك ربط المضيف من الوكالة')
+    if (!why) return
+    await saveRow('profiles', { ...profile, agencyId: agency ? agency.id : '', agencyName: agency ? agency.name : '' }, profile.id)
+    log(agency ? 'ربط مضيف بوكالة' : 'فك ربط مضيف من وكالة', profile, why)
+    message('تم تحديث ربط المضيف بالوكالة.')
+  }
   async function assignRoomHost(room, hostId) {
     const host = accountFor(hostId)
     const profile = host && profileFor(host.id)
@@ -399,8 +419,7 @@ export default function OwnerPanel() {
   const allRequests = [
     ...requests.map(r => ({ ...r, collectionName: 'requests' })),
     ...pendingMemberships.map(r => ({ ...r, collectionName: '__pending_payments' })),
-  ].filter(r => r.status === 'pending' || query)
-   .filter(r => JSON.stringify(r).toLowerCase().includes(query.toLowerCase()))
+  ].filter(r => JSON.stringify(r).toLowerCase().includes(query.toLowerCase()))
 
   return <div className="flex-1 min-h-0 overflow-y-auto px-4 pb-28 pt-5"><div className="mx-auto max-w-6xl">
     <header className="mb-5 flex items-center justify-between gap-3"><div><div className="flex items-center gap-2 text-amber-200"><Crown size={20}/><span className="text-xs font-bold">إدارة سهرة المحلية</span></div><h1 className="mt-2 text-2xl font-bold">لوحة تحكم المالك</h1><p className="mt-1 text-xs text-white/40">صلاحيات وإدارة محلية على هذا الجهاز</p></div><button onClick={refresh} disabled={!!busy} className={BTN} aria-label="تحديث"><RefreshCw size={18}/></button></header>
@@ -441,7 +460,7 @@ export default function OwnerPanel() {
 
     {tab === 'hosts' && <section className="space-y-3"><div className="rounded-2xl border border-white/10 bg-white/[.04] p-4"><h3 className="mb-3 font-bold">إضافة مضيف</h3><SelectField label="حساب المستخدم" value={hostUserId} onChange={setHostUserId}><option value="">اختر المستخدم</option>{accounts.filter(a => a.role !== 'owner').map(a => <option key={a.id} value={a.id}>{titleOf(a)} · {a.phone || a.email || a.id}</option>)}</SelectField><button className={PRIMARY + ' mt-3 w-full'} onClick={addHost}><UserPlus size={14} className="inline"/> تعيين كمضيف</button></div>{accounts.filter(a => JSON.stringify(a).toLowerCase().includes(query.toLowerCase())).map(a => { const p = profileFor(a.id); const roomCount = rooms.filter(r => r.hostId === a.id).length; return <article key={a.id} className="flex items-center justify-between gap-3 rounded-xl border border-white/10 bg-white/[.04] p-3"><div><b>{titleOf(a)}</b><p className="mt-1 text-xs text-white/45">{a.phone || a.email || '—'} · غرف يستضيفها: {roomCount} · {p?.isHost ? 'مضيف' : 'ليس مضيفًا'}</p></div><button className={BTN} onClick={() => p ? toggleHost(p) : assignProfile(a, { isHost: true, hostEnabled: true }, 'تعيين مضيف')}>{p?.isHost ? 'إلغاء صفة المضيف' : 'تعيين مضيف'}</button></article>})}</section>}
 
-    {tab === 'agencyHosts' && <section className="space-y-2">{agencyHosts.filter(p => JSON.stringify(p).toLowerCase().includes(query.toLowerCase())).map(p => <article key={p.id} className="rounded-xl border border-white/10 bg-white/[.04] p-3"><div className="flex items-center justify-between gap-3"><div><b>{p.name || nameFor(p.userId)}</b><p className="mt-1 text-xs text-white/45">{agencies.find(a => a.id === p.agencyId)?.name || p.agencyName || 'وكالة غير محددة'} · {accountFor(p.userId)?.phone || accountFor(p.userId)?.email || ''}</p></div><button className={BTN} onClick={() => toggleHost(p)}>إلغاء صفة المضيف</button></div></article>)}{!agencyHosts.length && <Empty text="لا يوجد مضيفون مرتبطون بالوكالات. أضف المضيف أولًا ثم اربطه بوكالته من قسم المندوبين أو بيانات الملف."/>}</section>}
+    {tab === 'agencyHosts' && <section className="space-y-2">{agencyHosts.filter(p => JSON.stringify(p).toLowerCase().includes(query.toLowerCase())).map(p => <article key={p.id} className="rounded-xl border border-white/10 bg-white/[.04] p-3"><div className="mb-2 flex items-center justify-between gap-3"><div><b>{p.name || nameFor(p.userId)}</b><p className="mt-1 text-xs text-white/45">{accountFor(p.userId)?.phone || accountFor(p.userId)?.email || ''}</p></div><button className={BTN} onClick={() => toggleHost(p)}>إلغاء صفة المضيف</button></div><SelectField label="الوكالة المرتبط بها" value={p.agencyId || ''} onChange={v => linkHostToAgency(p, v)}><option value="">بدون وكالة</option>{agencies.map(a => <option key={a.id} value={a.id}>{a.name}</option>)}</SelectField></article>)}{!agencyHosts.length && <Empty text="لا توجد حسابات مضيفين. أضف مضيفًا من قسم المضيفين أولًا."/>}</section>}
 
     {tab === 'rooms' && <section className="space-y-2">{rooms.filter(r => JSON.stringify(r).toLowerCase().includes(query.toLowerCase())).map(room => <article key={room.id} className="rounded-xl border border-white/10 bg-white/[.04] p-3"><div className="mb-3 flex items-start justify-between"><div><b>{room.name || 'غرفة بدون اسم'}</b><p className="mt-1 text-xs text-white/45">المعرف: {room.id} · المضيف: {room.hostName || nameFor(room.hostId)}</p><p className="mt-1 text-xs text-white/45">الحالة: {room.status || (room.closed ? 'مغلقة' : 'متاحة')}</p></div><Mic2 className="text-violet-200"/></div><SelectField label="تعيين مضيف الغرفة" value={room.hostId || ''} onChange={v => assignRoomHost(room, v)}><option value="">بدون مضيف</option>{accounts.map(a => <option key={a.id} value={a.id}>{titleOf(a)}</option>)}</SelectField></article>)}{!rooms.length && <Empty text="لا توجد غرف محفوظة."/>}</section>}
 
