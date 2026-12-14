@@ -13,8 +13,10 @@ import { clearIdentityCaches } from './_identity-cache'
 import { reauthRealtimeClients } from './_realtime-options'
 import { noteIdentityChange } from './_identity-change'
 
-const TOKEN_KEY = '__whacka_auth_token'
-const USER_KEY = '__whacka_auth_user'
+const TOKEN_KEY = 'sahra_local_session_token'
+const USER_KEY = 'sahra_local_session_user'
+const USERS_KEY = 'sahra_local_accounts'
+const OWNER_KEY = 'sahra_local_owner'
 
 const listeners = new Set()
 let currentUser = null
@@ -78,6 +80,7 @@ export const auth = {
    * if (user) console.log('Welcome', user.displayName)
    */
   async signIn(options = {}) {
+    if (import.meta.env.VITE_SAHRA_LOCAL === 'true') throw new Error('أدخل البريد وكلمة المرور لتسجيل الدخول المحلي')
     const before = currentUser
     const result = await showAuthModal(options)
     if (!result) return null
@@ -105,6 +108,37 @@ export const auth = {
    * Sign out the current user. Clears stored credentials.
    * After sign-out, data operations fall back to anonymous identity.
    */
+  async signInLocal(email, password, displayName = '', createAccount = false) {
+    const cleanEmail = String(email || '').trim().toLowerCase()
+    const cleanPassword = String(password || '')
+    if (!/^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$/.test(cleanEmail)) throw new Error('أدخل بريدًا إلكترونيًا صحيحًا')
+    if (cleanPassword.length < 8) throw new Error('كلمة المرور يجب ألا تقل عن 8 أحرف')
+    const digest = async value => {
+      const bytes = new TextEncoder().encode(value)
+      const hash = await crypto.subtle.digest('SHA-256', bytes)
+      return Array.from(new Uint8Array(hash)).map(x => x.toString(16).padStart(2, '0')).join('')
+    }
+    const users = JSON.parse(localStorage.getItem(USERS_KEY) || '[]')
+    let account = users.find(x => x.email === cleanEmail)
+    const passwordHash = await digest(cleanPassword)
+    if (createAccount) {
+      if (account) throw new Error('هذا البريد مسجل بالفعل')
+      const id = 'local_' + (crypto.randomUUID ? crypto.randomUUID() : Date.now().toString(36))
+      account = { id, email: cleanEmail, displayName: String(displayName || cleanEmail.split('@')[0]).trim().slice(0, 24), passwordHash, createdAt: new Date().toISOString() }
+      users.push(account)
+      localStorage.setItem(USERS_KEY, JSON.stringify(users))
+      if (users.length === 1) localStorage.setItem(OWNER_KEY, id)
+    } else if (!account || account.passwordHash !== passwordHash) {
+      throw new Error('البريد الإلكتروني أو كلمة المرور غير صحيحة')
+    }
+    currentUser = { id: account.id, email: account.email, displayName: account.displayName, avatarUrl: '' }
+    storeSet(TOKEN_KEY, 'local-session-' + account.id)
+    storeSet(USER_KEY, JSON.stringify(currentUser))
+    notifyListeners(currentUser)
+    identityChanged()
+    return currentUser
+  },
+
   signOut() {
     const prevId = currentUser && currentUser.id
     storeRemove(TOKEN_KEY)
@@ -169,7 +203,7 @@ export const auth = {
    * @example if (auth.isAppOwner()) showManagerControls()
    */
   isAppOwner() {
-    const ownerId = import.meta.env.VITE_APP_OWNER_ID
+    const ownerId = localStorage.getItem(OWNER_KEY) || import.meta.env.VITE_APP_OWNER_ID
     return !!ownerId && !!currentUser && currentUser.id === ownerId
   },
 
