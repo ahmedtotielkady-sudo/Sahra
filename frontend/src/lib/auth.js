@@ -110,9 +110,20 @@ export const auth = {
    * After sign-out, data operations fall back to anonymous identity.
    */
   async signInLocal(identifier, password, displayName = '', createAccount = false) {
-    const email = String(identifier || '').trim().toLowerCase()
+    const rawIdentifier = String(identifier || '').trim()
+    const isEmail = /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(rawIdentifier)
+    const normalizePhone = value => {
+      let digits = String(value || '').replace(/[\s().-]/g, '')
+      if (digits.startsWith('00')) digits = '+' + digits.slice(2)
+      if (digits.startsWith('01') && digits.length === 11) digits = '+20' + digits.slice(1)
+      else if (digits.startsWith('20') && !digits.startsWith('+')) digits = '+' + digits
+      else if (/^\d{8,15}$/.test(digits) && !digits.startsWith('+')) digits = '+' + digits
+      return digits
+    }
+    const email = isEmail ? rawIdentifier.toLowerCase() : ''
+    const phone = isEmail ? '' : normalizePhone(rawIdentifier)
+    if (!email && !/^\+[1-9]\d{7,14}$/.test(phone)) throw new Error('أدخل بريدًا إلكترونيًا صحيحًا أو رقم هاتف مع مفتاح الدولة')
     const cleanPassword = String(password || '')
-    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) throw new Error('أدخل بريدًا إلكترونيًا صحيحًا')
     if (cleanPassword.length < 8) throw new Error('كلمة المرور يجب ألا تقل عن 8 أحرف')
     const key = 'sahra_local_v1:accounts'
     let accounts = []
@@ -123,14 +134,14 @@ export const auth = {
       const hash = await crypto.subtle.digest('SHA-256', bytes)
       return Array.from(new Uint8Array(hash), b => b.toString(16).padStart(2, '0')).join('')
     }
-    let account = accounts.find(row => row.email === email)
+    let account = accounts.find(row => email ? String(row.email || '').toLowerCase() === email : normalizePhone(row.phone || '') === phone)
     if (createAccount) {
-      if (account) throw new Error('هذا البريد مسجل بالفعل على هذا الجهاز')
+      if (account) throw new Error(email ? 'هذا البريد مسجل بالفعل على هذا الجهاز' : 'رقم الهاتف مسجل بالفعل على هذا الجهاز')
       const salt = crypto.randomUUID()
       const role = accounts.length === 0 ? 'owner' : 'user'
       account = {
-        id: 'usr_' + crypto.randomUUID(), email,
-        displayName: String(displayName || email.split('@')[0]).trim().slice(0, 40),
+        id: 'usr_' + crypto.randomUUID(), ...(email ? { email } : { phone }),
+        displayName: String(displayName || (email ? email.split('@')[0] : phone)).trim().slice(0, 40),
         role, active: true, createdAt: new Date().toISOString(),
         salt, passwordHash: await digest(salt, cleanPassword)
       }
@@ -138,12 +149,12 @@ export const auth = {
       localStorage.setItem(key, JSON.stringify(accounts))
     } else {
       if (!account || account.passwordHash !== await digest(account.salt, cleanPassword)) {
-        throw new Error('البريد أو كلمة المرور غير صحيحة')
+        throw new Error('رقم الهاتف أو البريد أو كلمة المرور غير صحيحة')
       }
       if (account.active === false) throw new Error('هذا الحساب موقوف على هذا الجهاز')
     }
     const before = currentUser
-    currentUser = { id: account.id, email: account.email, displayName: account.displayName, role: account.role || 'user', avatarUrl: '' }
+    currentUser = { id: account.id, email: account.email || '', phone: account.phone || '', displayName: account.displayName, role: account.role || 'user', avatarUrl: '' }
     storeSet(TOKEN_KEY, 'local.' + account.id)
     storeSet(USER_KEY, JSON.stringify(currentUser))
     if (before?.id && before.id !== currentUser.id) clearIdentityCaches(before.id)
