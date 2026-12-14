@@ -14,6 +14,7 @@ import { mountDataRoutes, roomPermission } from './data.js';
 import { mountLiveKitRoutes } from './livekit.js';
 import { matchesBootstrapSecret } from './security.js';
 import { mountAgencyHostRoutes, initAgencyHostModels } from './agencies-hosts.js';
+import { mountFamilyRoutes } from './families.js';
 
 const required = ['MONGODB_URI', 'JWT_SECRET'];
 for (const key of required) if (!process.env[key]) throw new Error(`Missing required environment variable: ${key}`);
@@ -65,6 +66,7 @@ mountWalletRoutes(app, { requireAuth });
 mountDataRoutes(app, { requireAuth });
 mountLiveKitRoutes(app, { requireAuth, roomPermission });
 mountAgencyHostRoutes(app, { requireAuth });
+mountFamilyRoutes(app, { requireAuth, User });
 mountAdminRoutes(app, { requireAuth, User });
 
 async function registerUser(req, res, next) {
