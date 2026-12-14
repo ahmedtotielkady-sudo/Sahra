@@ -9,7 +9,7 @@ const PERKS = [
   { icon: Coins, text: 'محفظة عملات' },
 ]
 
-// Sahra accounts authenticate against the independent Sahra API.
+// Sahra accounts are stored locally on this device.
 export default function Landing() {
   const { settings } = useSettings()
   const [mode, setMode] = useState('login')
