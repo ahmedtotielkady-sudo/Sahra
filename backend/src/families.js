@@ -152,7 +152,7 @@ export function mountFamilyRoutes(app, { requireAuth, User }) {
     } catch (e) { next(e); }
   });
 
-  app.get('/:id/messages', async (req, res, next) => {
+  app.get('/api/families/:id/messages', async (req, res, next) => {
     try {
       const row = await Family.findById(req.params.id);
       if (!row || (!isAppOwner(req) && !isMember(row, req) && !isFamilyOwner(row, req))) return fail(res, 404, 'FAMILY_NOT_FOUND');
@@ -179,7 +179,7 @@ export function mountFamilyRoutes(app, { requireAuth, User }) {
   });
   // Only the global application owner may remove a family. Family owners
   // can close their family, but cannot permanently delete it.
-  app.delete('/:id', async (req, res, next) => {
+  app.delete('/api/families/:id', async (req, res, next) => {
     try {
       if (!isAppOwner(req)) return fail(res, 403, 'APP_OWNER_ONLY');
       if (!idSchema.safeParse(req.params.id).success) return fail(res, 400, 'INVALID_FAMILY_ID');
