@@ -27,6 +27,8 @@ const SECTIONS = [
   { id: 'agencyHosts', label: 'مضيفو الوكالات', icon: Mic2 },
   { id: 'rooms', label: 'الغرف', icon: Mic2 },
   { id: 'wallet', label: 'المحافظ والعملات', icon: Wallet },
+  { id: 'userTopup', label: 'شحن المستخدمين', icon: ArrowUpCircle },
+  { id: 'agencyTopup', label: 'شحن وكالات الشحن', icon: Building2 },
   { id: 'requests', label: 'طلبات الشحن والعضويات', icon: ClipboardList },
   { id: 'gifts', label: 'الهدايا', icon: Gift },
   { id: 'packages', label: 'باقات العملات', icon: Coins },
@@ -39,7 +41,7 @@ const SECTIONS = [
 ]
 const COLLECTIONS = [
   'profiles','rooms','agencies','wallet','requests','messages','gifts','packages',
-  '__tiers','__memberships','__pending_payments','settings','phone_bans'
+  '__tiers','__memberships','__pending_payments','settings','phone_bans','agency_wallet'
 ]
 const read = key => { try { const v = JSON.parse(localStorage.getItem(key) || '[]'); return Array.isArray(v) ? v : [] } catch { return [] } }
 const readCollection = name => read(PREFIX + name)
@@ -98,6 +100,10 @@ export default function OwnerPanel() {
   const [walletAmount, setWalletAmount] = useState('')
   const [walletReason, setWalletReason] = useState('')
   const [walletMode, setWalletMode] = useState('grant')
+  const [agencyWalletId, setAgencyWalletId] = useState('')
+  const [agencyWalletAmount, setAgencyWalletAmount] = useState('')
+  const [agencyWalletReason, setAgencyWalletReason] = useState('')
+  const [agencyWalletMode, setAgencyWalletMode] = useState('grant')
   const [giftForm, setGiftForm] = useState({ name: '', emoji: '🎁', price: '' })
   const [packageForm, setPackageForm] = useState({ name: '', coins: '', price: '' })
   const [tierForm, setTierForm] = useState({ id: '', name: '', price: '', period: 'month', currency: 'EGP' })
@@ -137,6 +143,7 @@ export default function OwnerPanel() {
   const profiles = data.profiles || []
   const agencies = data.agencies || []
   const walletRows = data.wallet || []
+  const agencyWalletRows = data.agency_wallet || []
   const requests = data.requests || []
   const pendingMemberships = data.__pending_payments || []
   const gifts = data.gifts || []
@@ -169,6 +176,7 @@ export default function OwnerPanel() {
   const pendingCount = requests.filter(r => r.status === 'pending').length + pendingMemberships.filter(r => r.status === 'pending').length
   const giftCount = walletRows.filter(r => String(r.kind || '').includes('gift')).length
   const walletNet = walletRows.reduce((n, r) => n + (Number(r.amount) || 0), 0)
+  const agencyBalanceFor = id => agencyWalletRows.filter(r => r.agencyId === id).reduce((n, r) => n + (Number(r.amount) || 0), 0)
 
   function log(action, target, why) {
     const rows = read(AUDIT_KEY)
@@ -335,6 +343,46 @@ export default function OwnerPanel() {
     log(walletMode === 'deduct' ? 'خصم عملات' : 'إضافة عملات', account, walletReason)
     setWalletAmount(''); setWalletReason(''); refresh(); message('تم تسجيل حركة المحفظة وتحديث الرصيد المحلي.')
   }
+  async function rechargeUser() {
+    const account = accountFor(walletUserId)
+    const amount = Math.abs(Number(walletAmount))
+    if (!account || !Number.isFinite(amount) || amount <= 0 || !walletReason.trim()) {
+      message('اختر المستخدم واكتب كمية صحيحة وسبب الشحن.'); return
+    }
+    const row = {
+      id: uid('wallet_topup_'), userId: account.id, amount,
+      kind: 'admin_topup', note: walletReason.trim(),
+      actorId: user?.id, actorName: user?.displayName || 'المالك',
+      createdAt: new Date().toISOString(),
+    }
+    await saveRow('wallet', row, row.id)
+    log('شحن رصيد مستخدم', account, walletReason.trim())
+    setWalletAmount(''); setWalletReason(''); refresh()
+    message('تم شحن المستخدم وتسجيل الحركة في محفظته.')
+  }
+  async function adjustAgencyWallet() {
+    const agency = agencies.find(a => a.id === agencyWalletId)
+    const amount = Math.abs(Number(agencyWalletAmount))
+    if (!agency || !Number.isFinite(amount) || amount <= 0 || !agencyWalletReason.trim()) {
+      message('اختر الوكالة واكتب كمية صحيحة وسبب العملية.'); return
+    }
+    const balance = agencyBalanceFor(agency.id)
+    if (agencyWalletMode === 'deduct' && amount > balance) {
+      message('رصيد الوكالة الحالي لا يكفي للخصم.'); return
+    }
+    const signedAmount = agencyWalletMode === 'deduct' ? -amount : amount
+    const row = {
+      id: uid('agency_wallet_'), agencyId: agency.id, agencyName: agency.name,
+      amount: signedAmount,
+      kind: agencyWalletMode === 'deduct' ? 'admin_deduction' : 'admin_topup',
+      note: agencyWalletReason.trim(), actorId: user?.id,
+      actorName: user?.displayName || 'المالك', createdAt: new Date().toISOString(),
+    }
+    await saveRow('agency_wallet', row, row.id)
+    log(agencyWalletMode === 'deduct' ? 'خصم من رصيد وكالة' : 'شحن رصيد وكالة', agency, agencyWalletReason.trim())
+    setAgencyWalletAmount(''); setAgencyWalletReason(''); refresh()
+    message(agencyWalletMode === 'deduct' ? 'تم خصم رصيد الوكالة وتسجيل الحركة.' : 'تم شحن رصيد الوكالة وتسجيل الحركة.')
+  }
   async function decideRequest(row, status) {
     if (row.status !== 'pending') return
     const why = askReason(status === 'approved' ? 'اعتماد الطلب' : 'رفض الطلب')
@@ -465,6 +513,41 @@ export default function OwnerPanel() {
     {tab === 'rooms' && <section className="space-y-2">{rooms.filter(r => JSON.stringify(r).toLowerCase().includes(query.toLowerCase())).map(room => <article key={room.id} className="rounded-xl border border-white/10 bg-white/[.04] p-3"><div className="mb-3 flex items-start justify-between"><div><b>{room.name || 'غرفة بدون اسم'}</b><p className="mt-1 text-xs text-white/45">المعرف: {room.id} · المضيف: {room.hostName || nameFor(room.hostId)}</p><p className="mt-1 text-xs text-white/45">الحالة: {room.status || (room.closed ? 'مغلقة' : 'متاحة')}</p></div><Mic2 className="text-violet-200"/></div><SelectField label="تعيين مضيف الغرفة" value={room.hostId || ''} onChange={v => assignRoomHost(room, v)}><option value="">بدون مضيف</option>{accounts.map(a => <option key={a.id} value={a.id}>{titleOf(a)}</option>)}</SelectField></article>)}{!rooms.length && <Empty text="لا توجد غرف محفوظة."/>}</section>}
 
     {tab === 'wallet' && <section className="space-y-3"><div className="rounded-2xl border border-white/10 bg-white/[.04] p-4"><h3 className="mb-3 font-bold">تعديل رصيد مستخدم</h3><div className="grid gap-3 sm:grid-cols-2"><SelectField label="المستخدم" value={walletUserId} onChange={setWalletUserId}><option value="">اختر المستخدم</option>{accounts.map(a => <option key={a.id} value={a.id}>{titleOf(a)} · الرصيد {balanceFor(a.id)}</option>)}</SelectField><SelectField label="العملية" value={walletMode} onChange={setWalletMode}><option value="grant">إضافة عملات</option><option value="deduct">خصم عملات</option></SelectField><Field label="عدد العملات" value={walletAmount} onChange={setWalletAmount} type="number"/><Field label="سبب العملية" value={walletReason} onChange={setWalletReason}/></div><button className={PRIMARY + ' mt-3 w-full'} onClick={adjustWallet}><Coins size={14} className="inline"/> تنفيذ وتسجيل الحركة</button></div><div className="space-y-2">{walletRows.filter(r => JSON.stringify(r).toLowerCase().includes(query.toLowerCase())).slice().reverse().map(r => <article key={r.id} className="flex items-center justify-between gap-2 rounded-xl border border-white/10 bg-white/[.035] p-3"><div className="min-w-0"><b>{nameFor(r.userId)}</b><p className="mt-1 text-xs text-white/45">{r.kind || 'حركة'} · {r.note || '—'} · {dateOf(r.createdAt)}</p></div><b className={Number(r.amount) < 0 ? 'text-rose-300' : 'text-emerald-300'} dir="ltr">{Number(r.amount) > 0 ? '+' : ''}{Number(r.amount || 0).toLocaleString('en-US')}</b></article>)}{!walletRows.length && <Empty text="لا توجد حركات محفظة."/>}</div></section>}
+
+    {tab === 'userTopup' && <section className="space-y-3">
+      <div className="rounded-2xl border border-emerald-400/20 bg-emerald-400/[.04] p-4">
+        <h3 className="mb-3 font-bold">شحن رصيد مستخدم</h3>
+        <div className="grid gap-3 sm:grid-cols-2">
+          <SelectField label="اختر المستخدم" value={walletUserId} onChange={setWalletUserId}><option value="">اختر المستخدم</option>{accounts.filter(a => a.role !== 'owner').map(a => <option key={a.id} value={a.id}>{titleOf(a)} · {a.phone || a.email || a.id} · الرصيد {balanceFor(a.id).toLocaleString('ar-EG')}</option>)}</SelectField>
+          <Field label="عدد العملات المراد شحنها" value={walletAmount} onChange={setWalletAmount} type="number"/>
+          <div className="sm:col-span-2"><Field label="سبب الشحن / رقم العملية" value={walletReason} onChange={setWalletReason} placeholder="مثال: شحن يدوي بعد استلام الدفع"/></div>
+        </div>
+        {walletUserId && <p className="mt-3 text-sm text-white/65">الرصيد الحالي: <b className="text-emerald-300">{balanceFor(walletUserId).toLocaleString('ar-EG')} عملة</b></p>}
+        <button className={PRIMARY + ' mt-3 w-full'} onClick={rechargeUser}><ArrowUpCircle size={14} className="inline"/> تأكيد شحن المستخدم</button>
+      </div>
+      <h3 className="font-bold">سجل شحن المستخدمين</h3>
+      {walletRows.filter(r => ['admin_topup','topup','grant'].includes(r.kind) && JSON.stringify(r).toLowerCase().includes(query.toLowerCase())).slice().reverse().map(r => <article key={r.id} className="rounded-xl border border-white/10 bg-white/[.04] p-3"><div className="flex items-center justify-between gap-2"><b>{nameFor(r.userId)}</b><b className="text-emerald-300">+{Number(r.amount || 0).toLocaleString('ar-EG')}</b></div><p className="mt-1 text-xs text-white/45">{r.note || r.kind} · {dateOf(r.createdAt)}</p></article>)}
+      {!walletRows.some(r => ['admin_topup','topup','grant'].includes(r.kind)) && <Empty text="لا توجد عمليات شحن مستخدمين حتى الآن."/>}
+    </section>}
+
+    {tab === 'agencyTopup' && <section className="space-y-3">
+      <div className="rounded-2xl border border-amber-400/20 bg-amber-400/[.04] p-4">
+        <h3 className="mb-3 font-bold">شحن / خصم رصيد وكالة</h3>
+        <div className="grid gap-3 sm:grid-cols-2">
+          <SelectField label="اختر وكالة الشحن" value={agencyWalletId} onChange={setAgencyWalletId}><option value="">اختر الوكالة</option>{agencies.map(a => <option key={a.id} value={a.id}>{a.name} · {a.code || a.id} · الرصيد {agencyBalanceFor(a.id).toLocaleString('ar-EG')}</option>)}</SelectField>
+          <SelectField label="نوع العملية" value={agencyWalletMode} onChange={setAgencyWalletMode}><option value="grant">إضافة رصيد للوكالة</option><option value="deduct">خصم من رصيد الوكالة</option></SelectField>
+          <Field label="قيمة العملية" value={agencyWalletAmount} onChange={setAgencyWalletAmount} type="number"/>
+          <Field label="سبب العملية / رقم التحويل" value={agencyWalletReason} onChange={setAgencyWalletReason}/>
+        </div>
+        {agencyWalletId && <p className="mt-3 text-sm text-white/65">رصيد الوكالة الحالي: <b className="text-amber-200">{agencyBalanceFor(agencyWalletId).toLocaleString('ar-EG')}</b></p>}
+        <button className={PRIMARY + ' mt-3 w-full'} onClick={adjustAgencyWallet}><Coins size={14} className="inline"/> تنفيذ عملية رصيد الوكالة</button>
+      </div>
+      <h3 className="font-bold">أرصدة الوكالات</h3>
+      {agencies.filter(a => JSON.stringify(a).toLowerCase().includes(query.toLowerCase())).map(a => <article key={a.id} className="rounded-xl border border-white/10 bg-white/[.04] p-3"><div className="flex items-center justify-between gap-2"><b>{a.name}</b><b className="text-amber-200">{agencyBalanceFor(a.id).toLocaleString('ar-EG')}</b></div><p className="mt-1 text-xs text-white/45">المالك: {a.ownerName || nameFor(a.ownerId)} · {a.code || a.id} · {a.status || '—'}</p><p className="mt-1 text-xs text-white/45">عدد المندوبين: {agents.filter(p => p.agencyId === a.id).length} · المضيفون: {hosts.filter(p => p.agencyId === a.id).length}</p></article>)}
+      <h3 className="mt-4 font-bold">سجل حركات أرصدة الوكالات</h3>
+      {agencyWalletRows.filter(r => JSON.stringify(r).toLowerCase().includes(query.toLowerCase())).slice().reverse().map(r => <article key={r.id} className="rounded-xl border border-white/10 bg-white/[.04] p-3"><div className="flex items-center justify-between gap-2"><b>{r.agencyName || agencies.find(a => a.id === r.agencyId)?.name || r.agencyId}</b><b className={Number(r.amount) < 0 ? 'text-rose-300' : 'text-emerald-300'}>{Number(r.amount) > 0 ? '+' : ''}{Number(r.amount || 0).toLocaleString('ar-EG')}</b></div><p className="mt-1 text-xs text-white/45">{r.note || r.kind} · {dateOf(r.createdAt)}</p></article>)}
+      {!agencyWalletRows.length && <Empty text="لا توجد حركات مالية للوكالات بعد."/>}
+    </section>}
 
     {tab === 'requests' && <section className="space-y-2">{allRequests.map(row => <article key={row.collectionName + row.id} className="rounded-xl border border-white/10 bg-white/[.04] p-3"><div className="flex items-start justify-between gap-2"><div><b>{row.type === 'topup' ? 'طلب شحن' : row.collectionName === '__pending_payments' ? 'طلب عضوية VIP' : row.type === 'agent' ? 'طلب انضمام مندوب' : row.type || 'طلب'}</b><p className="mt-1 text-xs text-white/45">{nameFor(row.userId)} · {row.userId}</p><p className="mt-1 text-xs text-white/60">{row.packageName || row.tierId || row.note || ''}</p><p className="mt-1 text-xs text-white/45">{row.type === 'topup' ? 'عملات: ' + (row.coins || 0) + ' · السعر: ' + (row.price || 0) : 'القيمة: ' + (row.amount || '—')}</p><p className="mt-1 text-[11px] text-white/35">{row.payerNumber || row.method || ''} · {dateOf(row.createdAt)}</p>{row.receiptUrl && <a className="mt-2 inline-block text-xs text-violet-300 underline" href={row.receiptUrl} target="_blank" rel="noreferrer">عرض إيصال الدفع</a>}</div><span className="text-xs text-amber-200">{row.status}</span></div>{row.status === 'pending' && <div className="mt-3 flex gap-2"><button className={PRIMARY} onClick={() => row.collectionName === '__pending_payments' ? decideMembership(row, 'approved') : decideRequest(row, 'approved')}><Check size={13} className="inline"/> اعتماد</button><button className={DANGER} onClick={() => row.collectionName === '__pending_payments' ? decideMembership(row, 'rejected') : decideRequest(row, 'rejected')}><X size={13} className="inline"/> رفض</button></div>}</article>)}{!allRequests.length && <Empty text="لا توجد طلبات مطابقة."/>}</section>}
 
