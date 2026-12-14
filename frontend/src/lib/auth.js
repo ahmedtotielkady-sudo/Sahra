@@ -1,8 +1,7 @@
 /**
- * Auth helper — Whacka ID authentication for generated apps.
- * One account across all Whacka apps. auth.signIn() opens a
- * platform-provided modal that handles sign-up, sign-in, and
- * password recovery.
+ * Authentication helper for Sahra's local-only edition.
+ * Accounts and sessions are stored in this device's local app storage;
+ * they are not shared with other devices or installations.
  */
 
 import { showAuthModal } from './auth-modal'
@@ -72,8 +71,7 @@ function identityChanged() {
 
 export const auth = {
   /**
-   * Open the Whacka login modal. Handles sign-up, sign-in, and
-   * password recovery in a single flow.
+   * Legacy remote sign-in entry point; disabled in the local-only edition.
    *
    * @returns {Promise<{ id, email, displayName, avatarUrl } | null>}
    *   Resolves with user object on success, or null if dismissed.
@@ -231,11 +229,8 @@ export const auth = {
 }
 
 /**
- * Adopt an externally-established session. Used by the Teams lib (team.js) after a
- * seat login / accept-invite: it persists the same __whacka_auth_token /
- * __whacka_auth_user keys this module reads, then calls this so auth.getCurrentUser()
- * and onAuthChange() reflect the seat immediately (no reload). The caller writes the
- * token/user/supabase-token first; this only updates the in-memory state + listeners.
+ * Adopt a session supplied by another local module. The caller is responsible
+ * for persisting any required local session values before calling this helper.
  *
  * @param {{ id, email, displayName, avatarUrl } | null} user
  */
