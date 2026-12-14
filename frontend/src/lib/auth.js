@@ -114,43 +114,39 @@ export const auth = {
   async signInLocal(identifier, password, displayName = '', createAccount = false) {
     const email = String(identifier || '').trim().toLowerCase()
     const cleanPassword = String(password || '')
-    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
-      throw new Error('تسجيل الدخول الحالي يتطلب بريدًا إلكترونيًا صحيحًا')
+    if (!/^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$/.test(email)) throw new Error('أدخل بريدًا إلكترونيًا صحيحًا')
+    if (cleanPassword.length < 8) throw new Error('كلمة المرور يجب ألا تقل عن 8 أحرف')
+    const key = 'sahra_local_v1:accounts'
+    let accounts = []
+    try { accounts = JSON.parse(localStorage.getItem(key) || '[]') } catch { accounts = [] }
+    if (!Array.isArray(accounts)) accounts = []
+    const digest = async (salt, value) => {
+      const bytes = new TextEncoder().encode(salt + ':' + value)
+      const hash = await crypto.subtle.digest('SHA-256', bytes)
+      return Array.from(new Uint8Array(hash), b => b.toString(16).padStart(2, '0')).join('')
     }
-    if (cleanPassword.length < 10) throw new Error('كلمة المرور يجب ألا تقل عن 10 أحرف')
-    const apiBase = String(import.meta.env.VITE_SAHRA_API_URL || '').trim().replace(/\/$/, '')
-    const endpoint = createAccount ? '/api/auth/signup' : '/api/auth/signin'
-    let response
-    try {
-      response = await fetch(apiBase + endpoint, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
-        body: JSON.stringify({
-          email, password: cleanPassword,
-          ...(createAccount ? { displayName: String(displayName || email.split('@')[0]).trim() } : {})
-        })
-      })
-    } catch {
-      throw new Error('تعذر الاتصال بخادم سهرة. تحقق من رابط الخادم والإنترنت')
-    }
-    let payload = {}
-    try { payload = await response.json() } catch {}
-    if (!response.ok) {
-      const messages = {
-        EMAIL_IN_USE: 'هذا البريد مسجل بالفعل',
-        INVALID_CREDENTIALS: 'البريد أو كلمة المرور غير صحيحة',
-        VALIDATION_ERROR: 'راجع البريد وكلمة المرور؛ كلمة المرور يجب أن تكون 10 أحرف على الأقل'
+    let account = accounts.find(row => row.email === email)
+    if (createAccount) {
+      if (account) throw new Error('هذا البريد مسجل بالفعل على هذا الجهاز')
+      const salt = crypto.randomUUID()
+      const role = accounts.length === 0 ? 'owner' : 'user'
+      account = {
+        id: 'usr_' + crypto.randomUUID(), email,
+        displayName: String(displayName || email.split('@')[0]).trim().slice(0, 40),
+        role, active: true, createdAt: new Date().toISOString(),
+        salt, passwordHash: await digest(salt, cleanPassword)
       }
-      throw new Error(messages[payload.error] || 'تعذر تسجيل الدخول إلى سهرة')
+      accounts.push(account)
+      localStorage.setItem(key, JSON.stringify(accounts))
+    } else {
+      if (!account || account.passwordHash !== await digest(account.salt, cleanPassword)) {
+        throw new Error('البريد أو كلمة المرور غير صحيحة')
+      }
+      if (account.active === false) throw new Error('هذا الحساب موقوف على هذا الجهاز')
     }
-    if (!payload.token || !payload.user?.id) throw new Error('استجابة تسجيل الدخول من الخادم غير مكتملة')
     const before = currentUser
-    currentUser = {
-      id: payload.user.id, email: payload.user.email || email,
-      displayName: payload.user.displayName || email.split('@')[0],
-      role: payload.user.role || 'user', avatarUrl: ''
-    }
-    storeSet(TOKEN_KEY, payload.token)
+    currentUser = { id: account.id, email: account.email, displayName: account.displayName, role: account.role || 'user', avatarUrl: '' }
+    storeSet(TOKEN_KEY, 'local.' + account.id)
     storeSet(USER_KEY, JSON.stringify(currentUser))
     if (before?.id && before.id !== currentUser.id) clearIdentityCaches(before.id)
     notifyListeners(currentUser)
@@ -187,7 +183,7 @@ export const auth = {
    * @returns {boolean}
    */
   isAuthenticated() {
-    return currentUser !== null && String(getStoredToken() || '').split('.').length === 3
+    return currentUser !== null && !!getStoredToken()
   },
 
   /**
