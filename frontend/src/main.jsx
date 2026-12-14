@@ -116,38 +116,7 @@ installClientErrorReporting()
 // every reopen (identity itself survives the visit via _session-store).
 installStorageNotice()
 
-// ── Record app session for analytics (skip preview/editor mode) ──
-;(() => {
-  const projectId = import.meta.env.VITE_PROJECT_ID
-  if (!projectId || import.meta.env.VITE_PREVIEW_TOKEN) return
-  const base = import.meta.env.VITE_API_BASE || ''
-
-  const ua = navigator.userAgent || ''
-  const isIOS =
-    /iPad|iPhone|iPod/.test(ua) ||
-    (navigator.platform === 'MacIntel' && (navigator.maxTouchPoints || 0) > 1)
-  const isMobile =
-    /Android|iPhone|iPad|iPod|webOS|BlackBerry|IEMobile|Opera Mini/i.test(ua) ||
-    ((navigator.maxTouchPoints || 0) > 1 && window.innerWidth < 1024)
-  const isStandalone =
-    (window.matchMedia && window.matchMedia('(display-mode: standalone)').matches) ||
-    window.navigator.standalone === true
-
-  fetch(`${base}/api/app/${projectId}/session`, {
-    method: 'POST',
-    headers: getAuthHeaders({ 'Content-Type': 'application/json' }),
-    body: JSON.stringify({ isStandalone, isMobile, isIOS }),
-  }).catch(() => {})
-})()
-
-// The app moved to another Whacka region (cells M2b; the SDK fires this once, on the
-// move notice its old region posts): offer the same refresh a publish offers — the
-// refreshed page asks where its live updates are and lands in the new region.
-try {
-  window.addEventListener('whacka:realtime-moved', () => {
-    showUpdatePill(() => { try { window.location.reload() } catch { /* ignore */ } }, () => {})
-  })
-} catch { /* no window events: the page keeps working on its reads */ }
+// Local edition: no platform analytics or server session calls.
 
 // The shell's own words — the update pill, the corner badge and the error
 // boundary — in every face language (_lang.js). The badge's Arabic edition is
@@ -632,7 +601,7 @@ function mountApp() {
         <AccountBoundary>
           <App />
         </AccountBoundary>
-        {_WK_GAME ? null : <WhackaBadge />}
+        
       </ErrorBoundary>
     </React.StrictMode>,
   )
@@ -664,40 +633,9 @@ function mountLock(status) {
 // with the server async. If the owner has since enabled the gate, swap to the
 // lock screen. No cached answer, a cached "gated", or a magic-link key in the
 // URL → the awaited path (a private app must never flash its content).
-async function bootGated() {
-  const projectId = import.meta.env.VITE_PROJECT_ID
-  if (!projectId || import.meta.env.VITE_PREVIEW_TOKEN) { mountApp(); return }
-  const magic = popMagicKey()
-
-  if (!magic && gateSeedIsOpen()) {
-    mountApp()
-    fetchGateStatus().then((status) => {
-      if (!status) return
-      setGateSeed(!status.gated)
-      if (!status.gated) { clearGateToken(); return }
-      if (!status.unlocked) mountLock(status)
-    }).catch(() => { /* fail-open — app is already mounted */ })
-    return
-  }
-
-  try {
-    if (magic) { try { await submitGateCode(magic) } catch {} }
-    const status = await fetchGateStatus()
-    if (status) setGateSeed(!status.gated)
-    if (!status || !status.gated || status.unlocked) {
-      // Gate was turned off → drop any leftover pass so it doesn't cause a wasted
-      // claim refetch on every boot.
-      if (status && !status.gated) clearGateToken()
-      mountApp(); return
-    }
-    mountLock(status)
-  } catch {
-    // Probe failed (timeout / network / 5xx). Fail open — unless an earlier boot
-    // confirmed the gate: then the lock, so a slow link never loops
-    // mount → 401 gated → reload → probe timeout → mount … (review 2026-09-27).
-    if (gateSeedIsLocked()) mountLock({ gated: true, unlocked: false })
-    else mountApp()
-  }
+function bootGated() {
+  // Fully local edition: mount directly without gate or server checks.
+  mountApp()
 }
 
 // ── Google OAuth return ──────────────────────────────────────────────
