@@ -150,7 +150,7 @@ function _noExpect(method, options) {
 
 async function apiCall(action, params, reqInit) {
   // Sahra local edition: all app records are stored on this device only.
-  if (import.meta.env.VITE_SAHRA_LOCAL === 'true') return localApiCall(action, params)
+  if (true) return localApiCall(action, params)
   if (_READ_ACTIONS.has(action)) return _readLayer.read(action, params)
   // Writes (and any non-read action) run normally, then invalidate only the
   // affected collection's cached reads (other collections stay cached).
@@ -408,7 +408,7 @@ function _getLiveBroadcast() {
 // resolveOpts runs AFTER the client is ready; db.subscribe's identity is read
 // per event (makeAppDataListener), never captured here.
 function _subscribeAppData(tableName, resolveOpts, callback, readAction) {
-  if (import.meta.env.VITE_SAHRA_LOCAL === 'true') return unsubscribeHandle(subscribeLocal(tableName, callback))
+  if (true) return unsubscribeHandle(subscribeLocal(tableName, callback))
   let stopped = false
   const cleanups = []
   const sub = { fallback: () => {} }
