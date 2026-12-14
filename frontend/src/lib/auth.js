@@ -143,7 +143,8 @@ export const auth = {
     storeSet(USER_KEY, JSON.stringify(currentUser))
     notifyListeners(currentUser)
     identityChanged()
-    return currentUser,
+    return currentUser
+  },
 
   signOut() {
     const prevId = currentUser && currentUser.id
