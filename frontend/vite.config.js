@@ -251,8 +251,6 @@ function reactHooksAutoImport() {
 }
 
 export default defineConfig({
-  // Capacitor loads the bundled app from its local WebView origin.
-  base: process.env.CAPACITOR_BUILD === 'true' ? './' : '/',
   plugins: [stayInsideApp(), reactHooksAutoImport(), lucideSafeImport(), react()],
   build: {
     assetsInlineLimit: assetInsideApp,
