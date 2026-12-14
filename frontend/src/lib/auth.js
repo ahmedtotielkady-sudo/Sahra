@@ -114,7 +114,7 @@ export const auth = {
   async signInLocal(identifier, password, displayName = '', createAccount = false) {
     const email = String(identifier || '').trim().toLowerCase()
     const cleanPassword = String(password || '')
-    if (!/^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$/.test(email)) throw new Error('أدخل بريدًا إلكترونيًا صحيحًا')
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) throw new Error('أدخل بريدًا إلكترونيًا صحيحًا')
     if (cleanPassword.length < 8) throw new Error('كلمة المرور يجب ألا تقل عن 8 أحرف')
     const key = 'sahra_local_v1:accounts'
     let accounts = []
