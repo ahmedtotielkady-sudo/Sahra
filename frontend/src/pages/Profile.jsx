@@ -198,6 +198,7 @@ export default function Profile() {
             <div className="min-w-0 flex-1">
               <p className="font-display text-xl truncate">{displayName}</p>
               <p className="text-[11px] text-white/45 truncate">{user?.email || user?.phone || 'حساب سهرة'}</p>
+              <p className="text-[10px] text-white/30 mt-1 truncate">ID: {user?.id || '—'}</p>
               <div className="flex items-center gap-1.5 mt-1.5 flex-wrap">
                 <span
                   className={`inline-flex items-center gap-1 text-[10px] rounded-full px-2 py-0.5 ${
@@ -260,9 +261,9 @@ export default function Profile() {
         <section className="rounded-3xl glass p-4 mb-4">
           <h2 className="font-bold text-lg mb-4">وظائف أساسية</h2>
           <div className="grid grid-cols-4 gap-2">
-            <button onClick={() => navigate('/agency')} className="flex flex-col items-center gap-2 rounded-2xl p-2 active:scale-95"><span className="w-14 h-14 rounded-2xl bg-blue-500/15 grid place-items-center"><Building2 className="text-blue-500" size={27}/></span><span className="text-xs text-white/70">الوكالة</span></button>
-            <button onClick={() => navigate('/messages')} className="flex flex-col items-center gap-2 rounded-2xl p-2 active:scale-95"><span className="w-14 h-14 rounded-2xl bg-pink-500/15 grid place-items-center"><MessageCircle className="text-pink-500" size={27}/></span><span className="text-xs text-white/70">الرسائل</span></button>
-            <button onClick={() => navigate('/games')} className="flex flex-col items-center gap-2 rounded-2xl p-2 active:scale-95"><span className="w-14 h-14 rounded-2xl bg-emerald-500/15 grid place-items-center"><Sparkles className="text-green-500" size={27}/></span><span className="text-xs text-white/70">الألعاب</span></button>
+            <button onClick={() => navigate('/agency')} className="flex flex-col items-center gap-2 rounded-2xl p-2 active:scale-95"><span className="w-14 h-14 rounded-2xl bg-violet-500/15 grid place-items-center"><Building2 className="text-violet-300" size={27}/></span><span className="text-xs text-white/70">الوكالة</span></button>
+            <button onClick={() => navigate('/messages')} className="flex flex-col items-center gap-2 rounded-2xl p-2 active:scale-95"><span className="w-14 h-14 rounded-2xl bg-violet-500/15 grid place-items-center"><MessageCircle className="text-violet-300" size={27}/></span><span className="text-xs text-white/70">الرسائل</span></button>
+            <button onClick={() => navigate('/games')} className="flex flex-col items-center gap-2 rounded-2xl p-2 active:scale-95"><span className="w-14 h-14 rounded-2xl bg-amber-500/15 grid place-items-center"><Sparkles className="text-amber-300" size={27}/></span><span className="text-xs text-white/70">الألعاب</span></button>
             <button onClick={() => navigate('/')} className="flex flex-col items-center gap-2 rounded-2xl p-2 active:scale-95"><span className="w-14 h-14 rounded-2xl bg-amber-500/15 grid place-items-center"><Mic className="text-amber-500" size={27}/></span><span className="text-xs text-white/70">الغرف</span></button>
           </div>
         </section>
