@@ -108,10 +108,17 @@ export const auth = {
    * Sign out the current user. Clears stored credentials.
    * After sign-out, data operations fall back to anonymous identity.
    */
-  async signInLocal(email, password, displayName = '', createAccount = false) {
-    const cleanEmail = String(email || '').trim().toLowerCase()
+  async signInLocal(identifier, password, displayName = '', createAccount = false) {
+    const raw = String(identifier || '').trim()
     const cleanPassword = String(password || '')
-    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(cleanEmail)) throw new Error('أدخل بريدًا إلكترونيًا صحيحًا')
+    const cleanEmail = raw.includes('@') ? raw.toLowerCase() : ''
+    const digits = raw.replace(/[\\s().-]/g, '')
+    const cleanPhone = !cleanEmail
+      ? (digits.startsWith('00') ? '+' + digits.slice(2) : digits.startsWith('01') && digits.length === 11 ? '+20' + digits.slice(1) : digits)
+      : ''
+    const isEmail = /^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$/.test(cleanEmail)
+    const isPhone = /^\\+[1-9]\\d{7,14}$/.test(cleanPhone)
+    if (!isEmail && !isPhone) throw new Error('أدخل بريدًا إلكترونيًا صحيحًا أو رقم هاتف مع مفتاح الدولة')
     if (cleanPassword.length < 8) throw new Error('كلمة المرور يجب ألا تقل عن 8 أحرف')
     const digest = async value => {
       const bytes = new TextEncoder().encode(value)
@@ -119,25 +126,24 @@ export const auth = {
       return Array.from(new Uint8Array(hash)).map(x => x.toString(16).padStart(2, '0')).join('')
     }
     const users = JSON.parse(localStorage.getItem(USERS_KEY) || '[]')
-    let account = users.find(x => x.email === cleanEmail)
+    let account = users.find(x => isEmail ? x.email === cleanEmail : x.phone === cleanPhone)
     const passwordHash = await digest(cleanPassword)
     if (createAccount) {
-      if (account) throw new Error('هذا البريد مسجل بالفعل')
+      if (account) throw new Error('هذا البريد أو رقم الهاتف مسجل بالفعل')
       const id = 'local_' + (crypto.randomUUID ? crypto.randomUUID() : Date.now().toString(36))
-      account = { id, email: cleanEmail, displayName: String(displayName || cleanEmail.split('@')[0]).trim().slice(0, 24), passwordHash, createdAt: new Date().toISOString() }
+      account = { id, email: cleanEmail || '', phone: cleanPhone || '', displayName: String(displayName || (cleanEmail ? cleanEmail.split('@')[0] : cleanPhone)).trim().slice(0, 24), passwordHash, createdAt: new Date().toISOString() }
       users.push(account)
       localStorage.setItem(USERS_KEY, JSON.stringify(users))
       if (users.length === 1) localStorage.setItem(OWNER_KEY, id)
     } else if (!account || account.passwordHash !== passwordHash) {
-      throw new Error('البريد الإلكتروني أو كلمة المرور غير صحيحة')
+      throw new Error('بيانات الدخول غير صحيحة')
     }
-    currentUser = { id: account.id, email: account.email, displayName: account.displayName, avatarUrl: '' }
+    currentUser = { id: account.id, email: account.email || '', phone: account.phone || '', displayName: account.displayName, avatarUrl: '' }
     storeSet(TOKEN_KEY, 'local-session-' + account.id)
     storeSet(USER_KEY, JSON.stringify(currentUser))
     notifyListeners(currentUser)
     identityChanged()
-    return currentUser
-  },
+    return currentUser,
 
   signOut() {
     const prevId = currentUser && currentUser.id
