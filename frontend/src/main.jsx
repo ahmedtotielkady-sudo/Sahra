@@ -694,4 +694,4 @@ function exchangeWkCode(code, continueBoot) {
 ;(function localBoot() {
   // OAuth/platform callback routes are disabled in the fully local edition.
   bootGated()
-})())
+})()
