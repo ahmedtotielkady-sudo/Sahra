@@ -6,6 +6,7 @@ on:
     branches:
       - migration/sahra-independent-backend
       - preview/sahra-offline-apk
+      - cleanup/remove-whacka-branding
     paths:
       - 'frontend/**'
       - 'backend/**'
