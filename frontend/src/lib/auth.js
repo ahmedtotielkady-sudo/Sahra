@@ -41,6 +41,11 @@ function notifyListeners(user) {
 // request and listeners hear null — same path as auth.signOut().
 try { sweepExpiredSession() } catch {}
 currentUser = getStoredUser()
+if (getStoredToken() && String(getStoredToken()).split('.').length !== 3) {
+  storeRemove(TOKEN_KEY)
+  storeRemove(USER_KEY)
+  currentUser = null
+}
 onSessionExpired((info) => {
   const prevId = currentUser && currentUser.id
   currentUser = null
@@ -182,7 +187,7 @@ export const auth = {
    * @returns {boolean}
    */
   isAuthenticated() {
-    return currentUser !== null && getStoredToken() !== null
+    return currentUser !== null && String(getStoredToken() || '').split('.').length === 3
   },
 
   /**
