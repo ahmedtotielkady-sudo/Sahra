@@ -112,12 +112,12 @@ export const auth = {
     const raw = String(identifier || '').trim()
     const cleanPassword = String(password || '')
     const cleanEmail = raw.includes('@') ? raw.toLowerCase() : ''
-    const digits = raw.replace(/[\\s().-]/g, '')
+    const digits = raw.replace(/[\s().-]/g, '')
     const cleanPhone = !cleanEmail
       ? (digits.startsWith('00') ? '+' + digits.slice(2) : digits.startsWith('01') && digits.length === 11 ? '+20' + digits.slice(1) : digits)
       : ''
-    const isEmail = /^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$/.test(cleanEmail)
-    const isPhone = /^\\+[1-9]\\d{7,14}$/.test(cleanPhone)
+    const isEmail = /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(cleanEmail)
+    const isPhone = /^\+[1-9]\d{7,14}$/.test(cleanPhone)
     if (!isEmail && !isPhone) throw new Error('أدخل بريدًا إلكترونيًا صحيحًا أو رقم هاتف مع مفتاح الدولة')
     if (cleanPassword.length < 8) throw new Error('كلمة المرور يجب ألا تقل عن 8 أحرف')
     const digest = async value => {
