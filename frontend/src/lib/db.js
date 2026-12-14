@@ -1,7 +1,8 @@
 /**
- * Database helper — secure data persistence for generated apps.
- * All CRUD operations go through the Whacka API (service-role access).
- * Realtime subscriptions use Supabase client (read-only) as a transitional measure.
+ * Database helper for Sahra's local-only edition.
+ * App records and subscriptions use device-local storage; they are not
+ * synchronized across devices. Legacy remote transport code remains below
+ * the local-mode guards and is not used by this build.
  */
 
 import { createClient } from '@supabase/supabase-js'
