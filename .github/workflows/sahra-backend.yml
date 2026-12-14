@@ -6,10 +6,13 @@ on:
       - 'backend/**'
       - 'frontend/**'
       - '.github/workflows/sahra-backend.yml'
+      - 'backend/wrangler.toml'
+      - 'backend/src/worker.js'
   push:
     branches:
       - main
       - migration/sahra-independent-backend
+      - migration/sahra-cloudflare-workers
     paths:
       - 'backend/**'
       - 'frontend/**'
@@ -35,6 +38,8 @@ jobs:
         run: npm test
       - name: Validate package metadata
         run: node -e "const p=require('./package.json'); if(p.type!=='module'||!p.scripts.start) process.exit(1)"
+      - name: Validate Cloudflare Worker bundle
+        run: npx --yes wrangler@4 deploy --dry-run --config wrangler.toml
 
   frontend-voice:
     runs-on: ubuntu-latest
