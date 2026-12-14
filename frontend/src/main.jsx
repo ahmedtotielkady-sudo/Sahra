@@ -691,18 +691,7 @@ function exchangeWkCode(code, continueBoot) {
 // mount on failure, boots on that page instead of the app root. The fragment
 // fallback below covers a shell that predates the stash (same order: restore
 // FIRST — root-anchored by construction, so it only rewrites the bar).
-;(function handleOAuthReturn() {
-  let code = null
-  try {
-    const stashed = window.__wkOAuth
-    const ret = stashed || parseOAuthReturnHash(location.hash)
-    if (stashed || ret.matched) {
-      code = ret.code || null
-      if (!stashed) history.replaceState(null, '', ret.to || (location.pathname + location.search))
-      try { delete window.__wkOAuth } catch { /* ignore */ }
-    }
-  } catch { /* ignore */ }
-
-  if (!code) { bootGated(); return }
-  exchangeWkCode(code, bootGated)
-})()
+;(function localBoot() {
+  // OAuth/platform callback routes are disabled in the fully local edition.
+  bootGated()
+})())
