@@ -15,8 +15,6 @@ import { noteIdentityChange } from './_identity-change'
 
 const TOKEN_KEY = 'sahra_local_session_token'
 const USER_KEY = 'sahra_local_session_user'
-const USERS_KEY = 'sahra_local_accounts'
-const OWNER_KEY = 'sahra_local_owner'
 
 const listeners = new Set()
 let currentUser = null
@@ -109,38 +107,47 @@ export const auth = {
    * After sign-out, data operations fall back to anonymous identity.
    */
   async signInLocal(identifier, password, displayName = '', createAccount = false) {
-    const raw = String(identifier || '').trim()
+    const email = String(identifier || '').trim().toLowerCase()
     const cleanPassword = String(password || '')
-    const cleanEmail = raw.includes('@') ? raw.toLowerCase() : ''
-    const digits = raw.replace(/[\s().-]/g, '')
-    const cleanPhone = !cleanEmail
-      ? (digits.startsWith('00') ? '+' + digits.slice(2) : digits.startsWith('01') && digits.length === 11 ? '+20' + digits.slice(1) : digits)
-      : ''
-    const isEmail = /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(cleanEmail)
-    const isPhone = /^\+[1-9]\d{7,14}$/.test(cleanPhone)
-    if (!isEmail && !isPhone) throw new Error('أدخل بريدًا إلكترونيًا صحيحًا أو رقم هاتف مع مفتاح الدولة')
-    if (cleanPassword.length < 8) throw new Error('كلمة المرور يجب ألا تقل عن 8 أحرف')
-    const digest = async value => {
-      const bytes = new TextEncoder().encode(value)
-      const hash = await crypto.subtle.digest('SHA-256', bytes)
-      return Array.from(new Uint8Array(hash)).map(x => x.toString(16).padStart(2, '0')).join('')
+    if (!/^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$/.test(email)) {
+      throw new Error('تسجيل الدخول الحالي يتطلب بريدًا إلكترونيًا صحيحًا')
     }
-    const users = JSON.parse(localStorage.getItem(USERS_KEY) || '[]')
-    let account = users.find(x => isEmail ? x.email === cleanEmail : x.phone === cleanPhone)
-    const passwordHash = await digest(cleanPassword)
-    if (createAccount) {
-      if (account) throw new Error('هذا البريد أو رقم الهاتف مسجل بالفعل')
-      const id = 'local_' + (crypto.randomUUID ? crypto.randomUUID() : Date.now().toString(36))
-      account = { id, email: cleanEmail || '', phone: cleanPhone || '', displayName: String(displayName || (cleanEmail ? cleanEmail.split('@')[0] : cleanPhone)).trim().slice(0, 24), passwordHash, createdAt: new Date().toISOString() }
-      users.push(account)
-      localStorage.setItem(USERS_KEY, JSON.stringify(users))
-      if (users.length === 1) localStorage.setItem(OWNER_KEY, id)
-    } else if (!account || account.passwordHash !== passwordHash) {
-      throw new Error('بيانات الدخول غير صحيحة')
+    if (cleanPassword.length < 10) throw new Error('كلمة المرور يجب ألا تقل عن 10 أحرف')
+    const apiBase = String(import.meta.env.VITE_SAHRA_API_URL || '').trim().replace(/\\/$/, '')
+    const endpoint = createAccount ? '/api/auth/signup' : '/api/auth/signin'
+    let response
+    try {
+      response = await fetch(apiBase + endpoint, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
+        body: JSON.stringify({
+          email, password: cleanPassword,
+          ...(createAccount ? { displayName: String(displayName || email.split('@')[0]).trim() } : {})
+        })
+      })
+    } catch {
+      throw new Error('تعذر الاتصال بخادم سهرة. تحقق من رابط الخادم والإنترنت')
     }
-    currentUser = { id: account.id, email: account.email || '', phone: account.phone || '', displayName: account.displayName, avatarUrl: '' }
-    storeSet(TOKEN_KEY, 'local-session-' + account.id)
+    let payload = {}
+    try { payload = await response.json() } catch {}
+    if (!response.ok) {
+      const messages = {
+        EMAIL_IN_USE: 'هذا البريد مسجل بالفعل',
+        INVALID_CREDENTIALS: 'البريد أو كلمة المرور غير صحيحة',
+        VALIDATION_ERROR: 'راجع البريد وكلمة المرور؛ كلمة المرور يجب أن تكون 10 أحرف على الأقل'
+      }
+      throw new Error(messages[payload.error] || 'تعذر تسجيل الدخول إلى سهرة')
+    }
+    if (!payload.token || !payload.user?.id) throw new Error('استجابة تسجيل الدخول من الخادم غير مكتملة')
+    const before = currentUser
+    currentUser = {
+      id: payload.user.id, email: payload.user.email || email,
+      displayName: payload.user.displayName || email.split('@')[0],
+      role: payload.user.role || 'user', avatarUrl: ''
+    }
+    storeSet(TOKEN_KEY, payload.token)
     storeSet(USER_KEY, JSON.stringify(currentUser))
+    if (before?.id && before.id !== currentUser.id) clearIdentityCaches(before.id)
     notifyListeners(currentUser)
     identityChanged()
     return currentUser
@@ -210,8 +217,7 @@ export const auth = {
    * @example if (auth.isAppOwner()) showManagerControls()
    */
   isAppOwner() {
-    const ownerId = localStorage.getItem(OWNER_KEY) || import.meta.env.VITE_APP_OWNER_ID
-    return !!ownerId && !!currentUser && currentUser.id === ownerId
+    return !!currentUser && currentUser.role === 'owner'
   },
 
   /**
