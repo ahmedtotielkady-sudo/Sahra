@@ -1,6 +1,6 @@
 /**
- * Realtime helper — presence (online users) for generated apps.
- * Built on Supabase Realtime channels.
+ * Realtime helper — local presence (online users) for the Sahra local edition.
+ * Presence is scoped to this JavaScript runtime; it is not shared across devices.
  */
 
 // Local-only edition: cross-device presence requires a shared realtime service.
@@ -62,12 +62,9 @@ export const realtime = {
    * // Later: room.leave()
    */
   presence(channelName, userInfo = {}) {
-    // One channel per room on this page, however many components join it
-    // (see _presence-share.js — a second join used to crash the page). The topic is
-    // presence:<project>:<room> where the app's cell takes public channels and
-    // <project>:p:<room> where it takes private ones only (cells M2b).
-    // Return no-op if Supabase isn't configured: getClient() answers null and the
-    // handle does nothing, as before.
+    // Keep the public presence API stable for existing screens.
+    // The local implementation only coordinates callers in this runtime;
+    // it does not provide cross-device or cross-process presence.
     return localPresence(channelName, userInfo)
   },
 }
