@@ -112,3 +112,10 @@ This verifies the import/build/cleanup pipeline only. It does not verify a full 
 - The `frontend-voice` job in the same workflow and the Android APK build were still running when this note was recorded. No APK for this commit is claimed yet.
 - Prior verified APK artifact remains attached to run `49218970101` (commit `fd53b9aaf48f72257735d22f4f82f6d794e3a274`), which predates the latest password validation and auth-test changes.
 - Continue treating Whacka auth/session storage and Supabase realtime as migration blockers; do not delete the legacy modules or merge/publish until replacements and end-to-end flows are verified.
+## Frontend/backend contract gap — 2026-12-14
+
+- Confirmed `frontend/src/lib/db.js` sends all database operations to `POST /api/app/${'${PROJECT_ID}'}/data` using an action-based RPC contract (`insert`, `insertMany`, `select`, `get`, `update`, `delete`, `upsert`, shared operations, batch, history, etc.).
+- Current Sahra backend `backend/src/data.js` instead exposes REST endpoints under `/api/data/:collection` and dedicated `/api/rooms/:roomId/...` routes. It does not currently implement the imported SDK RPC route or its full shared-data permissions, filtering, aggregation, batch, and history semantics.
+- Realtime in the imported frontend still initializes Supabase (`@supabase/supabase-js`) and relies on `_supabase-token.js`, `_realtime-options.js`, and related Whacka/Supabase token handling. Sahra's LiveKit token endpoint covers voice authorization only; it is not a replacement for database change notifications.
+- Therefore, successful APK compilation and email/password tests do not yet verify rooms, feeds, messages, shared collections, wallet UI integration, or realtime against Sahra. Keep Whacka/Supabase code intact until a compatible API/realtime implementation is built and end-to-end tested.
+- Next safe implementation stage: inventory the app's actual `db.*` call sites and collections, define the minimum Sahra contract for the app's core room/profile/message flows, then implement and test that contract before changing the frontend transport.
