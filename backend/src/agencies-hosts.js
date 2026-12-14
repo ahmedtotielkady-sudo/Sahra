@@ -200,6 +200,42 @@ export function mountAgencyHostRoutes(app, { requireAuth }) {
       await audit(req.claims.sub, `host.${data.decision}`, 'host', host._id, { agencyId: host.agencyId }); res.json({ id: host.id, status: host.status, agencyId: host.agencyId });
     } catch (e) { next(e); }
   });
+  // Admin-only host lookup and controlled agency assignment/removal.
+  app.get('/api/admin/hosts/lookup/:publicId', requireAuth, async (req, res, next) => {
+    try {
+      if (!isAdmin(req.claims.role)) return res.status(403).json({ error: 'FORBIDDEN' });
+      const host = await Host.findOne({ publicId: String(req.params.publicId).trim().toUpperCase() }).lean();
+      if (!host) return res.status(404).json({ error: 'HOST_NOT_FOUND' });
+      const agency = host.agencyId ? await Agency.findById(host.agencyId).select('publicId name status').lean() : null;
+      res.json({ host, agency });
+    } catch (e) { next(e); }
+  });
+
+  app.post('/api/admin/hosts/:id/agency', requireAuth, async (req, res, next) => {
+    try {
+      if (!isAdmin(req.claims.role)) return res.status(403).json({ error: 'FORBIDDEN' });
+      const data = z.object({ agencyId: z.string().regex(/^[a-f0-9]{24}$/i).nullable(), reason: z.string().trim().min(3).max(160) }).strict().parse(req.body);
+      const host = await Host.findById(req.params.id);
+      if (!host) return res.status(404).json({ error: 'HOST_NOT_FOUND' });
+      if (host.status !== 'active') return res.status(409).json({ error: 'HOST_NOT_ACTIVE' });
+      let agencyId = null;
+      if (data.agencyId) {
+        const agency = await Agency.findOne({ _id: data.agencyId, status: 'active' });
+        if (!agency) return res.status(400).json({ error: 'AGENCY_NOT_AVAILABLE' });
+        agencyId = agency._id;
+      }
+      const previousAgencyId = host.agencyId || null;
+      host.agencyId = agencyId;
+      host.requestedMode = agencyId ? 'agency' : 'independent';
+      host.requestedAgencyId = agencyId;
+      host.reviewedBy = req.claims.sub;
+      host.reviewedAt = new Date();
+      await host.save();
+      await audit(req.claims.sub, agencyId ? 'host.agency.transferred' : 'host.agency.removed', 'host', host._id, { previousAgencyId, agencyId, reason: data.reason });
+      res.json({ id: host.id, status: host.status, agencyId: host.agencyId, requestedMode: host.requestedMode });
+    } catch (e) { next(e); }
+  });
+
   app.get('/api/agencies/:id/hosts', requireAuth, async (req, res, next) => { try { const agency = await Agency.findOne({ _id: req.params.id, ownerId: req.claims.sub, status: 'active' }); if (!agency && !isAdmin(req.claims.role)) return res.status(404).json({ error: 'AGENCY_NOT_FOUND' }); const filter = isAdmin(req.claims.role) ? { agencyId: req.params.id } : { agencyId: agency._id }; const items = await Host.find(filter).lean(); res.json({ items }); } catch (e) { next(e); } });
 }
 
