@@ -6,9 +6,8 @@
 // Explicit .js extensions keep this chain importable by plain node for
 // share.test.mjs (Vite resolves both forms identically).
 import { getAppUserId } from './user.js'
-import { getPlatformToken } from './_platform-auth.js'
 import { storeGet } from './_session-store.js'
-import { sweepExpiredSession, isJwtExpired } from './_session-expiry.js'
+import { sweepExpiredSession } from './_session-expiry.js'
 
 const TOKEN_KEY = '__whacka_auth_token'
 const GATE_TOKEN_KEY = '__whacka_gate_token'
@@ -37,13 +36,8 @@ export function getAuthHeaders(extra = {}) {
     if (userId) headers['X-Whacka-UID'] = userId
   } catch {}
 
-  const pt = getPlatformToken()
-  if (pt && !isJwtExpired(pt)) {
-    headers['Authorization'] = `Bearer ${pt}`
-  } else {
-    const token = storeGet(TOKEN_KEY)
-    if (token) headers['Authorization'] = `Bearer ${token}`
-  }
+  const token = storeGet(TOKEN_KEY)
+  if (token) headers['Authorization'] = `Bearer ${token}`
 
   const previewToken = ((typeof import.meta !== 'undefined' && import.meta.env) || {}).VITE_PREVIEW_TOKEN
   if (previewToken) {
