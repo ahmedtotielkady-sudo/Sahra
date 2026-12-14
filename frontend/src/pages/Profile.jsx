@@ -177,15 +177,13 @@ export default function Profile() {
   }
 
   return (
-    <div className="flex-1 min-h-0 overflow-y-auto px-4 md:px-8 pt-[calc(env(safe-area-inset-top,0px)+0.9rem)] pb-28 md:pb-10">
+    <div className="profile-light flex-1 min-h-0 overflow-y-auto bg-[#f7f7f7] text-[#252525] px-4 md:px-8 pt-[calc(env(safe-area-inset-top,0px)+0.9rem)] pb-28 md:pb-10">
       <div className="max-w-2xl mx-auto w-full">
-        <h1 className="font-display text-2xl md:text-3xl mb-4">حسابي</h1>
-
-        <div className="rounded-3xl glass p-5 mb-4">
+        <div className="rounded-[28px] bg-white shadow-sm border border-black/[0.04] p-5 mb-4">
           <div className="flex items-center gap-4">
             <button
               onClick={openEdit}
-              className="relative w-16 h-16 rounded-full overflow-hidden bg-gradient-to-br from-violet-500 to-fuchsia-600 grid place-items-center text-2xl font-bold shrink-0"
+              className="relative w-20 h-20 rounded-full overflow-hidden bg-gradient-to-br from-emerald-300 to-teal-600 grid place-items-center text-2xl font-bold shrink-0 text-white shadow-md"
               aria-label="تغيير الصورة"
             >
               {profile?.avatarUrl ? (
@@ -198,7 +196,7 @@ export default function Profile() {
               </span>
             </button>
             <div className="min-w-0 flex-1">
-              <p className="font-display text-xl truncate">{displayName}</p>
+              <p className="font-display text-xl font-bold text-[#252525] truncate">{displayName}</p>
               <p className="text-[11px] text-white/40 truncate">{user?.email || 'حساب واكا'}</p>
               <div className="flex items-center gap-1.5 mt-1.5 flex-wrap">
                 <span
@@ -220,18 +218,18 @@ export default function Profile() {
                 )}
               </div>
             </div>
-            <button onClick={openEdit} className="press w-9 h-9 rounded-full bg-white/[0.08] grid place-items-center shrink-0" aria-label="تعديل">
+            <button onClick={openEdit} className="press w-9 h-9 rounded-full bg-gray-100 text-gray-700 grid place-items-center shrink-0" aria-label="تعديل">
               <Pencil size={15} />
             </button>
           </div>
 
           <div className="grid grid-cols-3 gap-2 mt-5">
-            <button onClick={() => navigate('/wallet')} className="press rounded-2xl bg-amber-400/[0.12] border border-amber-300/20 p-3 text-center">
+            <button onClick={() => navigate('/wallet')} className="press rounded-2xl bg-amber-50 border border-amber-100 p-3 text-center text-gray-800">
               <Coins size={16} className="mx-auto text-amber-300 mb-1" />
               <p className="text-sm font-bold">{fmt(balance)}</p>
               <p className="text-[10px] text-white/40">عملة</p>
             </button>
-            <div className="rounded-2xl bg-white/5 border border-white/10 p-3 text-center">
+            <div className="rounded-2xl bg-gray-50 border border-gray-100 p-3 text-center text-gray-800">
               <MessageCircle size={16} className="mx-auto text-violet-300 mb-1" />
               <p className="text-sm font-bold">{fmt(myStats.messages)}</p>
               <p className="text-[10px] text-white/40">رسالة</p>
@@ -244,6 +242,30 @@ export default function Profile() {
           </div>
         </div>
 
+
+        <section className="rounded-[28px] bg-white shadow-sm border border-black/[0.04] p-4 mb-4">
+          <div className="flex items-center justify-between mb-4">
+            <button onClick={() => navigate('/wallet')} className="flex items-center gap-2 text-gray-800 font-bold"><Coins size={20} className="text-amber-500"/> محفظة النقود <span className="text-sm text-gray-500">{fmt(balance)}</span></button>
+            <button onClick={() => navigate('/wallet')} className="text-sm text-gray-500 flex items-center gap-1">عرض <ChevronLeft size={16}/></button>
+          </div>
+          <div className="grid grid-cols-2 gap-3">
+            <button onClick={() => navigate('/wallet')} className="min-h-[104px] rounded-2xl bg-gradient-to-l from-[#ffe4a8] to-[#fff3d4] text-right p-4 flex items-center justify-between gap-2">
+              <div><p className="font-bold text-gray-800">VIP / SVIP</p><p className="text-xs text-gray-600 mt-1">الباقات والعضويات</p></div><Crown size={34} className="text-amber-500"/>
+            </button>
+            <button onClick={() => navigate('/wallet')} className="min-h-[104px] rounded-2xl bg-gradient-to-l from-[#dce9ff] to-[#c6dcff] text-right p-4 flex items-center justify-between gap-2">
+              <div><p className="font-bold text-gray-800">سجل العملات</p><p className="text-xs text-gray-600 mt-1">الشحن والسحب والحركات</p></div><Coins size={32} className="text-blue-600"/>
+            </button>
+          </div>
+        </section>
+        <section className="rounded-[28px] bg-white shadow-sm border border-black/[0.04] p-4 mb-4">
+          <h2 className="font-bold text-lg text-gray-900 mb-4">وظائف أساسية</h2>
+          <div className="grid grid-cols-4 gap-2">
+            <button onClick={() => navigate('/agency')} className="flex flex-col items-center gap-2 rounded-2xl p-2 active:scale-95"><span className="w-14 h-14 rounded-2xl bg-blue-50 grid place-items-center"><Building2 className="text-blue-500" size={27}/></span><span className="text-xs text-gray-700">الوكالة</span></button>
+            <button onClick={() => navigate('/messages')} className="flex flex-col items-center gap-2 rounded-2xl p-2 active:scale-95"><span className="w-14 h-14 rounded-2xl bg-pink-50 grid place-items-center"><MessageCircle className="text-pink-500" size={27}/></span><span className="text-xs text-gray-700">الرسائل</span></button>
+            <button onClick={() => navigate('/games')} className="flex flex-col items-center gap-2 rounded-2xl p-2 active:scale-95"><span className="w-14 h-14 rounded-2xl bg-green-50 grid place-items-center"><Sparkles className="text-green-500" size={27}/></span><span className="text-xs text-gray-700">الألعاب</span></button>
+            <button onClick={() => navigate('/')} className="flex flex-col items-center gap-2 rounded-2xl p-2 active:scale-95"><span className="w-14 h-14 rounded-2xl bg-amber-50 grid place-items-center"><Mic className="text-amber-500" size={27}/></span><span className="text-xs text-gray-700">الغرف</span></button>
+          </div>
+        </section>
         {msg && (
           <div className="mb-4 flex items-center gap-2 rounded-2xl bg-emerald-500/[0.15] border border-emerald-400/25 px-3.5 py-2.5 text-xs text-emerald-200">
             <Check size={14} /> {msg}
