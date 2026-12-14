@@ -5,6 +5,7 @@ const familySchema = new mongoose.Schema({
   name: { type: String, required: true, trim: true, maxlength: 50 },
   photoUrl: { type: String, default: '', maxlength: 2048 },
   ownerId: { type: mongoose.Schema.Types.ObjectId, required: true, index: true },
+  ownerName: { type: String, default: '', maxlength: 60 },
   memberIds: [{ type: mongoose.Schema.Types.ObjectId }],
   moderatorIds: [{ type: mongoose.Schema.Types.ObjectId }],
   closed: { type: Boolean, default: false }
@@ -40,7 +41,7 @@ const isModerator = (family, req) => family.moderatorIds.some(id => String(id) =
 const isMember = (family, req) => family.memberIds.some(id => String(id) === String(req.claims.sub));
 const publicFamily = f => ({
   id: String(f._id), name: f.name, photoUrl: f.photoUrl,
-  ownerId: String(f.ownerId), memberIds: f.memberIds.map(String),
+  ownerId: String(f.ownerId), ownerName: f.ownerName || '', memberIds: f.memberIds.map(String),
   moderatorIds: f.moderatorIds.map(String), closed: f.closed,
   createdAt: f.createdAt, updatedAt: f.updatedAt
 });
@@ -60,8 +61,9 @@ export function mountFamilyRoutes(app, { requireAuth, User }) {
   app.post('/api/families', async (req, res, next) => {
     try {
       const data = createSchema.parse(req.body);
+      const creator = await User.findById(req.claims.sub).select('displayName');
       const row = await Family.create({
-        ...data, ownerId: req.claims.sub,
+        ...data, ownerId: req.claims.sub, ownerName: creator?.displayName || 'مالك الأسرة',
         memberIds: [req.claims.sub], moderatorIds: [], closed: false
       });
       res.status(201).json({ family: publicFamily(row) });
@@ -162,4 +164,17 @@ export function mountFamilyRoutes(app, { requireAuth, User }) {
       res.status(201).json({ message: { id: String(message._id), familyId: String(message.familyId), senderId: String(message.senderId), senderName: message.senderName, kind: message.kind, body: message.body, createdAt: message.createdAt } });
     } catch (e) { next(e); }
   });
+  // Only the global application owner may remove a family. Family owners
+  // can close their family, but cannot permanently delete it.
+  app.delete('/:id', async (req, res, next) => {
+    try {
+      if (!isAppOwner(req)) return fail(res, 403, 'APP_OWNER_ONLY');
+      if (!idSchema.safeParse(req.params.id).success) return fail(res, 400, 'INVALID_FAMILY_ID');
+      const deleted = await Family.findByIdAndDelete(req.params.id);
+      if (!deleted) return fail(res, 404, 'FAMILY_NOT_FOUND');
+      await FamilyMessage.deleteMany({ familyId: deleted._id });
+      res.json({ deleted: true, id: String(deleted._id) });
+    } catch (e) { next(e); }
+  });
+
 }
