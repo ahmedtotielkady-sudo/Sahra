@@ -6,18 +6,9 @@ import { useLiveShared } from '../lib/useLive'
 export const APP_GROUP = 'key:app'
 
 /* Fixed artwork (generated once at build time — never regenerated at runtime) */
-export const EAGLE_ART =
-  'https://api.whacka.app/storage/v1/object/public/app-images/projects/5ff719e3-e1d6-48ed-a1b6-7472e7c8b25f/gen-fc495fe4-1793150369742.webp'
+export const EAGLE_ART = 'data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 600 400%22%3E%3Cdefs%3E%3ClinearGradient id=%22g%22 x2=%221%22 y2=%221%22%3E%3Cstop stop-color=%22%23170d2b%22/%3E%3Cstop offset=%221%22 stop-color=%22%23080512%22/%3E%3C/linearGradient%3E%3C/defs%3E%3Crect width=%22600%22 height=%22400%22 fill=%22url(%23g)%22/%3E%3Ctext x=%22300%22 y=%22255%22 font-size=%22200%22 text-anchor=%22middle%22%3E%F0%9F%A6%85%3C/text%3E%3C/svg%3E'
 
-const _IMG_BASE = 'https://api.whacka.app/storage/v1/object/public/app-images/5ff719e3-e1d6-48ed-a1b6-7472e7c8b25f/'
-
-export const ROOM_IMAGES = [
-  _IMG_BASE + 'b94ef5b1-e230-4af7-8190-50fa30203256.jpg',
-  _IMG_BASE + '3681406b-47c4-4ef9-ba02-207618eaf211.jpg',
-  _IMG_BASE + 'a8b62535-a539-4dd6-9808-b22ae8d791a6.jpg',
-  _IMG_BASE + 'e7286b9b-a939-4f35-875d-59ff97626107.jpg',
-  _IMG_BASE + 'a4aa1e10-4089-479b-9efa-fc6a8f4e28cc.jpg',
-]
+export const ROOM_IMAGES = ['data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 600 400%22%3E%3Cdefs%3E%3ClinearGradient id=%22g%22 x2=%221%22 y2=%221%22%3E%3Cstop stop-color=%22%23170d2b%22/%3E%3Cstop offset=%221%22 stop-color=%22%23080512%22/%3E%3C/linearGradient%3E%3C/defs%3E%3Crect width=%22600%22 height=%22400%22 fill=%22url(%23g)%22/%3E%3Ctext x=%22300%22 y=%22255%22 font-size=%22200%22 text-anchor=%22middle%22%3E%F0%9F%A6%85%3C/text%3E%3C/svg%3E', 'data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 600 400%22%3E%3Cdefs%3E%3ClinearGradient id=%22g%22 x2=%221%22 y2=%221%22%3E%3Cstop stop-color=%22%23170d2b%22/%3E%3Cstop offset=%221%22 stop-color=%22%23080512%22/%3E%3C/linearGradient%3E%3C/defs%3E%3Crect width=%22600%22 height=%22400%22 fill=%22url(%23g)%22/%3E%3Ctext x=%22300%22 y=%22255%22 font-size=%22200%22 text-anchor=%22middle%22%3E%F0%9F%A6%85%3C/text%3E%3C/svg%3E', 'data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 600 400%22%3E%3Cdefs%3E%3ClinearGradient id=%22g%22 x2=%221%22 y2=%221%22%3E%3Cstop stop-color=%22%23170d2b%22/%3E%3Cstop offset=%221%22 stop-color=%22%23080512%22/%3E%3C/linearGradient%3E%3C/defs%3E%3Crect width=%22600%22 height=%22400%22 fill=%22url(%23g)%22/%3E%3Ctext x=%22300%22 y=%22255%22 font-size=%22200%22 text-anchor=%22middle%22%3E%F0%9F%A6%85%3C/text%3E%3C/svg%3E', 'data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 600 400%22%3E%3Cdefs%3E%3ClinearGradient id=%22g%22 x2=%221%22 y2=%221%22%3E%3Cstop stop-color=%22%23170d2b%22/%3E%3Cstop offset=%221%22 stop-color=%22%23080512%22/%3E%3C/linearGradient%3E%3C/defs%3E%3Crect width=%22600%22 height=%22400%22 fill=%22url(%23g)%22/%3E%3Ctext x=%22300%22 y=%22255%22 font-size=%22200%22 text-anchor=%22middle%22%3E%F0%9F%A6%85%3C/text%3E%3C/svg%3E', 'data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 600 400%22%3E%3Cdefs%3E%3ClinearGradient id=%22g%22 x2=%221%22 y2=%221%22%3E%3Cstop stop-color=%22%23170d2b%22/%3E%3Cstop offset=%221%22 stop-color=%22%23080512%22/%3E%3C/linearGradient%3E%3C/defs%3E%3Crect width=%22600%22 height=%22400%22 fill=%22url(%23g)%22/%3E%3Ctext x=%22300%22 y=%22255%22 font-size=%22200%22 text-anchor=%22middle%22%3E%F0%9F%A6%85%3C/text%3E%3C/svg%3E']
 
 export const PHOTO_CREDITS = 'صور الغرف: Pexels · strohmi · Rush4 · melojordan94 · web3525 (Pixabay)'
 
