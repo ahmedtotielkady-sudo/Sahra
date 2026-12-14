@@ -80,10 +80,9 @@ export function mountFamilyRoutes(app, { requireAuth, User }) {
     } catch (e) { next(e); }
   });
 
-  app.post('/:id/members', async (req, res, next) => {
+  app.post('/api/families/:id/members', async (req, res, next) => {
     try {
       const { userId } = memberSchema.parse(req.body);
-      if (!idSchema.safeParse(req.params.id).success) return fail(res, 400, 'INVALID_FAMILY_ID');
       if (!idSchema.safeParse(req.params.id).success) return fail(res, 400, 'INVALID_FAMILY_ID');
       const row = await Family.findById(req.params.id);
       if (!row) return fail(res, 404, 'FAMILY_NOT_FOUND');
@@ -97,7 +96,7 @@ export function mountFamilyRoutes(app, { requireAuth, User }) {
     } catch (e) { next(e); }
   });
 
-  app.delete('/:id/members/:userId', async (req, res, next) => {
+  app.delete('/api/families/:id/members/:userId', async (req, res, next) => {
     try {
       const parsed = idSchema.safeParse(req.params.userId);
       if (!parsed.success) return fail(res, 400, 'INVALID_USER_ID');
@@ -112,7 +111,7 @@ export function mountFamilyRoutes(app, { requireAuth, User }) {
     } catch (e) { next(e); }
   });
 
-  app.put('/:id/moderators', async (req, res, next) => {
+  app.put('/api/families/:id/moderators', async (req, res, next) => {
     try {
       const { userId, enabled } = z.object({ userId: idSchema, enabled: z.boolean() }).strict().parse(req.body);
       if (!idSchema.safeParse(req.params.id).success) return fail(res, 400, 'INVALID_FAMILY_ID');
@@ -142,7 +141,7 @@ export function mountFamilyRoutes(app, { requireAuth, User }) {
     } catch (e) { next(e); }
   });
 
-  app.patch('/:id/status', async (req, res, next) => {
+  app.patch('/api/families/:id/status', async (req, res, next) => {
     try {
       const { closed } = z.object({ closed: z.boolean() }).strict().parse(req.body);
       const row = await Family.findById(req.params.id);
@@ -163,7 +162,7 @@ export function mountFamilyRoutes(app, { requireAuth, User }) {
     } catch (e) { next(e); }
   });
 
-  app.post('/:id/messages', async (req, res, next) => {
+  app.post('/api/families/:id/messages', async (req, res, next) => {
     try {
       const row = await Family.findById(req.params.id);
       if (!row || (!isAppOwner(req) && !isMember(row, req) && !isFamilyOwner(row, req))) return fail(res, 404, 'FAMILY_NOT_FOUND');
