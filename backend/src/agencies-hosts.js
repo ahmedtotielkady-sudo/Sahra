@@ -37,6 +37,19 @@ const agencyWalletSchema = new mongoose.Schema({
 }, { versionKey: false });
 const AgencyLedger = mongoose.models.SahraAgencyLedger || mongoose.model('SahraAgencyLedger', agencyLedgerSchema);
 const AgencyWallet = mongoose.models.SahraAgencyWallet || mongoose.model('SahraAgencyWallet', agencyWalletSchema);
+const agencyStaffSchema = new mongoose.Schema({
+  agencyId: { type: mongoose.Schema.Types.ObjectId, required: true, index: true },
+  userId: { type: mongoose.Schema.Types.ObjectId, required: true, index: true },
+  staffRole: { type: String, enum: ['manager','charger'], required: true },
+  canRecharge: { type: Boolean, default: true },
+  dailyLimitCoins: { type: Number, required: true, min: 0, default: 0 },
+  active: { type: Boolean, default: true },
+  createdBy: { type: mongoose.Schema.Types.ObjectId, required: true },
+  updatedBy: mongoose.Schema.Types.ObjectId
+}, { timestamps: true, strict: 'throw' });
+agencyStaffSchema.index({ agencyId: 1, userId: 1 }, { unique: true });
+const AgencyStaff = mongoose.models.SahraAgencyStaff || mongoose.model('SahraAgencyStaff', agencyStaffSchema);
+
 const auditSchema = new mongoose.Schema({ actorId: { type: mongoose.Schema.Types.ObjectId, required: true }, action: { type: String, required: true }, entityType: { type: String, required: true }, entityId: { type: mongoose.Schema.Types.ObjectId, required: true }, details: { type: mongoose.Schema.Types.Mixed, default: {} } }, { timestamps: true, strict: 'throw' });
 const Agency = mongoose.models.SahraAgency || mongoose.model('SahraAgency', agencySchema);
 const Host = mongoose.models.SahraHost || mongoose.model('SahraHost', hostSchema);
@@ -50,7 +63,7 @@ const isAdmin = role => ['owner','admin'].includes(role);
 async function audit(actorId, action, entityType, entityId, details = {}) { await AgencyHostAudit.create({ actorId, action, entityType, entityId, details }); }
 
 export async function initAgencyHostModels() {
-  await Promise.all([Agency.init(), Host.init(), AgencyTerms.init(), AgencyHostAudit.init(), AgencyLedger.init(), AgencyWallet.init()]);
+  await Promise.all([Agency.init(), Host.init(), AgencyTerms.init(), AgencyHostAudit.init(), AgencyLedger.init(), AgencyWallet.init(), AgencyStaff.init()]);
   if (!(await AgencyTerms.exists({}))) await AgencyTerms.create({ version: 1, approvalFeeUsd: 500, graceDays: 30, monthlySalesTargetCoins: 5000000, effectiveAt: new Date(), changedBy: new mongoose.Types.ObjectId('000000000000000000000000') });
 }
 
@@ -83,6 +96,42 @@ export function mountAgencyHostRoutes(app, { requireAuth }) {
     finally { await session.endSession(); }
   });
 
+  // Agency owner manages staff access and per-person daily recharge limits.
+  app.post('/api/agencies/:id/staff', requireAuth, async (req, res, next) => {
+    try {
+      const data = z.object({ userId: z.string().regex(/^[a-f0-9]{24}$/i), staffRole: z.enum(['manager','charger']), dailyLimitCoins: z.number().int().min(0).max(100000000), canRecharge: z.boolean().default(true) }).strict().parse(req.body);
+      const agency = await Agency.findOne({ _id: req.params.id, ownerId: req.claims.sub, status: 'active' });
+      if (!agency && !isAdmin(req.claims.role)) return res.status(404).json({ error: 'AGENCY_NOT_FOUND' });
+      if (!agency) return res.status(404).json({ error: 'AGENCY_NOT_FOUND' });
+      const user = await mongoose.model('User').findById(data.userId).select('_id role active');
+      if (!user || user.role !== 'user' || !user.active) return res.status(400).json({ error: 'STAFF_USER_NOT_ELIGIBLE' });
+      const staff = await AgencyStaff.findOneAndUpdate({ agencyId: agency._id, userId: user._id }, { $set: { staffRole: data.staffRole, dailyLimitCoins: data.dailyLimitCoins, canRecharge: data.canRecharge, active: true, updatedBy: req.claims.sub }, $setOnInsert: { createdBy: req.claims.sub } }, { upsert: true, new: true, runValidators: true, setDefaultsOnInsert: true });
+      await audit(req.claims.sub, 'agency.staff.upsert', 'agency', agency._id, { staffUserId: user.id, staffRole: data.staffRole, dailyLimitCoins: data.dailyLimitCoins });
+      res.status(200).json({ id: staff.id, userId: staff.userId, staffRole: staff.staffRole, dailyLimitCoins: staff.dailyLimitCoins, canRecharge: staff.canRecharge, active: staff.active });
+    } catch (e) { if (e?.code === 11000) return res.status(409).json({ error: 'STAFF_ALREADY_EXISTS' }); next(e); }
+  });
+
+  app.get('/api/agencies/:id/staff', requireAuth, async (req, res, next) => {
+    try {
+      const agency = await Agency.findOne({ _id: req.params.id, ownerId: req.claims.sub, status: 'active' });
+      if (!agency && !isAdmin(req.claims.role)) return res.status(404).json({ error: 'AGENCY_NOT_FOUND' });
+      const items = await AgencyStaff.find({ agencyId: req.params.id }).select('-__v').lean();
+      res.json({ items });
+    } catch (e) { next(e); }
+  });
+
+  app.patch('/api/agencies/:id/staff/:staffId', requireAuth, async (req, res, next) => {
+    try {
+      const data = z.object({ active: z.boolean().optional(), canRecharge: z.boolean().optional(), dailyLimitCoins: z.number().int().min(0).max(100000000).optional(), staffRole: z.enum(['manager','charger']).optional() }).strict().refine(x => Object.keys(x).length > 0).parse(req.body);
+      const agency = await Agency.findOne({ _id: req.params.id, ownerId: req.claims.sub, status: 'active' });
+      if (!agency && !isAdmin(req.claims.role)) return res.status(404).json({ error: 'AGENCY_NOT_FOUND' });
+      const staff = await AgencyStaff.findOneAndUpdate({ _id: req.params.staffId, agencyId: req.params.id }, { $set: { ...data, updatedBy: req.claims.sub } }, { new: true, runValidators: true });
+      if (!staff) return res.status(404).json({ error: 'STAFF_NOT_FOUND' });
+      await audit(req.claims.sub, 'agency.staff.updated', 'agency', agency?._id || staff.agencyId, { staffId: staff.id, changes: data });
+      res.json({ id: staff.id, active: staff.active, canRecharge: staff.canRecharge, dailyLimitCoins: staff.dailyLimitCoins, staffRole: staff.staffRole });
+    } catch (e) { next(e); }
+  });
+
   // Agency owner recharges a normal user: inventory debit and user credit are atomic.
   app.post('/api/agencies/:id/recharge', requireAuth, async (req, res, next) => {
     const session = await mongoose.startSession();
@@ -91,9 +140,17 @@ export function mountAgencyHostRoutes(app, { requireAuth }) {
       const agencyId = new mongoose.Types.ObjectId(req.params.id), userId = new mongoose.Types.ObjectId(data.userId), actorId = new mongoose.Types.ObjectId(req.claims.sub);
       let result;
       await session.withTransaction(async () => {
-        const agency = await Agency.findOne({ _id: agencyId, status: 'active', ownerId: actorId }).session(session);
-        if (!agency && !isAdmin(req.claims.role)) { const e = new Error('AGENCY_NOT_FOUND'); e.status = 404; throw e; }
-        if (isAdmin(req.claims.role) && !agency) { const e = new Error('AGENCY_NOT_FOUND'); e.status = 404; throw e; }
+        const agency = await Agency.findOne({ _id: agencyId, status: 'active' }).session(session);
+        if (!agency) { const e = new Error('AGENCY_NOT_FOUND'); e.status = 404; throw e; }
+        let staffAccess = null;
+        if (String(agency.ownerId) !== String(actorId) && !isAdmin(req.claims.role)) {
+          staffAccess = await AgencyStaff.findOne({ agencyId, userId: actorId, active: true, canRecharge: true }).session(session);
+          if (!staffAccess) { const e = new Error('AGENCY_RECHARGE_FORBIDDEN'); e.status = 403; throw e; }
+          if (data.amount > staffAccess.dailyLimitCoins) { const e = new Error('STAFF_TRANSACTION_LIMIT_EXCEEDED'); e.status = 403; throw e; }
+          const dayStart = new Date(); dayStart.setUTCHours(0,0,0,0);
+          const daily = await AgencyLedger.aggregate([{ $match: { agencyId, actorId, type: 'user_recharge', createdAt: { $gte: dayStart } } }, { $group: { _id: null, total: { $sum: { $abs: '$amount' } } } }]).session(session);
+          if ((daily[0]?.total || 0) + data.amount > staffAccess.dailyLimitCoins) { const e = new Error('STAFF_DAILY_LIMIT_EXCEEDED'); e.status = 403; throw e; }
+        }
         const target = await mongoose.model('User').findById(userId).session(session);
         if (!target || target.role !== 'user' || !target.active) { const e = new Error('USER_NOT_ELIGIBLE_FOR_AGENCY_RECHARGE'); e.status = 400; throw e; }
         const prior = await AgencyLedger.findOne({ agencyId, idempotencyKey: data.idempotencyKey }).session(session);
@@ -146,4 +203,4 @@ export function mountAgencyHostRoutes(app, { requireAuth }) {
   app.get('/api/agencies/:id/hosts', requireAuth, async (req, res, next) => { try { const agency = await Agency.findOne({ _id: req.params.id, ownerId: req.claims.sub, status: 'active' }); if (!agency && !isAdmin(req.claims.role)) return res.status(404).json({ error: 'AGENCY_NOT_FOUND' }); const filter = isAdmin(req.claims.role) ? { agencyId: req.params.id } : { agencyId: agency._id }; const items = await Host.find(filter).lean(); res.json({ items }); } catch (e) { next(e); } });
 }
 
-export const agencyHostModels = { Agency, Host, AgencyTerms, AgencyHostAudit };
+export const agencyHostModels = { Agency, Host, AgencyTerms, AgencyHostAudit, AgencyWallet, AgencyLedger, AgencyStaff };
