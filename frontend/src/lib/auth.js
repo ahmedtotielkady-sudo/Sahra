@@ -114,11 +114,11 @@ export const auth = {
   async signInLocal(identifier, password, displayName = '', createAccount = false) {
     const email = String(identifier || '').trim().toLowerCase()
     const cleanPassword = String(password || '')
-    if (!/^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$/.test(email)) {
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
       throw new Error('تسجيل الدخول الحالي يتطلب بريدًا إلكترونيًا صحيحًا')
     }
     if (cleanPassword.length < 10) throw new Error('كلمة المرور يجب ألا تقل عن 10 أحرف')
-    const apiBase = String(import.meta.env.VITE_SAHRA_API_URL || '').trim().replace(/\\/$/, '')
+    const apiBase = String(import.meta.env.VITE_SAHRA_API_URL || '').trim().replace(/\/$/, '')
     const endpoint = createAccount ? '/api/auth/signup' : '/api/auth/signin'
     let response
     try {
