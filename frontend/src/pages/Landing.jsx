@@ -14,7 +14,7 @@ export default function Landing() {
   const { settings } = useSettings()
   const [mode, setMode] = useState('login')
   const [name, setName] = useState('')
-  const [email, setEmail] = useState('')
+  const [identifier, setIdentifier] = useState('')
   const [password, setPassword] = useState('')
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
@@ -23,7 +23,7 @@ export default function Landing() {
     setError('')
     setBusy(true)
     try {
-      await auth.signInLocal(email, password, name, mode === 'signup')
+      await auth.signInLocal(identifier, password, name, mode === 'signup')
     } catch (e) {
       setError(e?.message || 'تعذر تسجيل الدخول')
     } finally {
@@ -61,10 +61,10 @@ export default function Landing() {
               <input className="field mb-4 text-right" value={name} onChange={e => setName(e.target.value)} placeholder="اكتب اسمك" maxLength={24} />
             </>}
 
-            <label className="block text-xs text-white/55 mb-2">البريد الإلكتروني</label>
+            <label className="block text-xs text-white/55 mb-2">البريد الإلكتروني أو رقم الهاتف</label>
             <div className="relative mb-4">
               <Mail size={18} className="absolute right-4 top-1/2 -translate-y-1/2 text-white/35" />
-              <input className="field pe-12 text-left" dir="ltr" type="email" autoComplete="email" value={email} onChange={e => setEmail(e.target.value)} placeholder="name@example.com" />
+              <input className="field pe-12 text-left" dir="auto" type="text" inputMode="email" autoComplete="username" value={identifier} onChange={e => setIdentifier(e.target.value)} placeholder="name@example.com أو 01012345678" />
             </div>
 
             <label className="block text-xs text-white/55 mb-2">كلمة المرور</label>
