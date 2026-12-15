@@ -23,3 +23,6 @@ tool to rebuild the app on another service.
 
 Your records and stored files are not in this download. To get everything, open the
 App tab, then Developer, and choose Download everything.
+
+## Local regression tests
+Run `npm test` to verify local search filtering, pagination, batch operations, and storage cleanup before building the Android APK.
