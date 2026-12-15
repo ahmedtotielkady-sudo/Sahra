@@ -40,6 +40,7 @@ const SECTIONS = [
   { id: 'data', label: 'بيانات التطبيق', icon: Database },
   { id: 'audit', label: 'سجل الإجراءات', icon: History },
 ]
+const SECTION_GROUPS = [{"id":"main","label":"الرئيسية","items":["overview","users","phoneBans","reports"]},{"id":"community","label":"إدارة المجتمع","items":["agencies","agents","hosts","agencyHosts","rooms","messages"]},{"id":"finance","label":"الماليات والشحن","items":["wallet","userTopup","agencyTopup","requests","salary"]},{"id":"store","label":"المتجر والعضويات","items":["gifts","packages","vip"]},{"id":"system","label":"النظام والبيانات","items":["settings","data","audit"]}]
 const COLLECTIONS = [
   'profiles','rooms','agencies','wallet','requests','messages','gifts','packages',
   '__tiers','__memberships','__pending_payments','settings','phone_bans','agency_wallet','salary_records'
@@ -82,6 +83,7 @@ export default function OwnerPanel() {
   const user = useAuthUser()
   const isOwner = !!user && auth.isAppOwner()
   const [tab, setTab] = useState('overview')
+  const [openGroup, setOpenGroup] = useState('main')
   const [data, setData] = useState({})
   const [collections, setCollections] = useState([])
   const [query, setQuery] = useState('')
@@ -472,13 +474,38 @@ export default function OwnerPanel() {
     ...pendingMemberships.map(r => ({ ...r, collectionName: '__pending_payments' })),
   ].filter(r => JSON.stringify(r).toLowerCase().includes(query.toLowerCase()))
 
-  return <div className="flex-1 min-h-0 overflow-y-auto px-4 pb-28 pt-5"><div className="mx-auto max-w-6xl">
-    <header className="mb-5 flex items-center justify-between gap-3"><div><div className="flex items-center gap-2 text-amber-200"><Crown size={20}/><span className="text-xs font-bold">إدارة سهرة المحلية</span></div><h1 className="mt-2 text-2xl font-bold">لوحة تحكم المالك</h1><p className="mt-1 text-xs text-white/40">صلاحيات وإدارة محلية على هذا الجهاز</p></div><button onClick={refresh} disabled={!!busy} className={BTN} aria-label="تحديث"><RefreshCw size={18}/></button></header>
-    <nav className="mb-5 grid grid-cols-2 gap-2 sm:grid-cols-3 lg:grid-cols-4">{SECTIONS.map(({ id, label, icon: Icon }) => <button key={id} onClick={() => { setTab(id); setQuery('') }} className={'flex items-center gap-2 rounded-xl px-3 py-3 text-right text-xs ' + (tab === id ? 'bg-violet-600 text-white' : 'bg-white/5 text-white/60')}><Icon size={16}/><span>{label}</span></button>)}</nav>
+  return <div className="flex-1 min-h-0 overflow-y-auto px-3 pb-28 pt-4 sm:px-5 sm:pt-6"><div className="mx-auto max-w-7xl">
+    <header className="mb-4 flex items-center justify-between gap-3 rounded-2xl border border-white/[.07] bg-white/[.025] p-4 sm:p-5"><div><div className="flex items-center gap-2 text-amber-200"><Crown size={20}/><span className="text-xs font-bold">إدارة سهرة المحلية</span></div><h1 className="mt-2 text-2xl font-extrabold tracking-tight sm:text-3xl">لوحة تحكم المالك</h1><p className="mt-1 text-xs text-white/40">صلاحيات وإدارة محلية على هذا الجهاز</p></div><button onClick={refresh} disabled={!!busy} className={BTN} aria-label="تحديث"><RefreshCw size={18}/></button></header>
+    <div className="mb-5 space-y-2">
+      <div className="flex items-center justify-between gap-2 rounded-2xl border border-violet-300/15 bg-gradient-to-l from-violet-500/15 to-amber-400/[.06] p-3">
+        <div><p className="text-xs font-bold text-white/80">مركز إدارة سهرة</p><p className="mt-1 text-[11px] text-white/40">اختر مجموعة للوصول إلى أدواتها</p></div>
+        <span className="rounded-xl bg-white/[.06] px-3 py-2 text-[11px] text-amber-200">{currentTab?.label || 'الرئيسية'{"}"}</span>
+      </div>
+      <nav className="grid gap-2 md:grid-cols-2 xl:grid-cols-3" aria-label="أقسام لوحة المالك">
+        {SECTION_GROUPS.map(group => {
+          const expanded = openGroup === group.id || group.items.includes(tab)
+          return <section key={group.id} className="overflow-hidden rounded-2xl border border-white/[.08] bg-white/[.025]">
+            <button type="button" onClick={() => setOpenGroup(openGroup === group.id ? '' : group.id)} aria-expanded={expanded} className="flex w-full items-center justify-between gap-3 px-4 py-3 text-right">
+              <span className="text-sm font-bold text-white/85">{group.label}</span>
+              <span className="flex items-center gap-2 text-[11px] text-white/40">{group.items.length} أقسام <span className="text-violet-200">{expanded ? '−' : '+'}</span></span>
+            </button>
+            {expanded && <div className="grid grid-cols-2 gap-2 border-t border-white/[.06] p-2">
+              {group.items.map(id => {
+                const item = SECTIONS.find(section => section.id === id)
+                const Icon = item.icon
+                return <button key={id} type="button" onClick={() => { setTab(id); setQuery(''); setOpenGroup(group.id) }} aria-current={tab === id ? 'page' : undefined} className={'flex min-h-11 items-center gap-2 rounded-xl px-3 py-2 text-right text-xs transition ' + (tab === id ? 'bg-violet-600 text-white shadow-lg shadow-violet-950/30 ring-1 ring-violet-300/25' : 'bg-white/[.035] text-white/60 hover:bg-white/[.08]')}>
+                  <Icon size={15} className={tab === id ? 'text-amber-200' : 'text-white/40'}/><span>{item.label}</span>
+                </button>
+              })}
+            </div>}
+          </section>
+        })}
+      </nav>
+    </div>
     {notice && <div className="mb-4 rounded-xl border border-emerald-400/20 bg-emerald-400/10 p-3 text-sm text-emerald-200">{notice}</div>}
     {tab !== 'overview' && tab !== 'settings' && tab !== 'data' && tab !== 'audit' && <div className="mb-3"><SearchBox value={query} onChange={setQuery}/></div>}
 
-    {tab === 'overview' && <section><div className="mb-4 grid grid-cols-2 gap-3 md:grid-cols-4">
+    {tab === 'overview' && <section><div className="mb-4 grid grid-cols-2 gap-2.5 sm:gap-3 md:grid-cols-4">
       <Stat label="إجمالي الحسابات" value={accounts.length} icon={Users}/><Stat label="الحسابات النشطة" value={accounts.filter(a => a.active !== false && !isBanned(a)).length} icon={Activity}/><Stat label="الحسابات المحظورة" value={accounts.filter(isBanned).length} icon={Ban}/><Stat label="الغرف" value={rooms.length} icon={Mic2}/>
       <Stat label="الوكالات" value={agencies.length} icon={Building2}/><Stat label="المندوبون" value={agents.length} icon={UserPlus}/><Stat label="المضيفون" value={hosts.length} icon={UserCog}/><Stat label="الطلبات المعلقة" value={pendingCount} icon={ClipboardList}/>
       <Stat label="حركات المحفظة" value={walletRows.length} icon={Wallet}/><Stat label="عمليات الهدايا" value={giftCount} icon={Gift}/><Stat label="طلبات الشحن" value={requests.filter(r => r.type === 'topup').length} icon={Coins}/><Stat label="إجمالي صافي العملات المسجلة" value={walletNet} icon={Activity}/>
