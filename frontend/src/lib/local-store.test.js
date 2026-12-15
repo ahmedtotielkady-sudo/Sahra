@@ -4,14 +4,14 @@ import assert from 'node:assert/strict'
 const memory = new Map()
 globalThis.localStorage = {
   getItem(key) { return memory.has(key) ? memory.get(key) : null },
-  setItem(key, value) { memory.set(key, String(value)) },
-  removeItem(key) { memory.delete(key) },
-  clear() { memory.clear() },
+  setItem(key, value) { memory.set(key, String(value)); this[key] = String(value) },
+  removeItem(key) { memory.delete(key); delete this[key] },
+  clear() { for (const key of [...memory.keys()]) this.removeItem(key) },
 }
 const { localApiCall, clearLocalData } = await import('./local-store.js')
 
 test.beforeEach(() => {
-  memory.clear()
+  localStorage.clear()
 })
 
 test('batch works without a top-level collection', async () => {
