@@ -131,6 +131,8 @@ export default function Home() {
         (r) =>
           (r.name || '').includes(q) ||
           (r.topic || '').includes(q) ||
+          String(r.id || '').toLowerCase().includes(q.toLowerCase()) ||
+          String(r.hostId || '').toLowerCase().includes(q.toLowerCase()) ||
           roomCode(r).includes(q)
       )
     }
