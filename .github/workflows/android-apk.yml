@@ -6,6 +6,7 @@ on:
     branches:
       - migration/sahra-independent-backend
       - feature/sahra-fully-local
+      - feature/local-salary-system
     paths:
       - 'frontend/**'
       - 'backend/**'
@@ -14,6 +15,7 @@ on:
     branches:
       - main
       - migration/sahra-independent-backend
+      - feature/sahra-fully-local
     paths:
       - 'frontend/**'
       - 'backend/**'
