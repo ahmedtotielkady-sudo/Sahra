@@ -1,5 +1,6 @@
 import { useEffect, useRef } from 'react'
-import { HashRouter, Routes, Route, NavLink, useLocation } from 'react-router-dom'
+import { App as CapacitorApp } from '@capacitor/app'
+import { HashRouter, Routes, Route, NavLink, useLocation, useNavigate } from 'react-router-dom'
 import { Radio, Gamepad2, MessageSquare, Wallet, UserRound, ShieldCheck, Sparkles } from 'lucide-react'
 import { AppDataProvider, useAuthUser, useSettings, useIsOwner } from './hooks/useApp'
 import Landing from './pages/Landing'
@@ -54,7 +55,27 @@ function Shell() {
   const isOwner = useIsOwner()
   const { settings } = useSettings()
   const { pathname } = useLocation()
+  const navigate = useNavigate()
   const lastPath = useRef(pathname)
+
+  // Android hardware back returns one React Router entry at a time.
+  useEffect(() => {
+    let active = true
+    let backListener
+    CapacitorApp.addListener('backButton', () => {
+      if (!active) return
+      const index = window.history.state?.idx
+      if (typeof index === 'number' && index > 0) navigate(-1)
+      else if (pathname !== '/') navigate('/', { replace: true })
+    }).then(listener => {
+      if (active) backListener = listener
+      else listener.remove()
+    }).catch(() => {})
+    return () => {
+      active = false
+      backListener?.remove()
+    }
+  }, [navigate, pathname])
 
   // full-screen pages own their whole viewport: no bottom bar, no sidebar chrome
   const isRoom = pathname.startsWith('/room')
