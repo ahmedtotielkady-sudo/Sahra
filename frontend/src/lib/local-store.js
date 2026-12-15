@@ -51,7 +51,7 @@ export function subscribeLocal(collection, callback) {
 }
 export async function localApiCall(action, params = {}) {
   const c = params.collection
-  if (!c && !['liveChannels','checkSecret','readSecret','clearSecret'].includes(action)) return null
+  if (!c && !['batch','liveChannels','checkSecret','readSecret','clearSecret'].includes(action)) return null
   let rows = c ? read(c) : []
   const find = id => rows.findIndex(r => r.id === id)
   const save = () => write(c, rows)
@@ -89,8 +89,16 @@ export async function localApiCall(action, params = {}) {
     case 'sum': case 'sumShared': return rows.filter(r => matches(r, params.filters)).reduce((n,r) => n + (Number(r[params.field]) || 0), 0)
     case 'avg': case 'avgShared': { const a=rows.filter(r=>matches(r,params.filters)); return a.length ? a.reduce((n,r)=>n+(Number(r[params.field])||0),0)/a.length : 0 }
     case 'search': case 'searchShared': {
-      const q = String(params.query || '').toLowerCase()
-      return selected(c, { filters: params.filters, limit: params.limit, order: params.order, offset: params.offset }).filter(r => JSON.stringify(r).toLowerCase().includes(q))
+      const q = String(params.query || '').trim().toLowerCase()
+      let results = read(c).filter(r => matches(r, params.filters))
+      if (q) results = results.filter(r => JSON.stringify(r).toLowerCase().includes(q))
+      if (params.order) {
+        const desc = String(params.order).startsWith('-')
+        const key = String(params.order).replace(/^-/, '')
+        results.sort((a,b) => (a?.[key] > b?.[key] ? 1 : a?.[key] < b?.[key] ? -1 : 0) * (desc ? -1 : 1))
+      }
+      const offset = Math.max(0, Number(params.offset) || 0)
+      return results.slice(offset, params.limit == null ? undefined : offset + Math.max(0, Number(params.limit)))
     }
     case 'increment': case 'incrementShared': {
       const i=find(params.id); if(i<0) return null
