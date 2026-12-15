@@ -446,6 +446,17 @@ export default function Profile() {
             </button>
           )}
 
+          {(isOwner || profile?.isHost || profile?.role === 'host' || !!profile?.agencyId) && (
+            <button
+              onClick={() => navigate('/salary')}
+              className="press w-full flex items-center gap-3 rounded-2xl glass px-4 py-3.5 hover:border-amber-300/40"
+            >
+              <Coins size={17} className="text-amber-300" />
+              <span className="text-sm flex-1 text-right">الرواتب والمستحقات</span>
+              <ChevronLeft size={16} className="text-white/30" />
+            </button>
+          )}
+
           <button
             onClick={() => navigate('/wallet')}
             className="press w-full flex items-center gap-3 rounded-2xl glass px-4 py-3.5 hover:border-violet-400/40"
