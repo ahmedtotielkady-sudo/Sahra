@@ -7,6 +7,7 @@ on:
       - migration/sahra-independent-backend
       - feature/sahra-fully-local
       - feature/local-salary-system
+      - feature/search-user-id-mobile-back
     paths:
       - 'frontend/**'
       - 'backend/**'
@@ -16,6 +17,8 @@ on:
       - main
       - migration/sahra-independent-backend
       - feature/sahra-fully-local
+      - feature/local-salary-system
+      - feature/search-user-id-mobile-back
     paths:
       - 'frontend/**'
       - 'backend/**'
