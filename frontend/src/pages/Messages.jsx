@@ -120,8 +120,15 @@ export default function Messages() {
     }
     setSearching(true)
     try {
-      const list = await social.searchUsers(clean)
-      setResults((list || []).filter((u) => u.id !== user?.id).slice(0, 12))
+      let list = await social.searchUsers(clean)
+      // Exact account-ID lookup is supported even when name search returns no match.
+      if (!(list || []).some(u => String(u.id || u.userId || '') === clean)) {
+        try {
+          const exact = await social.getUserProfile(clean)
+          if (exact && (exact.id || exact.userId)) list = [...(list || []), exact]
+        } catch (e) { /* no exact ID match */ }
+      }
+      setResults((list || []).filter((u) => String(u.id || u.userId || '') !== user?.id).slice(0, 12))
     } catch (e) {
       setResults([])
     } finally {
@@ -339,7 +346,7 @@ export default function Messages() {
               <input
                 value={query}
                 onChange={(e) => search(e.target.value)}
-                placeholder="ابحث باسم المستخدم…"
+                placeholder="ابحث بالاسم أو ID المستخدم…"
                 className="field pe-4 ps-11"
                 autoFocus
               />
