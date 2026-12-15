@@ -6,6 +6,8 @@
 
 import { createClient } from '@supabase/supabase-js'
 import { getAppUserId } from './user'
+import { auth } from './auth'
+import { localApiCall, subscribeLocal } from './local-store'
 import { getHeaders } from './_headers'
 import { getSupabaseToken, getRealtimeTokenFor, replaceRefusedToken } from './_supabase-token'
 import { realtimeClientOptions, registerRealtimeClient, holdFittingToken } from './_realtime-options'
@@ -285,6 +287,63 @@ async function runCatchUp() {
 // .status, .code — e.g. AUTH_REQUIRED, FORBIDDEN, NOT_FOUND, RATE_LIMITED;
 // TIMEOUT / NETWORK without a status when the server never answered).
 async function msgAction(action, params = {}) {
+  if (import.meta.env.VITE_SAHRA_LOCAL === 'true') {
+    const user = auth.getCurrentUser()
+    const userId = user?.id || getAppUserId()
+    const stamp = new Date().toISOString()
+    const channelId = params.channelId
+    if (action === 'createDM') {
+      const targetId = String(params.targetId || '')
+      if (!targetId || targetId === userId) throw new Error('اختر مستخدمًا آخر لبدء المحادثة')
+      const existing = await localApiCall('select', { collection: 'sahra_channels', filters: { type: 'direct' }, limit: 1000 })
+      const found = (existing || []).find(ch => Array.isArray(ch.participants) && ch.participants.includes(userId) && ch.participants.includes(targetId))
+      if (found) return { channel: found }
+      const profiles = await localApiCall('select', { collection: 'profiles', limit: 1000 })
+      const other = (profiles || []).find(p => (p.userId || p.id) === targetId)
+      const channel = await localApiCall('insert', { collection: 'sahra_channels', data: {
+        type: 'direct', participants: [userId, targetId],
+        name: other?.name || other?.displayName || 'محادثة جديدة',
+        createdBy: userId, createdAt: stamp, updatedAt: stamp,
+      } })
+      return { channel: { ...channel, otherUser: other ? { id: targetId, displayName: other.name || other.displayName || 'مستخدم', avatarUrl: other.avatarUrl || '' } : null } }
+    }
+    if (action === 'createGroup') {
+      const members = [...new Set([userId, ...(params.members || [])].map(String))]
+      const channel = await localApiCall('insert', { collection: 'sahra_channels', data: {
+        type: 'group', participants: members, name: String(params.name || 'مجموعة جديدة'),
+        createdBy: userId, createdAt: stamp, updatedAt: stamp,
+      } })
+      return { channel }
+    }
+    if (action === 'send') {
+      const channel = await localApiCall('get', { collection: 'sahra_channels', id: channelId })
+      if (!channel || !channel.participants?.includes(userId)) throw new Error('لا تملك صلاحية إرسال رسالة في هذه المحادثة')
+      const message = await localApiCall('insert', { collection: 'sahra_messages', data: {
+        channelId, senderId: userId, senderName: auth.getCurrentUser()?.displayName || 'مستخدم',
+        content: params.content || '', type: params.type || 'text', metadata: params.metadata || {},
+        createdAt: stamp,
+      } })
+      await localApiCall('update', { collection: 'sahra_channels', id: channelId, data: { lastMessage: message, updatedAt: stamp } })
+      return { message }
+    }
+    if (action === 'getMessages') {
+      const channel = await localApiCall('get', { collection: 'sahra_channels', id: channelId })
+      if (!channel || !channel.participants?.includes(userId)) throw new Error('المحادثة غير متاحة لهذا الحساب')
+      let messages = await localApiCall('select', { collection: 'sahra_messages', filters: { channelId }, order: 'createdAt', limit: 10000 })
+      if (params.before) messages = messages.filter(m => m.createdAt < params.before)
+      return { messages: messages.slice(-Math.max(1, Number(params.limit) || 50)) }
+    }
+    if (action === 'getChannels') {
+      const channels = await localApiCall('select', { collection: 'sahra_channels', order: '-updatedAt', limit: 1000 })
+      const profiles = await localApiCall('select', { collection: 'profiles', limit: 1000 })
+      const mine = (channels || []).filter(ch => ch.participants?.includes(userId))
+      return { channels: mine.map(ch => {
+        const otherId = ch.type === 'direct' ? ch.participants.find(id => id !== userId) : null
+        const other = otherId && profiles.find(p => (p.userId || p.id) === otherId)
+        return { ...ch, otherUser: other ? { id: otherId, displayName: other.name || other.displayName || 'مستخدم', avatarUrl: other.avatarUrl || '' } : null }
+      }) }
+    }
+  }
   const userId = getAppUserId()
   const res = await sdkFetch(`${API_BASE}/api/app/${PROJECT_ID}/messaging`, {
     method: 'POST',
@@ -439,6 +498,12 @@ export const messaging = {
    * // Later: sub.unsubscribe()
    */
   onMessage(channelId, callback) {
+    if (import.meta.env.VITE_SAHRA_LOCAL === 'true') {
+      const off = subscribeLocal('sahra_messages', event => {
+        if (event?.type === 'INSERT' && event.data?.channelId === channelId) callback(event.data)
+      })
+      return unsubscribeHandle(off)
+    }
     let stopped = false
     let cleanup = null
     const askedAt = Date.now()
