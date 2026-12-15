@@ -24,6 +24,7 @@ export default function Salary() {
   const [accounts, setAccounts] = useState([])
   const [kind, setKind] = useState('host')
   const [targetId, setTargetId] = useState('')
+  const [targetQuery, setTargetQuery] = useState('')
   const [usd, setUsd] = useState('')
   const [note, setNote] = useState('')
   const [busy, setBusy] = useState(false)
@@ -42,6 +43,10 @@ export default function Salary() {
   const unpaid = myRows.filter(r => r.status !== 'paid' && r.status !== 'rejected').reduce((sum, r) => sum + Number(r.coins || 0), 0)
   const myPending = myRows.filter(r => r.status === 'requested')
   const hostProfiles = profiles.filter(p => p.isHost === true || p.role === 'host')
+  const salaryTargets = (kind === 'host'
+    ? hostProfiles.map(p => ({ id: p.userId || String(p.id || '').replace(/^u_/, ''), name: p.name || display(p.userId || String(p.id || '').replace(/^u_/, '')) }))
+    : agencies.map(a => ({ id: a.id, name: a.name })))
+    .filter(x => x.id && (x.name + ' ' + x.id).toLowerCase().includes(targetQuery.trim().toLowerCase()))
   const display = target => {
     const p = profiles.find(x => x.userId === target || x.id === 'u_' + target)
     const a = accounts.find(x => x.id === target)
@@ -118,9 +123,9 @@ export default function Salary() {
 
       {isOwner ? <section className="mb-5 rounded-2xl border border-amber-300/20 bg-amber-300/[.04] p-4">
         <h2 className="mb-3 font-bold">تسجيل مستحق راتب</h2>
-        <div className="mb-3 grid grid-cols-2 gap-2"><button onClick={() => {setKind('host');setTargetId('')}} className={'rounded-xl p-3 text-sm '+(kind==='host'?'bg-violet-600':'bg-white/5')}>مضيف</button><button onClick={() => {setKind('agency');setTargetId('')}} className={'rounded-xl p-3 text-sm '+(kind==='agency'?'bg-violet-600':'bg-white/5')}>وكالة</button></div>
+        <div className="mb-3 grid grid-cols-2 gap-2"><button onClick={() => {setKind('host');setTargetId('');setTargetQuery('')}} className={'rounded-xl p-3 text-sm '+(kind==='host'?'bg-violet-600':'bg-white/5')}>مضيف</button><button onClick={() => {setKind('agency');setTargetId('');setTargetQuery('')}} className={'rounded-xl p-3 text-sm '+(kind==='agency'?'bg-violet-600':'bg-white/5')}>وكالة</button></div>
         <label className="mb-1 block text-xs text-white/55">{kind==='host'?'المضيف':'الوكالة'}</label>
-        <select className="w-full rounded-xl border border-white/10 bg-[#171222] p-3 text-sm" value={targetId} onChange={e=>setTargetId(e.target.value)}><option value="">اختر المستفيد</option>{(kind==='host'?hostProfiles.map(p=>({id:p.userId,name:p.name||display(p.userId)})):agencies.map(a=>({id:a.id,name:a.name}))).map(x=><option key={x.id} value={x.id}>{x.name} · {x.id}</option>)}</select>
+        <input className="mb-2 w-full rounded-xl border border-white/10 bg-[#171222] p-3 text-sm" value={targetQuery} onChange={e=>setTargetQuery(e.target.value)} placeholder="ابحث باسم المستفيد أو ID المستخدم/الوكالة"/><select className="w-full rounded-xl border border-white/10 bg-[#171222] p-3 text-sm" value={targetId} onChange={e=>setTargetId(e.target.value)}><option value="">اختر المستفيد ({salaryTargets.length})</option>{salaryTargets.map(x=><option key={x.id} value={x.id}>{x.name} · {x.id}</option>)}</select>
         <label className="mb-1 mt-3 block text-xs text-white/55">المبلغ بالدولار</label><input className="w-full rounded-xl border border-white/10 bg-[#171222] p-3 text-sm" type="number" min="0.01" step="0.01" value={usd} onChange={e=>setUsd(e.target.value)} placeholder="مثال: 5"/>
         <label className="mb-1 mt-3 block text-xs text-white/55">ملاحظة / فترة الاستحقاق</label><input className="w-full rounded-xl border border-white/10 bg-[#171222] p-3 text-sm" value={note} onChange={e=>setNote(e.target.value)} placeholder="راتب شهر ديسمبر"/>
         {Number(usd)>0 && <p className="mt-3 text-sm text-emerald-200">يعادل {money(Number(usd)*45)} جنيهًا · {money(Math.round(Number(usd)*COINS_PER_USD))} عملة</p>}
