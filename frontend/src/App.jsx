@@ -1,5 +1,5 @@
 import { useEffect, useRef } from 'react'
-import { HashRouter, Routes, Route, NavLink, useLocation } from 'react-router-dom'
+import { HashRouter, Routes, Route, NavLink, useLocation, useNavigate } from 'react-router-dom'
 import { Radio, Gamepad2, MessageSquare, Wallet, UserRound, ShieldCheck, Sparkles } from 'lucide-react'
 import { AppDataProvider, useAuthUser, useSettings, useIsOwner } from './hooks/useApp'
 import Landing from './pages/Landing'
@@ -55,7 +55,20 @@ function Shell() {
   const isOwner = useIsOwner()
   const { settings } = useSettings()
   const { pathname } = useLocation()
+  const navigate = useNavigate()
   const lastPath = useRef(pathname)
+
+  // Android/Cordova hardware-back event: go back one route, never exit from a nested screen.
+  useEffect(() => {
+    const handleBack = (event) => {
+      event?.preventDefault?.()
+      const index = window.history.state?.idx
+      if (typeof index === 'number' && index > 0) navigate(-1)
+      else if (pathname !== '/') navigate('/')
+    }
+    document.addEventListener('backbutton', handleBack)
+    return () => document.removeEventListener('backbutton', handleBack)
+  }, [navigate, pathname])
 
   // full-screen pages own their whole viewport: no bottom bar, no sidebar chrome
   const isRoom = pathname.startsWith('/room')
