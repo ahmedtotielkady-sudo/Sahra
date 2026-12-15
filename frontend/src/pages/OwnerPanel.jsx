@@ -479,7 +479,7 @@ export default function OwnerPanel() {
     <div className="mb-5 space-y-2">
       <div className="flex items-center justify-between gap-2 rounded-2xl border border-violet-300/15 bg-gradient-to-l from-violet-500/15 to-amber-400/[.06] p-3">
         <div><p className="text-xs font-bold text-white/80">مركز إدارة سهرة</p><p className="mt-1 text-[11px] text-white/40">اختر مجموعة للوصول إلى أدواتها</p></div>
-        <span className="rounded-xl bg-white/[.06] px-3 py-2 text-[11px] text-amber-200">{currentTab?.label || 'الرئيسية'{"}"}</span>
+        <span className="rounded-xl bg-white/[.06] px-3 py-2 text-[11px] text-amber-200">{SECTIONS.find(section => section.id === tab)?.label || 'الرئيسية'}</span>
       </div>
       <nav className="grid gap-2 md:grid-cols-2 xl:grid-cols-3" aria-label="أقسام لوحة المالك">
         {SECTION_GROUPS.map(group => {
