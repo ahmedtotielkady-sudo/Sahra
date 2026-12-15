@@ -15,6 +15,7 @@ on:
     branches:
       - main
       - migration/sahra-independent-backend
+      - feature/sahra-fully-local
     paths:
       - 'frontend/**'
       - 'backend/**'
