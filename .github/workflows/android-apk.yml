@@ -47,7 +47,7 @@ jobs:
 
       - name: Add Capacitor build tooling
         working-directory: frontend
-        run: npm install --no-save --package-lock=false --no-audit --no-fund @capacitor/core@^8.5.3 @capacitor/cli@^8.5.3 @capacitor/android@^8.5.3 livekit-client
+        run: npm install --no-save --package-lock=false --no-audit --no-fund @capacitor/core@^8.5.3 @capacitor/cli@^8.5.3 @capacitor/android@^8.5.3 @capacitor/app@^8.0.0 livekit-client
 
       - name: Configure Capacitor
         working-directory: frontend
