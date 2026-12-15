@@ -1,3 +1,4 @@
+// Regression tests for the fully local Sahra data adapter.
 import test from 'node:test'
 import assert from 'node:assert/strict'
 
