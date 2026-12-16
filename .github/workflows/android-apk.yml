@@ -65,6 +65,10 @@ jobs:
         working-directory: frontend
         run: npm test
 
+      - name: Check local messaging and search modules
+        working-directory: frontend
+        run: node --check src/lib/messaging.js && node --check src/lib/social.js
+
       - name: Build Sahra web app
         working-directory: frontend
         run: npm run build
