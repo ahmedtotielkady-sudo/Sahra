@@ -96,12 +96,13 @@ const KNOWLEDGE = [
 export function isAutoReplyCandidate(input) {
   const question = String(input || '').trim()
   if (!question || question.length > 600 || !isAllowedAiQuestion(question)) return false
-  return /[؟?]$/.test(question) || /^(يا\s*)?(ممكن|ازاي|إزاي|كيف|فين|أين|امتى|إمتى|ليه|لماذا|هل|مين|من|عايز|عاوز|محتاج|حد يعرف|حد يساعد)/i.test(question)
+  return /[؟?]$/.test(question) || /^(يا\s*)?(ممكن|ازاي|إزاي|كيف|فين|أين|امتى|إمتى|ليه|لماذا|هل|مين|من|عايز|عاوز|محتاج|حد يعرف|حد يساعد|هلا|هلا والله|أهلا|اهلا|أهلًا|اهلًا|مرحبا|مرحباً|السلام عليكم|صباح الخير|مساء الخير|هاي|hello)([\s!،,.؟?]|$)/i.test(question)
 }
 
 export function answerAppQuestion(input) {
   if (!isAllowedAiQuestion(input)) return AI_REFUSAL
-  const question = String(input || '').toLowerCase()
+  const question = String(input || '').trim().toLowerCase()
+  if (/^(هلا|هلا والله|أهلا|اهلا|أهلًا|اهلًا|مرحبا|مرحباً|السلام عليكم|صباح الخير|مساء الخير|هاي|hello)([\s!،,.؟?]|$)/i.test(question)) return 'هلا بيك يا غالي ❤️ نورت سهرة! عامل إيه؟ لو محتاج مساعدة في الغرف أو المايكات أنا معاك.'
   const match = KNOWLEDGE.find(item => item.terms.some(term => question.includes(term)))
   return match?.answer || 'أقدر أساعدك في شرح الغرف والمايكات والهدايا والملف الشخصي والأصدقاء والرسائل العامة. وضّح سؤالك عن استخدام سهرة.'
 }
