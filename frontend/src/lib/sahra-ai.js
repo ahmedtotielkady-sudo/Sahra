@@ -4,8 +4,8 @@ const PREFIX = 'sahra_local_v1:'
 const CONTROL_KEY = PREFIX + 'ai_control'
 
 export const DEFAULT_AI_CONTROL = Object.freeze({
-  enabled: false,
-  emergencyStop: true,
+  enabled: true,
+  emergencyStop: false,
   maxActiveBots: 5,
   activeHours: { from: '08:00', to: '23:00' },
   features: {
@@ -115,4 +115,29 @@ export function normalizeRoomBotConfig(config = {}) {
       quizzes: config.features?.quizzes !== false,
     },
   }
+}
+
+const ROOM_CONFIG_PREFIX = 'sahra_local_v1:room_bot:'
+export function getRoomBotConfig(roomId) {
+  try {
+    const value = JSON.parse(localStorage.getItem(ROOM_CONFIG_PREFIX + String(roomId)) || 'null')
+    return normalizeRoomBotConfig(value || { enabled: true, character: 'guide', displayName: 'مساعد سهرة' })
+  } catch { return normalizeRoomBotConfig({ enabled: true }) }
+}
+export function setRoomBotConfig(roomId, patch = {}) {
+  const next = normalizeRoomBotConfig({ ...getRoomBotConfig(roomId), ...patch })
+  try { localStorage.setItem(ROOM_CONFIG_PREFIX + String(roomId), JSON.stringify(next)); return next }
+  catch { throw new Error('تعذر حفظ إعدادات مساعد الغرفة على الجهاز.') }
+}
+export function speakLocal(text, dialect = 'egyptian') {
+  if (typeof window === 'undefined' || !('speechSynthesis' in window) || typeof SpeechSynthesisUtterance === 'undefined') return false
+  try {
+    window.speechSynthesis.cancel()
+    const utterance = new SpeechSynthesisUtterance(String(text || '').slice(0, 500))
+    utterance.lang = dialect === 'standard' ? 'ar' : 'ar-EG'
+    utterance.rate = 1
+    utterance.pitch = 1
+    window.speechSynthesis.speak(utterance)
+    return true
+  } catch { return false }
 }
