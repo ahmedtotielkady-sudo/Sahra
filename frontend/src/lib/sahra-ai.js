@@ -94,19 +94,19 @@ const KNOWLEDGE = [
   { terms: ['رجوع', 'ارجع', 'اخرج من الغرفه', 'اقفل الغرفه', 'مغادره', 'اغادر'], answer: 'للخروج من الغرفة اضغط زر المغادرة الموجود أعلى الشاشة. ولو تقصد الرجوع لصفحة سابقة استخدم سهم الرجوع.' },
   { terms: ['بحث', 'ابحث', 'ادور على', 'دور على', 'ايدي', 'معرف'], answer: 'افتح البحث واكتب اسم العضو أو المعرّف الخاص به، وبعد ظهور النتيجة افتح ملفه الشخصي.' },
 ]
-const GREETING = /^(هلا|هلا والله|اهلا|اهلا وسهلا|مرحبا|مرحباً|السلام عليكم|وعليكم السلام|صباح الخير|مساء الخير|هاي|hello|hi)([\\s!،,.؟?]|$)/
+const GREETING = /^(هلا|هلا والله|اهلا|اهلا وسهلا|مرحبا|مرحباً|السلام عليكم|وعليكم السلام|صباح الخير|مساء الخير|هاي|hello|hi)([\s!،,.؟?]|$)/
 const HELP_CUES = /(ازاي|كيف|فين|اين|امتى|متى|ليه|لماذا|هل|ممكن|عايز|عاوز|محتاج|مش عارف|مش عارفه|حد يعرف|حد يساعد|اشرح|فهمني|ساعدني|اعمل ايه|اعمل اي|طريقة|طريقه)/
 function normalizeArabicText(value) {
   return String(value || '').toLowerCase().normalize('NFKC')
-    .replace(/[\\u064B-\\u065F\\u0670\\u0640]/g, '')
+    .replace(/[\u064B-\u065F\u0670\u0640]/g, '')
     .replace(/[أإآٱ]/g, 'ا').replace(/ى/g, 'ي')
-    .replace(/[؟?!،,.;:]/g, ' ').replace(/\\s+/g, ' ').trim()
+    .replace(/[؟?!،,.;:]/g, ' ').replace(/\s+/g, ' ').trim()
 }
 
 export function isAutoReplyCandidate(input) {
   const question = normalizeArabicText(input)
   if (!question || question.length > 600 || !isAllowedAiQuestion(input)) return false
-  return /^(هلا|اهلا|اهلا وسهلا|مرحبا|مرحباً|السلام عليكم|وعليكم السلام|صباح الخير|مساء الخير|هاي|hello|hi)(\\s|$)/.test(question) || /[؟?]$/.test(String(input || '').trim()) ||
+  return /^(هلا|اهلا|اهلا وسهلا|مرحبا|مرحباً|السلام عليكم|وعليكم السلام|صباح الخير|مساء الخير|هاي|hello|hi)(\s|$)/.test(question) || /[؟?]$/.test(String(input || '').trim()) ||
     HELP_CUES.test(question) || KNOWLEDGE.some(item => item.terms.some(term => question.includes(normalizeArabicText(term))))
 }
 
