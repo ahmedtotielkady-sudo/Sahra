@@ -251,8 +251,18 @@ export default function Room() {
     }
     setUploading(true)
     try {
-      const { url } = await rec.save()
-      await sendMessage({ kind: 'voice', audioUrl: url, text: '🎙️ رسالة صوتية' })
+      const { blob } = await rec.saveLocal()
+      if (blob.size > 1024 * 1024) {
+        fail('حجم الرسالة الصوتية أكبر من 1 ميجابايت — سجل مقطعًا أقصر')
+        return
+      }
+      const audioUrl = await new Promise((resolve, reject) => {
+        const reader = new FileReader()
+        reader.onload = () => resolve(String(reader.result || ''))
+        reader.onerror = () => reject(new Error('تعذر قراءة التسجيل الصوتي'))
+        reader.readAsDataURL(blob)
+      })
+      await sendMessage({ kind: 'voice', audioUrl, text: '🎙️ رسالة صوتية' })
     } catch (e) {
       fail('تعذر حفظ الرسالة الصوتية')
     } finally {
