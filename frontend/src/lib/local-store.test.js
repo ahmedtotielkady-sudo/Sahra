@@ -64,6 +64,19 @@ test('clearLocalData removes only Sahra local collections', async () => {
   assert.equal(localStorage.getItem('unrelated_key'), 'keep')
 })
 
+test('storage quota failures return a clear local storage error', async () => {
+  const originalSetItem = localStorage.setItem
+  localStorage.setItem = () => { throw new Error('QuotaExceededError') }
+  try {
+    await assert.rejects(
+      localApiCall('insert', { collection: 'profiles', data: { displayName: 'Mona' } }),
+      error => error.code === 'LOCAL_STORAGE_FULL' && error.message.includes('مساحة التخزين')
+    )
+  } finally {
+    localStorage.setItem = originalSetItem
+  }
+})
+
 test('uncapped wallet ledger reads retain entries older than the newest 250', async () => {
   for (let i = 1; i <= 320; i++) {
     await localApiCall('insert', {
