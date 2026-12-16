@@ -348,9 +348,9 @@ async function msgAction(action, params = {}) {
       return { deleted: true }
     }
     if (action === 'getChannels') {
-      const channels = await localApiCall('select', { collection: 'sahra_channels', order: '-updatedAt', limit: 1000 })
-      const profiles = await localApiCall('select', { collection: 'profiles', limit: 1000 })
-      const messages = await localApiCall('select', { collection: 'sahra_messages', order: 'createdAt', limit: 20000 })
+      const channels = await localApiCall('select', { collection: 'sahra_channels', order: '-updatedAt', limit: null })
+      const profiles = await localApiCall('select', { collection: 'profiles', limit: null })
+      const messages = await localApiCall('select', { collection: 'sahra_messages', order: 'createdAt', limit: null })
       const mine = (channels || []).filter(ch => ch.participants?.includes(userId) && !(ch.hiddenBy || []).includes(userId))
       return { channels: mine.map(ch => {
         const otherId = ch.type === 'direct' ? ch.participants.find(id => id !== userId) : null
