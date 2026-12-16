@@ -3,7 +3,7 @@ import { useNavigate, useParams } from 'react-router-dom'
 import {
   ArrowRight, Mic, MicOff, Send, Gift, X, Loader2, Play, Pause, Trash2, Radio,
   Crown, Square, MoreVertical, Smile, Fingerprint, LogOut, Link2, Check, Pencil,
-  ShieldBan, VolumeX, Volume2, Settings2, PlayCircle, UserX, Megaphone,
+  ShieldBan, VolumeX, Volume2, Settings2, PlayCircle, UserX, Megaphone, Bot,
 } from 'lucide-react'
 import { auth } from '../lib/auth'
 import { db } from '../lib/db'
@@ -15,6 +15,7 @@ import {
   roomCode, clockOf, initialsOf,
 } from '../hooks/useApp'
 import TopBar from '../components/TopBar'
+import { getAiControl, getRoomBotConfig, setRoomBotConfig, answerAppQuestion, isAiAvailable, speakLocal } from '../lib/sahra-ai'
 
 const EMOJIS = ['😀', '😂', '🥰', '😍', '🔥', '👍', '❤️', '🌹', '🎉', '👑', '🎤', '🌙']
 const ROOM_EMOJIS = ['🌙', '🎼', '🎧', '🎮', '💬', '👑', '🎤', '🔥', '🌸', '⚽']
@@ -103,8 +104,16 @@ export default function Room() {
   const [showEdit, setShowEdit] = useState(false)
   const [edit, setEdit] = useState({ name: '', topic: '', emoji: '🌙' })
   const [saving, setSaving] = useState(false)
+  const [botOpen, setBotOpen] = useState(false)
+  const [botQuestion, setBotQuestion] = useState('')
+  const [botAnswer, setBotAnswer] = useState('أهلاً بيك ❤️ أنا مساعد سهرة المحلي. اسألني عن استخدام التطبيق.')
+  const [botVoice, setBotVoice] = useState(false)
+  const [botConfig, setBotConfig] = useState(() => getRoomBotConfig(id))
+  const aiControl = getAiControl()
+  const botAvailable = isAiAvailable({ enabled: botConfig.enabled, emergencyStop: botConfig.emergencyStop })
 
   const recRef = useRef(null)
+  useEffect(() => { setBotConfig(getRoomBotConfig(id)); setBotOpen(false) }, [id])
   const scrollRef = useRef(null)
 
   useEffect(() => {
@@ -183,6 +192,25 @@ export default function Room() {
       undefined,
       { groupId: APP_GROUP, visibleTo: 'public', writableBy: 'anyone' }
     )
+  }
+
+  function askLocalBot() {
+    const question = botQuestion.trim()
+    if (!question) return
+    const answer = answerAppQuestion(question)
+    setBotAnswer(answer)
+    setBotQuestion('')
+    if (botVoice && botConfig.features.voice) {
+      const spoken = speakLocal(answer, botConfig.dialect)
+      if (!spoken) setErr('محرك النطق غير متاح على هذا الجهاز؛ يمكنك قراءة الرد كتابةً.')
+    }
+  }
+
+  function toggleLocalBot() {
+    try {
+      const next = setRoomBotConfig(id, { enabled: !botConfig.enabled })
+      setBotConfig(next)
+    } catch (e) { setErr(e.message || 'تعذر تحديث المساعد') }
   }
 
   async function sendText() {
@@ -699,6 +727,35 @@ export default function Room() {
               )
             )}
           </div>
+        </div>
+      </div>
+
+      {/* local SAHRA AI assistant */}
+      <div className="relative z-10 shrink-0 px-3 md:px-8 pb-2">
+        <div className="max-w-4xl mx-auto w-full rounded-2xl border border-violet-300/20 bg-violet-500/[.08] overflow-hidden">
+          <div className="flex items-center gap-2 px-3 py-2.5">
+            <span className="w-8 h-8 rounded-xl bg-violet-400/20 grid place-items-center"><Bot size={17} className="text-violet-200"/></span>
+            <div className="flex-1 min-w-0">
+              <p className="text-xs font-bold">مساعد سهرة الذكي</p>
+              <p className="text-[9px] text-white/40">{botAvailable ? 'مساعد محلي على هذا الجهاز' : 'المساعد متوقف'}</p>
+            </div>
+            <button onClick={toggleLocalBot} className="text-[10px] rounded-full px-3 py-1.5 bg-white/10 border border-white/10">{botConfig.enabled ? 'إيقاف' : 'تشغيل'}</button>
+            <button onClick={() => setBotOpen(v => !v)} className="text-[10px] rounded-full px-3 py-1.5 bg-violet-400/20 text-violet-100">{botOpen ? 'إغلاق' : 'اسأل الروبوت'}</button>
+          </div>
+          {botOpen && <div className="border-t border-white/10 p-3 space-y-2">
+            {botAvailable ? <>
+              <p className="text-xs leading-6 text-white/80">{botAnswer}</p>
+              <div className="flex items-center gap-2">
+                <input value={botQuestion} onChange={e => setBotQuestion(e.target.value)} onKeyDown={e => { if (e.key === 'Enter') askLocalBot() }} placeholder="اسأل عن الغرف أو المايكات أو الهدايا…" className="field flex-1 !py-2 !rounded-xl text-xs"/>
+                <button onClick={askLocalBot} className="btn-primary px-3 py-2 rounded-xl text-xs">إرسال</button>
+              </div>
+              <label className="flex items-center gap-2 text-[10px] text-white/50">
+                <input type="checkbox" checked={botVoice} onChange={e => setBotVoice(e.target.checked)} disabled={!botConfig.features.voice}/>
+                نطق الرد محليًا بصوت الجهاز
+              </label>
+            </> : <p className="text-xs text-white/50">المساعد غير متاح حاليًا. راجع إعدادات SAHRA AI في لوحة المالك.</p>}
+            <p className="text-[9px] text-white/30">الردود من معرفة تعليمية محلية فقط؛ لا يقرأ بيانات الحسابات أو الشحن أو المحادثات الخاصة.</p>
+          </div>}
         </div>
       </div>
 
