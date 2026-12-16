@@ -6,11 +6,21 @@ import {
 } from 'lucide-react'
 import { auth } from '../lib/auth'
 import { db } from '../lib/db'
-import { storage } from '../lib/storage'
 import { useLiveShared } from '../lib/useLive'
 import {
   useAuthUser, useMyProfile, useWallet, roleOf, ROLE_LABEL, APP_GROUP, fmt,
 } from '../hooks/useApp'
+
+const MAX_LOCAL_AVATAR_BYTES = 1024 * 1024
+
+function imageAsDataUrl(file) {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader()
+    reader.onload = () => resolve(String(reader.result || ''))
+    reader.onerror = () => reject(new Error('تعذر قراءة الصورة'))
+    reader.readAsDataURL(file)
+  })
+}
 
 const COUNTRIES = [
   'مصر', 'السعودية', 'الإمارات', 'الكويت', 'قطر', 'البحرين', 'عمان', 'الأردن',
@@ -137,8 +147,10 @@ export default function Profile() {
     setUploading(true)
     setEErr('')
     try {
-      const { url } = await storage.upload(file, 'avatar-' + (user?.id || 'u') + '-' + Date.now() + '.jpg')
-      setEAvatar(url)
+      if (!file.type.startsWith('image/')) throw new Error('اختر ملف صورة صالحًا')
+      if (file.size > MAX_LOCAL_AVATAR_BYTES) throw new Error('حجم الصورة يجب ألا يتجاوز 1 ميجابايت في النسخة المحلية')
+      const dataUrl = await imageAsDataUrl(file)
+      setEAvatar(dataUrl)
     } catch (ex) {
       setEErr(ex.message || 'تعذر رفع الصورة')
     } finally {
