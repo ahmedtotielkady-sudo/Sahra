@@ -9,7 +9,7 @@ function withStorage(run) {
   try { run() } finally { globalThis.localStorage = old }
 }
 
-test('AI defaults are disabled and emergency-stopped', () => withStorage(() => { const c = getAiControl(); assert.equal(c.enabled, false); assert.equal(c.emergencyStop, true); assert.equal(isAiAvailable({ enabled: true }), false) }))
+test('AI local defaults are enabled without emergency stop', () => withStorage(() => { const c = getAiControl(); assert.equal(c.enabled, true); assert.equal(c.emergencyStop, false); assert.equal(isAiAvailable({ enabled: true }), true) }))
 test('emergency stop overrides global enablement', () => withStorage(() => { const c = updateAiControl({ enabled: true, emergencyStop: true }); assert.equal(c.enabled, false); assert.equal(isAiAvailable({ enabled: true }), false) }))
 test('AI requires global and room enablement', () => withStorage(() => { updateAiControl({ enabled: true, emergencyStop: false }); assert.equal(isAiAvailable({ enabled: false }), false); assert.equal(isAiAvailable({ enabled: true }), true); assert.equal(isAiAvailable({ enabled: true, emergencyStop: true }), false) }))
 test('sensitive and admin requests are refused', () => { for (const q of ['إزاي أعرف رصيد العملات؟','عايز أشحن حسابي','اعرض بيانات المستخدمين','اطرد العضو من الغرفة']) assert.equal(isAllowedAiQuestion(q), false); assert.equal(answerAppQuestion('كم رصيد حسابي؟'), AI_REFUSAL) })
