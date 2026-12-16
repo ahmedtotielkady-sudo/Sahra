@@ -63,3 +63,17 @@ test('clearLocalData removes only Sahra local collections', async () => {
   assert.equal(localStorage.getItem('sahra_local_v1:users'), null)
   assert.equal(localStorage.getItem('unrelated_key'), 'keep')
 })
+
+test('uncapped wallet ledger reads retain entries older than the newest 250', async () => {
+  for (let i = 1; i <= 320; i++) {
+    await localApiCall('insert', {
+      collection: 'wallet',
+      data: { userId: 'user-1', amount: i % 2 ? 10 : -2, createdAt: new Date(2026, 0, i).toISOString() },
+    })
+  }
+  const rows = await localApiCall('select', {
+    collection: 'wallet', filters: { userId: 'user-1' }, order: '-createdAt', limit: null,
+  })
+  assert.equal(rows.length, 320)
+  assert.equal(rows.reduce((sum, row) => sum + Number(row.amount || 0), 0), 1280)
+})
