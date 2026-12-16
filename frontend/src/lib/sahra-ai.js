@@ -110,7 +110,7 @@ export function detectLocalLanguage(input) {
   const value = String(input || '')
   const arabic = (value.match(/[\u0600-\u06FF]/g) || []).length
   const latin = (value.match(/[a-z]/gi) || []).length
-  return arabic > 0 && arabic >= latin ? 'ar' : 'en'
+  return arabic > 0 ? 'ar' : 'en'
 }
 
 export function isAutoReplyCandidate(input) {
