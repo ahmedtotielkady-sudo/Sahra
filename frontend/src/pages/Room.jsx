@@ -181,7 +181,7 @@ export default function Room() {
       } catch (e) {
         setErr('تعذر إرسال رد روبوت سهرة تلقائيًا.')
       }
-    }, 6500)
+    }, 3500)
     return () => { if (autoReplyTimer.current) clearTimeout(autoReplyTimer.current) }
   }, [messages, botAvailable, botConfig.features.autoReply, botConfig.displayName, isHost, room && room.id, room && room.chatLocked, closed, id])
 
