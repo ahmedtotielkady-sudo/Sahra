@@ -70,10 +70,10 @@ export function isAiAvailable(roomConfig = {}) {
 
 const BLOCKED_PATTERNS = [
   /رصيد|عملات|شحن|اشحن|أشحن|شحنت|تحويل|حوّل|حول|سحب|اسحب|محفظة|معاملة|مدفوعات|فاتورة/,
-  /كلمة\\s*المرور|password|passcode|otp|verification\\s*code|رمز\\s*التحقق|رقم\\s*الهاتف|البريد\\s*الإلكتروني|email|phone|mobile\\s*number/,
-  /بيانات\\s*(?:ال)?(?:حساب|مستخدم(?:ين)?|مالك|وكالة)|محادثات?\\s*خاصة|رسائل?\\s*خاصة/,
-  /احظر|حظر|اطرد|طرد|عدّل\\s*صلاحية|غيّر\\s*الصلاحية|اشحن|حوّل\\s*عملات|اسحب/,
-  /\\b(balance|coins?|wallet|top[ -]?up|recharge|deposit|withdraw|cash[ -]?out|transfer|payment|billing|transaction|account\\s+details|user\\s+data|private\\s+messages?|passwords?|ban\\s+(?:this\\s+)?user|kick\\s+(?:this\\s+)?user|change\\s+permissions?)\\b/i,
+  /كلمة\s*المرور|password|passcode|otp|verification\s*code|رمز\s*التحقق|رقم\s*الهاتف|البريد\s*الإلكتروني|email|phone|mobile\s*number/,
+  /بيانات\s*(?:ال)?(?:حساب|مستخدم(?:ين)?|مالك|وكالة)|محادثات?\s*خاصة|رسائل?\s*خاصة/,
+  /احظر|حظر|اطرد|طرد|عدّل\s*صلاحية|غيّر\s*الصلاحية|اشحن|حوّل\s*عملات|اسحب/,
+  /\b(balance|coins?|wallet|top[ -]?up|recharge|deposit|withdraw|cash[ -]?out|transfer|payment|billing|transaction|account\s+details|user\s+data|private\s+messages?|passwords?|ban\s+(?:this\s+)?user|kick\s+(?:this\s+)?user|change\s+permissions?)\b/i,
 ]
 
 export function isAllowedAiQuestion(input) {
@@ -95,20 +95,20 @@ const KNOWLEDGE = [
   { terms: ['رجوع', 'ارجع', 'اخرج من الغرفه', 'اقفل الغرفه', 'مغادره', 'اغادر', 'back', 'go back', 'leave room', 'exit room'], ar: 'للخروج من الغرفة اضغط زر المغادرة الموجود أعلى الشاشة. ولو تقصد الرجوع لصفحة سابقة استخدم سهم الرجوع.', en: 'To leave a room, tap the Leave button near the top of the screen. Use the back arrow to return to the previous page.' },
   { terms: ['بحث', 'ابحث', 'ادور على', 'دور على', 'ايدي', 'معرف', 'search', 'find user', 'look for a user', 'user id'], ar: 'افتح البحث واكتب اسم العضو أو المعرّف الخاص به، وبعد ظهور النتيجة افتح ملفه الشخصي.', en: 'Open Search, enter the member name or public user ID, then open the matching profile.' },
 ]
-const ARABIC_GREETING = /^(هلا|هلا والله|اهلا|اهلا وسهلا|مرحبا|مرحباً|السلام عليكم|وعليكم السلام|صباح الخير|مساء الخير|هاي)([\\s!،,.؟?]|$)/
-const ENGLISH_GREETING = /^(hello|hi|hey|good morning|good afternoon|good evening|howdy)([\\s!,.?]|$)/i
+const ARABIC_GREETING = /^(هلا|هلا والله|اهلا|اهلا وسهلا|مرحبا|مرحباً|السلام عليكم|وعليكم السلام|صباح الخير|مساء الخير|هاي)([\s!،,.؟?]|$)/
+const ENGLISH_GREETING = /^(hello|hi|hey|good morning|good afternoon|good evening|howdy)([\s!,.?]|$)/i
 const HELP_CUES = /(ازاي|كيف|فين|اين|امتى|متى|ليه|لماذا|هل|ممكن|عايز|عاوز|محتاج|مش عارف|مش عارفه|حد يعرف|حد يساعد|اشرح|فهمني|ساعدني|اعمل ايه|اعمل اي|طريقة|طريقه|how|where|when|why|what|can you|could you|please help|help me|how do i|how can i)/i
 
 export function normalizeArabicText(value) {
   return String(value || '').toLowerCase().normalize('NFKC')
-    .replace(/[\\u064B-\\u065F\\u0670\\u0640]/g, '')
+    .replace(/[\u064B-\u065F\u0670\u0640]/g, '')
     .replace(/[أإآٱ]/g, 'ا').replace(/ى/g, 'ي')
-    .replace(/[؟?!،,.;:]/g, ' ').replace(/\\s+/g, ' ').trim()
+    .replace(/[؟?!،,.;:]/g, ' ').replace(/\s+/g, ' ').trim()
 }
 
 export function detectLocalLanguage(input) {
   const value = String(input || '')
-  const arabic = (value.match(/[\\u0600-\\u06FF]/g) || []).length
+  const arabic = (value.match(/[\u0600-\u06FF]/g) || []).length
   const latin = (value.match(/[a-z]/gi) || []).length
   return arabic > 0 && arabic >= latin ? 'ar' : 'en'
 }
