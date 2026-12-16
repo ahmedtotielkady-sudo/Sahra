@@ -333,14 +333,31 @@ async function msgAction(action, params = {}) {
       if (params.before) messages = messages.filter(m => m.createdAt < params.before)
       return { messages: messages.slice(-Math.max(1, Number(params.limit) || 50)) }
     }
+    if (action === 'markRead') {
+      const channel = await localApiCall('get', { collection: 'sahra_channels', id: channelId })
+      if (!channel || !channel.participants?.includes(userId)) throw new Error('المحادثة غير متاحة لهذا الحساب')
+      const readAtByUser = { ...(channel.readAtByUser || {}), [userId]: stamp }
+      await localApiCall('update', { collection: 'sahra_channels', id: channelId, data: { readAtByUser } })
+      return { ok: true, readAt: stamp }
+    }
+    if (action === 'deleteChannel') {
+      const channel = await localApiCall('get', { collection: 'sahra_channels', id: channelId })
+      if (!channel || !channel.participants?.includes(userId)) throw new Error('المحادثة غير متاحة لهذا الحساب')
+      const hiddenBy = [...new Set([...(channel.hiddenBy || []), userId])]
+      await localApiCall('update', { collection: 'sahra_channels', id: channelId, data: { hiddenBy } })
+      return { deleted: true }
+    }
     if (action === 'getChannels') {
       const channels = await localApiCall('select', { collection: 'sahra_channels', order: '-updatedAt', limit: 1000 })
       const profiles = await localApiCall('select', { collection: 'profiles', limit: 1000 })
-      const mine = (channels || []).filter(ch => ch.participants?.includes(userId))
+      const messages = await localApiCall('select', { collection: 'sahra_messages', order: 'createdAt', limit: 20000 })
+      const mine = (channels || []).filter(ch => ch.participants?.includes(userId) && !(ch.hiddenBy || []).includes(userId))
       return { channels: mine.map(ch => {
         const otherId = ch.type === 'direct' ? ch.participants.find(id => id !== userId) : null
         const other = otherId && profiles.find(p => (p.userId || p.id) === otherId)
-        return { ...ch, otherUser: other ? { id: otherId, displayName: other.name || other.displayName || 'مستخدم', avatarUrl: other.avatarUrl || '' } : null }
+        const readAt = ch.readAtByUser?.[userId] || ''
+        const unreadCount = messages.filter(m => m.channelId === ch.id && m.senderId !== userId && (!readAt || m.createdAt > readAt)).length
+        return { ...ch, unreadCount, otherUser: other ? { id: otherId, displayName: other.name || other.displayName || 'مستخدم', avatarUrl: other.avatarUrl || '' } : null }
       }) }
     }
   }
@@ -481,6 +498,16 @@ export const messaging = {
       if (ch && ch.id) noteKnown(ch.id, ch.lastMessage ? [ch.lastMessage] : [], { loaded: true })
     }
     return data.channels
+  },
+
+  /** Mark a conversation as read for the current local account. */
+  async markRead(channelId) {
+    return msgAction('markRead', { channelId })
+  },
+
+  /** Hide a conversation from the current account without deleting it for other members. */
+  async deleteChannel(channelId) {
+    return msgAction('deleteChannel', { channelId })
   },
 
   /**
