@@ -4,9 +4,19 @@ import {
   Copy, Upload, ImageIcon, Wallet as WalletIcon, ShieldCheck, Headphones, Trash2,
 } from 'lucide-react'
 import { db } from '../lib/db'
-import { storage } from '../lib/storage'
 import { useLiveShared } from '../lib/useLive'
 import { useAuthUser, useMyProfile, useSettings, useWallet, APP_GROUP, fmt, timeAgo } from '../hooks/useApp'
+
+const MAX_LOCAL_RECEIPT_BYTES = 1024 * 1024
+
+function fileAsDataUrl(file) {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader()
+    reader.onload = () => resolve(String(reader.result || ''))
+    reader.onerror = () => reject(new Error('تعذر قراءة صورة الإيصال'))
+    reader.readAsDataURL(file)
+  })
+}
 
 const KIND_LABEL = {
   topup: 'شحن رصيد',
@@ -104,9 +114,12 @@ export default function WalletPage() {
     try {
       let receiptUrl = ''
       if (file) {
-        const name = file.name && /\.[a-z0-9]{2,5}$/i.test(file.name) ? file.name : 'receipt.jpg'
-        const up = await storage.upload(file, `receipt-${Date.now()}-${name}`, { private: true })
-        receiptUrl = up.url || ''
+        if (file.size > MAX_LOCAL_RECEIPT_BYTES) {
+          throw new Error('حجم صورة الإيصال يجب ألا يتجاوز 1 ميجابايت في النسخة المحلية')
+        }
+        // Local edition: keep the receipt with the request on this device;
+        // never call the old remote project-storage endpoint.
+        receiptUrl = await fileAsDataUrl(file)
       }
       await db.insertShared(
         'requests',
