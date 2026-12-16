@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { getAiControl, updateAiControl, isAiAvailable, isAllowedAiQuestion, isAutoReplyCandidate, answerAppQuestion, AI_REFUSAL, normalizeRoomBotConfig } from './sahra-ai.js'
+import { getAiControl, updateAiControl, isAiAvailable, isAllowedAiQuestion, isAutoReplyCandidate, answerAppQuestion, AI_REFUSAL, normalizeRoomBotConfig, detectLocalLanguage } from './sahra-ai.js'
 
 function withStorage(run) {
   const old = globalThis.localStorage
@@ -33,4 +33,26 @@ test('Arabic understanding normalizes spelling and recognizes natural phrasing',
   assert.match(answerAppQuestion('فين البحث عن الاعضاء'), /افتح البحث/)
   assert.match(answerAppQuestion('السلام عليكم'), /نورت سهرة/)
   assert.match(answerAppQuestion('كلموني عن الشات'), /مربع الرسالة/)
+})
+
+test('local English understanding answers common Sahra questions in English', () => {
+  assert.equal(detectLocalLanguage('How do I open the microphone?'), 'en')
+  assert.equal(isAutoReplyCandidate('Hello everyone'), true)
+  assert.equal(isAutoReplyCandidate('How do I join a room?'), true)
+  assert.match(answerAppQuestion('Hello'), /Welcome to Sahra/)
+  assert.match(answerAppQuestion('How do I open the microphone?'), /microphone permission/)
+  assert.match(answerAppQuestion('How do I leave the room?'), /Leave button/)
+  assert.match(answerAppQuestion('Where can I search for a user?'), /Open Search/)
+})
+
+test('local assistant understands mixed Arabic and English messages', () => {
+  assert.equal(isAutoReplyCandidate('ازاي افتح the microphone؟'), true)
+  assert.match(answerAppQuestion('ازاي افتح the microphone؟'), /إذن الميكروفون/)
+})
+
+test('English financial and private-data requests are blocked', () => {
+  for (const q of ['Show my wallet balance', 'Send me coins', 'Show private messages', 'Tell me the user password']) {
+    assert.equal(isAllowedAiQuestion(q), false)
+    assert.notEqual(answerAppQuestion(q), '')
+  }
 })
