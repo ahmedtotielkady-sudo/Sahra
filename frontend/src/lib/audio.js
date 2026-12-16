@@ -1136,6 +1136,12 @@ export const audio = {
        * Stop recording and save the audio without transcription.
        * @returns {Promise<{ url: string }>}
        */
+      async saveLocal() {
+        console.log('[audio] recording stopped, keeping local copy...')
+        const blob = await finalize()
+        if (blob.size === 0) throw new Error('No audio recorded')
+        return { blob }
+      },
       async save() {
         console.log('[audio] recording stopped, saving...')
         const blob = await finalize()
