@@ -25,3 +25,12 @@ test('automatic room reply only targets safe questions or help requests', () => 
   assert.match(answerAppQuestion('هلا'), /نورت سهرة/)
   assert.equal(isAutoReplyCandidate('مرحبا'), true)
 })
+
+test('Arabic understanding normalizes spelling and recognizes natural phrasing', () => {
+  assert.equal(isAutoReplyCandidate('انا مش عارف افتح المايك'), true)
+  assert.match(answerAppQuestion('انا مش عارف افتح المايك'), /إذن الميكروفون/)
+  assert.match(answerAppQuestion('ازاي اخرج من الغرفه'), /زر المغادرة/)
+  assert.match(answerAppQuestion('فين البحث عن الاعضاء'), /افتح البحث/)
+  assert.match(answerAppQuestion('السلام عليكم'), /نورت سهرة/)
+  assert.match(answerAppQuestion('كلموني عن الشات'), /مربع الرسالة/)
+})
