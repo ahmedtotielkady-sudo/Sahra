@@ -11,7 +11,7 @@ export const DEFAULT_AI_CONTROL = Object.freeze({
   features: {
     welcome: true,
     text: true,
-    voice: false,
+    voice: true,
     quizzes: true,
     autoInteraction: false,
     translation: true,
@@ -111,7 +111,7 @@ export function normalizeRoomBotConfig(config = {}) {
     features: {
       welcome: config.features?.welcome !== false,
       text: config.features?.text !== false,
-      voice: config.features?.voice === true,
+      voice: config.features?.voice !== false,
       quizzes: config.features?.quizzes !== false,
     },
   }
