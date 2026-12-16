@@ -15,7 +15,7 @@ import {
   roomCode, clockOf, initialsOf,
 } from '../hooks/useApp'
 import TopBar from '../components/TopBar'
-import { getAiControl, getRoomBotConfig, setRoomBotConfig, answerAppQuestion, isAiAvailable, speakLocal } from '../lib/sahra-ai'
+import { getAiControl, getRoomBotConfig, setRoomBotConfig, answerAppQuestion, isAiAvailable, isAutoReplyCandidate, speakLocal } from '../lib/sahra-ai'
 
 const EMOJIS = ['😀', '😂', '🥰', '😍', '🔥', '👍', '❤️', '🌹', '🎉', '👑', '🎤', '🌙']
 const ROOM_EMOJIS = ['🌙', '🎼', '🎧', '🎮', '💬', '👑', '🎤', '🔥', '🌸', '⚽']
@@ -115,6 +115,38 @@ export default function Room() {
   const recRef = useRef(null)
   useEffect(() => { setBotConfig(getRoomBotConfig(id)); setBotOpen(false) }, [id])
   const scrollRef = useRef(null)
+  const autoReplyTimer = useRef(null)
+  const lastAutoReplyId = useRef(null)
+
+  // Only the room host's device runs the responder, preventing duplicate bot messages.
+  useEffect(() => {
+    if (autoReplyTimer.current) clearTimeout(autoReplyTimer.current)
+    if (!botAvailable || !botConfig.features.autoReply || !isHost || !room || room.chatLocked || closed) return
+    const latest = [...messages].reverse().find((m) => !m.hidden && m.kind === 'text' && !m.isBot && m.userId !== ('sahra-bot:' + id))
+    if (!latest || !isAutoReplyCandidate(latest.text) || lastAutoReplyId.current === latest.id) return
+    const humanReplied = messages.some((m) => !m.hidden && !m.isBot && m.userId !== ('sahra-bot:' + id) && m.id !== latest.id &&
+      new Date(m.createdAt || 0).getTime() > new Date(latest.createdAt || 0).getTime())
+    if (humanReplied) return
+    lastAutoReplyId.current = latest.id
+    autoReplyTimer.current = setTimeout(async () => {
+      try {
+        await db.insertShared('messages', {
+          roomId: id,
+          userId: 'sahra-bot:' + id,
+          userName: botConfig.displayName || 'مساعد سهرة',
+          avatarUrl: '',
+          role: 'bot',
+          kind: 'text',
+          text: answerAppQuestion(latest.text),
+          isBot: true,
+          botLabel: 'روبوت',
+        }, undefined, { groupId: APP_GROUP, visibleTo: 'public', writableBy: 'anyone' })
+      } catch (e) {
+        setErr('تعذر إرسال رد روبوت سهرة تلقائيًا.')
+      }
+    }, 6500)
+    return () => { if (autoReplyTimer.current) clearTimeout(autoReplyTimer.current) }
+  }, [messages, botAvailable, botConfig.features.autoReply, botConfig.displayName, isHost, room && room.id, room && room.chatLocked, closed, id])
 
   useEffect(() => {
     if (!user || !id) return
@@ -730,32 +762,14 @@ export default function Room() {
         </div>
       </div>
 
-      {/* local SAHRA AI assistant */}
-      <div className="relative z-10 shrink-0 px-3 md:px-8 pb-2">
-        <div className="max-w-4xl mx-auto w-full rounded-2xl border border-violet-300/20 bg-violet-500/[.08] overflow-hidden">
-          <div className="flex items-center gap-2 px-3 py-2.5">
-            <span className="w-8 h-8 rounded-xl bg-violet-400/20 grid place-items-center"><Bot size={17} className="text-violet-200"/></span>
-            <div className="flex-1 min-w-0">
-              <p className="text-xs font-bold">مساعد سهرة الذكي</p>
-              <p className="text-[9px] text-white/40">{botAvailable ? 'مساعد محلي على هذا الجهاز' : 'المساعد متوقف'}</p>
-            </div>
-            <button onClick={toggleLocalBot} className="text-[10px] rounded-full px-3 py-1.5 bg-white/10 border border-white/10">{botConfig.enabled ? 'إيقاف' : 'تشغيل'}</button>
-            <button onClick={() => setBotOpen(v => !v)} className="text-[10px] rounded-full px-3 py-1.5 bg-violet-400/20 text-violet-100">{botOpen ? 'إغلاق' : 'اسأل الروبوت'}</button>
-          </div>
-          {botOpen && <div className="border-t border-white/10 p-3 space-y-2">
-            {botAvailable ? <>
-              <p className="text-xs leading-6 text-white/80">{botAnswer}</p>
-              <div className="flex items-center gap-2">
-                <input value={botQuestion} onChange={e => setBotQuestion(e.target.value)} onKeyDown={e => { if (e.key === 'Enter') askLocalBot() }} placeholder="اسأل عن الغرف أو المايكات أو الهدايا…" className="field flex-1 !py-2 !rounded-xl text-xs"/>
-                <button onClick={askLocalBot} className="btn-primary px-3 py-2 rounded-xl text-xs">إرسال</button>
-              </div>
-              <label className="flex items-center gap-2 text-[10px] text-white/50">
-                <input type="checkbox" checked={botVoice} onChange={e => setBotVoice(e.target.checked)} disabled={!botConfig.features.voice}/>
-                نطق الرد محليًا بصوت الجهاز
-              </label>
-            </> : <p className="text-xs text-white/50">المساعد غير متاح حاليًا. راجع إعدادات SAHRA AI في لوحة المالك.</p>}
-            <p className="text-[9px] text-white/30">الردود من معرفة تعليمية محلية فقط؛ لا يقرأ بيانات الحسابات أو الشحن أو المحادثات الخاصة.</p>
-          </div>}
+      {/* automatic room bot status */}
+      <div className="relative z-10 shrink-0 px-3 md:px-8 pb-1">
+        <div className="max-w-4xl mx-auto w-full flex items-center gap-2 rounded-xl bg-violet-500/[.07] border border-violet-300/15 px-3 py-2">
+          <Bot size={14} className="text-violet-200"/>
+          <span className="flex-1 text-[10px] text-white/55">{botAvailable && botConfig.features.autoReply ? 'روبوت سهرة يرد تلقائيًا عند تأخر رد الأعضاء' : 'الرد التلقائي متوقف'}</span>
+          <button onClick={() => { try { const next = setRoomBotConfig(id, { features: { ...botConfig.features, autoReply: !botConfig.features.autoReply } }); setBotConfig(next) } catch (e) { setErr(e.message || 'تعذر تحديث إعداد الروبوت') } }} className="text-[10px] rounded-full px-2.5 py-1 bg-white/10 border border-white/10">
+            {botConfig.features.autoReply ? 'إيقاف' : 'تشغيل'}
+          </button>
         </div>
       </div>
 
@@ -800,7 +814,7 @@ export default function Room() {
               return (
                 <div key={m.id} className={`flex gap-2 ${mine ? 'justify-start' : 'justify-end'}`}>
                   <div className="w-8 h-8 rounded-full overflow-hidden bg-violet-500/30 grid place-items-center text-[11px] font-bold shrink-0 self-start mt-4">
-                    {m.avatarUrl ? (
+                    {m.isBot ? <Bot size={16} className="text-violet-200" /> : m.avatarUrl ? (
                       <img src={m.avatarUrl} alt="" className="w-full h-full object-cover" />
                     ) : (
                       initialsOf(m.userName)
@@ -812,6 +826,9 @@ export default function Room() {
                       {m.role === 'agent' && (
                         <span className="text-[8.5px] rounded-full bg-violet-500/25 text-violet-200 px-1.5">وكيل</span>
                       )}
+                      {m.isBot && (
+                        <span className="text-[8.5px] rounded-full bg-violet-500/25 text-violet-200 px-1.5">روبوت سهرة</span>
+                      )}
                       {m.role === 'owner' && (
                         <span className="text-[8.5px] rounded-full bg-amber-400/20 text-amber-200 px-1.5">المالك</span>
                       )}
@@ -819,7 +836,7 @@ export default function Room() {
                     </div>
                     <div
                       className={`rounded-3xl px-3.5 py-2.5 text-[13.5px] leading-relaxed ${
-                        mine
+                        m.isBot ? 'bg-violet-500/15 border border-violet-300/20 rounded-tl-sm text-violet-50' : mine
                           ? 'bg-gradient-to-br from-violet-500/85 to-fuchsia-600/70 rounded-tr-sm text-white'
                           : 'bg-white/[0.07] border border-white/[0.06] rounded-tl-sm text-white/90'
                       }`}
