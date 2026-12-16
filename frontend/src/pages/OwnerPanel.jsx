@@ -45,7 +45,10 @@ const COLLECTIONS = [
 ]
 const read = key => { try { const v = JSON.parse(localStorage.getItem(key) || '[]'); return Array.isArray(v) ? v : [] } catch { return [] } }
 const readCollection = name => read(PREFIX + name)
-const write = (key, value) => localStorage.setItem(key, JSON.stringify(value))
+const write = (key, value) => {
+  try { localStorage.setItem(key, JSON.stringify(value)); return true }
+  catch { return false }
+}
 const uid = prefix => (prefix || 'row_') + (globalThis.crypto?.randomUUID?.() || (Date.now() + '_' + Math.random().toString(36).slice(2)))
 const titleOf = row => row?.displayName || row?.name || row?.title || row?.userName || row?.email || row?.phone || row?.id || 'بدون اسم'
 const fmt = value => value == null || value === '' ? '—' : typeof value === 'object' ? JSON.stringify(value) : String(value)
@@ -115,7 +118,8 @@ export default function OwnerPanel() {
     next.accounts = read(ACCOUNTS_KEY)
     next.audit = read(AUDIT_KEY).slice().reverse()
     setData(next)
-    const keys = Object.keys(localStorage).filter(k => k.startsWith(PREFIX)).map(k => k.slice(PREFIX.length)).sort()
+    let keys = []
+    try { keys = Object.keys(localStorage).filter(k => k.startsWith(PREFIX)).map(k => k.slice(PREFIX.length)).sort() } catch {}
     setCollections(keys.map(name => ({ name, count: readCollection(name).length })))
     setRevision(v => v + 1)
   }, [])
@@ -185,7 +189,7 @@ export default function OwnerPanel() {
       action, targetId: target?.id || target?.userId || '', targetName: titleOf(target || {}),
       reason: why || '', createdAt: new Date().toISOString(),
     })
-    write(AUDIT_KEY, rows.slice(-1000))
+    return write(AUDIT_KEY, rows.slice(-1000))
   }
   function message(text) { setNotice(text); window.setTimeout(() => setNotice(''), 4500) }
   function askReason(defaultText) {
@@ -204,7 +208,10 @@ export default function OwnerPanel() {
     await localApiCall('deleteShared', { collection, id })
     refresh()
   }
-  function saveAccounts(rows) { write(ACCOUNTS_KEY, rows); refresh() }
+  function saveAccounts(rows) {
+    if (!write(ACCOUNTS_KEY, rows)) { message('مساحة التخزين ممتلئة. لم يتم حفظ التغيير. احذف بعض البيانات ثم حاول مرة أخرى.'); return false }
+    refresh(); return true
+  }
 
   async function banAccount(account) {
     if (!account || account.role === 'owner') return
@@ -213,9 +220,9 @@ export default function OwnerPanel() {
     const until = banDuration === 'permanent' ? null : new Date(Date.now() + Number(banDuration) * 3600000).toISOString()
     const rows = read(ACCOUNTS_KEY)
     const next = rows.map(a => a.id === account.id ? { ...a, permanentBan: banDuration === 'permanent', bannedUntil: until, banReason: why, bannedAt: new Date().toISOString() } : a)
-    saveAccounts(next)
-    log('حظر مستخدم ' + durationLabel(banDuration), account, why)
-    message('تم حفظ الحظر محليًا وسيُمنع الحساب عند محاولة تسجيل الدخول على هذا الجهاز.')
+    if (!saveAccounts(next)) return
+    const audited = log('حظر مستخدم ' + durationLabel(banDuration), account, why)
+    message(audited ? 'تم حفظ الحظر محليًا وسيُمنع الحساب عند محاولة تسجيل الدخول على هذا الجهاز.' : 'تم حفظ الحظر، لكن تعذر حفظ سجل الإجراء بسبب امتلاء مساحة التخزين.')
   }
   function unbanAccount(account) {
     if (!account || account.role === 'owner') return
@@ -226,7 +233,9 @@ export default function OwnerPanel() {
       const copy = { ...a }; delete copy.permanentBan; delete copy.bannedUntil; delete copy.banReason; delete copy.bannedAt
       return copy
     })
-    saveAccounts(rows); log('رفع حظر مستخدم', account, why); message('تم رفع الحظر المحلي.')
+    if (!saveAccounts(rows)) return
+    const audited = log('رفع حظر مستخدم', account, why)
+    message(audited ? 'تم رفع الحظر المحلي.' : 'تم رفع الحظر، لكن تعذر حفظ سجل الإجراء بسبب امتلاء مساحة التخزين.')
   }
   function toggleAccount(account) {
     if (!account || account.role === 'owner') return
@@ -244,15 +253,16 @@ export default function OwnerPanel() {
     const row = { id: 'phone_' + normalizedPhone.replace(/\D/g, ''), phone: normalizedPhone, normalizedPhone, permanent: duration === 'permanent', bannedUntil: until, reason: why, createdAt: new Date().toISOString(), targetUserId: target?.id || '' }
     const exists = old.some(x => x.normalizedPhone === normalizedPhone)
     const saved = exists ? old.map(x => x.normalizedPhone === normalizedPhone ? { ...x, ...row } : x) : [...old, row]
-    write(PREFIX + 'phone_bans', saved)
-    log('حظر رقم هاتف ' + durationLabel(duration), row, why)
-    refresh(); message('تم تسجيل حظر الرقم على هذا الجهاز.')
+    if (!write(PREFIX + 'phone_bans', saved)) { message('مساحة التخزين ممتلئة. لم يتم تسجيل حظر الرقم.'); return }
+    const audited = log('حظر رقم هاتف ' + durationLabel(duration), row, why)
+    refresh(); message(audited ? 'تم تسجيل حظر الرقم على هذا الجهاز.' : 'تم تسجيل الحظر، لكن تعذر حفظ سجل الإجراء بسبب امتلاء مساحة التخزين.')
   }
   function unbanPhone(row) {
     const why = askReason('رفع حظر رقم الهاتف')
     if (!why) return
-    write(PREFIX + 'phone_bans', phoneBans.filter(x => x.id !== row.id))
-    log('رفع حظر رقم هاتف', row, why); refresh(); message('تم رفع حظر الرقم.')
+    if (!write(PREFIX + 'phone_bans', phoneBans.filter(x => x.id !== row.id))) { message('مساحة التخزين ممتلئة. لم يتم رفع الحظر.'); return }
+    const audited = log('رفع حظر رقم هاتف', row, why)
+    refresh(); message(audited ? 'تم رفع حظر الرقم.' : 'تم رفع الحظر، لكن تعذر حفظ سجل الإجراء بسبب امتلاء مساحة التخزين.')
   }
   async function assignProfile(account, patch, action) {
     if (!account) return
