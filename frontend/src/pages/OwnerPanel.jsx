@@ -4,11 +4,12 @@ import {
   ShieldCheck, Users, Activity, RefreshCw, Search, Ban, CheckCircle2, Crown, Lock,
   History, Home, Building2, Mic2, Wallet, Gift, Package, ClipboardList, MessageSquare,
   Database, Eye, Check, X, UserCog, Phone, UserPlus, Plus, Trash2, Power, Coins,
-  Settings, FileText, Save, Edit3, Clock, Shield, ArrowUpCircle, ArrowDownCircle,
+  Settings, FileText, Save, Edit3, Clock, Shield, ArrowUpCircle, ArrowDownCircle, Bot,
 } from 'lucide-react'
 import { auth } from '../lib/auth'
 import { useAuthUser } from '../hooks/useApp'
 import { localApiCall } from '../lib/local-store'
+import { getAiControl, updateAiControl } from '../lib/sahra-ai'
 
 const PREFIX = 'sahra_local_v1:'
 const ACCOUNTS_KEY = PREFIX + 'accounts'
@@ -26,6 +27,7 @@ const SECTIONS = [
   { id: 'hosts', label: 'المضيفون', icon: UserCog },
   { id: 'agencyHosts', label: 'مضيفو الوكالات', icon: Mic2 },
   { id: 'rooms', label: 'الغرف', icon: Mic2 },
+  { id: 'sahraAI', label: 'إدارة روبوتات سهرة', icon: Bot },
   { id: 'wallet', label: 'المحافظ والعملات', icon: Wallet },
   { id: 'userTopup', label: 'شحن المستخدمين', icon: ArrowUpCircle },
   { id: 'agencyTopup', label: 'شحن وكالات الشحن', icon: Building2 },
@@ -90,6 +92,7 @@ export default function OwnerPanel() {
   const [notice, setNotice] = useState('')
   const [busy, setBusy] = useState('')
   const [revision, setRevision] = useState(0)
+  const [aiControl, setAiControl] = useState(() => getAiControl())
   const [selectedUserId, setSelectedUserId] = useState('')
   const [banDuration, setBanDuration] = useState('24')
   const [phone, setPhone] = useState('')
@@ -192,6 +195,16 @@ export default function OwnerPanel() {
     return write(AUDIT_KEY, rows.slice(-1000))
   }
   function message(text) { setNotice(text); window.setTimeout(() => setNotice(''), 4500) }
+  function changeAiControl(patch) {
+    try {
+      const next = updateAiControl(patch)
+      setAiControl(next)
+      message('تم حفظ إعدادات روبوتات سهرة على هذا الجهاز.')
+      log('تعديل إعدادات SAHRA AI', { id: 'sahra-ai' }, 'من لوحة المالك')
+    } catch (error) {
+      message(error?.message || 'تعذر حفظ إعدادات الروبوتات.')
+    }
+  }
   function askReason(defaultText) {
     const value = window.prompt('اكتب سبب الإجراء (3 أحرف على الأقل)', defaultText || '')
     return value && value.trim().length >= 3 ? value.trim() : ''
@@ -485,13 +498,63 @@ export default function OwnerPanel() {
     <header className="mb-5 flex items-center justify-between gap-3"><div><div className="flex items-center gap-2 text-amber-200"><Crown size={20}/><span className="text-xs font-bold">إدارة سهرة المحلية</span></div><h1 className="mt-2 text-2xl font-bold">لوحة تحكم المالك</h1><p className="mt-1 text-xs text-white/40">صلاحيات وإدارة محلية على هذا الجهاز</p></div><button onClick={refresh} disabled={!!busy} className={BTN} aria-label="تحديث"><RefreshCw size={18}/></button></header>
     <nav className="mb-5 grid grid-cols-2 gap-2 sm:grid-cols-3 lg:grid-cols-4">{SECTIONS.map(({ id, label, icon: Icon }) => <button key={id} onClick={() => { setTab(id); setQuery('') }} className={'flex items-center gap-2 rounded-xl px-3 py-3 text-right text-xs ' + (tab === id ? 'bg-violet-600 text-white' : 'bg-white/5 text-white/60')}><Icon size={16}/><span>{label}</span></button>)}</nav>
     {notice && <div className="mb-4 rounded-xl border border-emerald-400/20 bg-emerald-400/10 p-3 text-sm text-emerald-200">{notice}</div>}
-    {tab !== 'overview' && tab !== 'settings' && tab !== 'data' && tab !== 'audit' && <div className="mb-3"><SearchBox value={query} onChange={setQuery}/></div>}
+    {tab !== 'overview' && tab !== 'settings' && tab !== 'data' && tab !== 'audit' && tab !== 'sahraAI' && <div className="mb-3"><SearchBox value={query} onChange={setQuery}/></div>}
 
     {tab === 'overview' && <section><div className="mb-4 grid grid-cols-2 gap-3 md:grid-cols-4">
       <Stat label="إجمالي الحسابات" value={accounts.length} icon={Users}/><Stat label="الحسابات النشطة" value={accounts.filter(a => a.active !== false && !isBanned(a)).length} icon={Activity}/><Stat label="الحسابات المحظورة" value={accounts.filter(isBanned).length} icon={Ban}/><Stat label="الغرف" value={rooms.length} icon={Mic2}/>
       <Stat label="الوكالات" value={agencies.length} icon={Building2}/><Stat label="المندوبون" value={agents.length} icon={UserPlus}/><Stat label="المضيفون" value={hosts.length} icon={UserCog}/><Stat label="الطلبات المعلقة" value={pendingCount} icon={ClipboardList}/>
       <Stat label="حركات المحفظة" value={walletRows.length} icon={Wallet}/><Stat label="عمليات الهدايا" value={giftCount} icon={Gift}/><Stat label="طلبات الشحن" value={requests.filter(r => r.type === 'topup').length} icon={Coins}/><Stat label="إجمالي صافي العملات المسجلة" value={walletNet} icon={Activity}/>
     </div><div className="rounded-2xl border border-amber-400/20 bg-amber-400/5 p-4 text-sm leading-7 text-amber-100/80">تنبيه مهم: هذه النسخة محلية. الحسابات والسجلات والحظر تظهر على هذا الجهاز فقط، ولا يمكنها حظر مستخدم على جهاز آخر أو إظهار مستخدمي بقية الأجهزة. كذلك اعتماد الشحن هنا يضيف عملات افتراضية محليًا ولا ينفذ تحويلًا ماليًا حقيقيًا.</div></section>}
+
+
+    {tab === 'sahraAI' && <section className="space-y-4">
+      <div className="rounded-2xl border border-violet-400/20 bg-violet-500/[.06] p-4">
+        <div className="flex items-center gap-2"><Bot className="text-violet-200"/><h3 className="font-bold">SAHRA AI – روبوتات سهرة الذكية</h3></div>
+        <p className="mt-2 text-sm leading-7 text-white/60">طبقة تحكم أولية محلية. الروبوتات تبدأ متوقفة افتراضيًا، ولا يوجد اتصال حاليًا بمزوّد ذكاء اصطناعي أو خادم صوتي.</p>
+        <div className="mt-3 rounded-xl border border-amber-300/20 bg-amber-300/[.06] p-3 text-xs leading-6 text-amber-100/80">تنبيه أمان: هذه الإعدادات محفوظة على هذا الجهاز فقط، وليست مفتاح إيقاف مركزيًا على الخادم. لا تُفعّل النظام للمستخدمين قبل إنشاء الخادم وعزل الصلاحيات واختبار الحماية.</div>
+      </div>
+      <div className="grid gap-3 sm:grid-cols-2">
+        <article className="rounded-2xl border border-white/10 bg-white/[.04] p-4">
+          <p className="text-xs text-white/45">الحالة العامة</p>
+          <p className="mt-2 text-lg font-bold">{aiControl.enabled && !aiControl.emergencyStop ? 'مفعّل محليًا' : 'متوقف'}</p>
+          <button className={PRIMARY + ' mt-3 w-full'} onClick={() => changeAiControl({ enabled: !aiControl.enabled, emergencyStop: false })} disabled={aiControl.emergencyStop}>
+            {aiControl.enabled ? 'إيقاف الروبوتات' : 'تفعيل تجريبي محلي'}
+          </button>
+        </article>
+        <article className="rounded-2xl border border-rose-400/20 bg-rose-500/[.06] p-4">
+          <p className="text-xs text-rose-200/70">زر إيقاف الطوارئ</p>
+          <p className="mt-2 text-lg font-bold text-rose-100">{aiControl.emergencyStop ? 'الإيقاف مفعل' : 'الطوارئ غير مفعلة'}</p>
+          <button className={DANGER + ' mt-3 w-full'} onClick={() => changeAiControl({ emergencyStop: true, enabled: false })}>إيقاف جميع الروبوتات فورًا</button>
+          <button className={BTN + ' mt-2 w-full'} onClick={() => changeAiControl({ emergencyStop: false })}>رفع حالة الطوارئ</button>
+        </article>
+      </div>
+      <div className="rounded-2xl border border-white/10 bg-white/[.04] p-4">
+        <h3 className="mb-3 font-bold">التحكم في الوظائف</h3>
+        <div className="grid gap-2 sm:grid-cols-2">
+          {[
+            ['welcome','الترحيب التلقائي'],['text','الردود الكتابية'],['voice','الردود الصوتية'],['quizzes','المسابقات والألغاز'],
+            ['autoInteraction','التفاعل التلقائي'],['translation','الترجمة'],['learningMemory','الذاكرة التعليمية'],['quietMode','احترام وضع الصمت'],
+          ].map(([key,label]) => <label key={key} className="flex items-center justify-between gap-3 rounded-xl bg-black/20 p-3 text-sm">
+            <span>{label}</span><input type="checkbox" checked={!!aiControl.features?.[key]} onChange={e => changeAiControl({ features: { [key]: e.target.checked } })} className="h-4 w-4 accent-violet-500"/>
+          </label>)}
+        </div>
+        <div className="mt-4 grid gap-3 sm:grid-cols-3">
+          <Field label="الحد الأقصى للروبوتات النشطة" type="number" value={String(aiControl.maxActiveBots || 5)} onChange={v => changeAiControl({ maxActiveBots: Math.max(1, Math.min(100, Number(v) || 1)) })}/>
+          <Field label="بداية النشاط" type="time" value={aiControl.activeHours?.from || '08:00'} onChange={v => changeAiControl({ activeHours: { from: v } })}/>
+          <Field label="نهاية النشاط" type="time" value={aiControl.activeHours?.to || '23:00'} onChange={v => changeAiControl({ activeHours: { to: v } })}/>
+        </div>
+      </div>
+      <div className="rounded-2xl border border-white/10 bg-white/[.04] p-4">
+        <h3 className="font-bold">حدود الوصول والخصوصية</h3>
+        <ul className="mt-2 list-disc space-y-2 pr-5 text-xs leading-6 text-white/60">
+          <li>لا توجد أي واجهة في هذه الطبقة لقراءة أرصدة العملات أو سجلات الشحن.</li>
+          <li>لا توجد صلاحيات لشحن العملات أو التحويل أو السحب أو تعديل الحسابات أو حظر الأعضاء.</li>
+          <li>لا يسمح بعرض أرقام الهواتف أو البريد أو كلمات المرور أو المحادثات الخاصة.</li>
+          <li>المعرفة التعليمية الحالية ثابتة ومحدودة بشرح وظائف التطبيق.</li>
+          <li>الصوت المباشر والاشتراكات المدفوعة وإحصائيات الاستهلاك تحتاج خادمًا آمنًا وتكاملًا لاحقًا.</li>
+        </ul>
+      </div>
+    </section>}
 
     {tab === 'users' && <section className="space-y-3">
       {filteredAccounts.map(account => <article key={account.id} className="rounded-2xl border border-white/10 bg-white/[.035] p-3">
