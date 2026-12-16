@@ -103,6 +103,10 @@ export default function Messages() {
     try {
       sub = messaging.onMessage(channelId, (msg) => {
         setThread((prev) => (prev.some((m) => m.id === msg.id) ? prev : [...prev, msg]))
+        // Messages received while the thread is open are read immediately too.
+        if (import.meta.env.VITE_SAHRA_LOCAL === 'true') {
+          messaging.markRead(channelId).catch(() => {})
+        }
       })
     } catch (e) {
       /* realtime unavailable */
