@@ -7,7 +7,14 @@ function read(name) {
   catch { return [] }
 }
 function write(name, rows) {
-  localStorage.setItem(PREFIX + name, JSON.stringify(rows))
+  try {
+    localStorage.setItem(PREFIX + name, JSON.stringify(rows))
+  } catch (cause) {
+    const error = new Error('مساحة التخزين على الجهاز ممتلئة. احذف بعض البيانات أو الملفات ثم حاول مرة أخرى.')
+    error.code = 'LOCAL_STORAGE_FULL'
+    error.cause = cause
+    throw error
+  }
 }
 function emit(collection, type, row, id) {
   for (const fn of listeners.get(collection) || []) {
