@@ -161,7 +161,14 @@ export const auth = {
         salt, passwordHash: await digest(salt, cleanPassword)
       }
       accounts.push(account)
-      localStorage.setItem(key, JSON.stringify(accounts))
+      try {
+        localStorage.setItem(key, JSON.stringify(accounts))
+      } catch (cause) {
+        const error = new Error('مساحة التخزين على الجهاز ممتلئة. لم يتم إنشاء الحساب. احذف بعض البيانات أو الملفات ثم حاول مرة أخرى.')
+        error.code = 'LOCAL_STORAGE_FULL'
+        error.cause = cause
+        throw error
+      }
     } else {
       if (!account || account.passwordHash !== await digest(account.salt, cleanPassword)) {
         throw new Error('رقم الهاتف أو البريد أو كلمة المرور غير صحيحة')
