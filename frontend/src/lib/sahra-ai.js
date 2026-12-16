@@ -93,6 +93,12 @@ const KNOWLEDGE = [
   { terms: ['رسالة', 'الرسائل'], answer: 'افتح قسم الرسائل للوصول إلى محادثاتك المتاحة. أنا لا أستطيع قراءة المحادثات الخاصة أو عرضها.' },
 ]
 
+export function isAutoReplyCandidate(input) {
+  const question = String(input || '').trim()
+  if (!question || question.length > 600 || !isAllowedAiQuestion(question)) return false
+  return /[؟?]$/.test(question) || /^(يا\s*)?(ممكن|ازاي|إزاي|كيف|فين|أين|امتى|إمتى|ليه|لماذا|هل|مين|من|عايز|عاوز|محتاج|حد يعرف|حد يساعد)/i.test(question)
+}
+
 export function answerAppQuestion(input) {
   if (!isAllowedAiQuestion(input)) return AI_REFUSAL
   const question = String(input || '').toLowerCase()
@@ -113,6 +119,7 @@ export function normalizeRoomBotConfig(config = {}) {
       text: config.features?.text !== false,
       voice: config.features?.voice !== false,
       quizzes: config.features?.quizzes !== false,
+      autoReply: config.features?.autoReply !== false,
     },
   }
 }
