@@ -93,10 +93,13 @@ function useSettingsRaw() {
 
 function useWalletRaw(user) {
   const userId = user && user.id
+  // Wallet balance is a ledger total: never cap this read at the newest
+  // 250 entries, or older credits/debits silently disappear from the balance.
+  // Local storage supports an uncapped select (limit: null).
   const { data, loading } = useLiveShared('wallet', {
     filters: userId ? { userId } : { userId: '__none__' },
     order: '-createdAt',
-    limit: 250,
+    limit: null,
   })
   const rows = useMemo(
     () => (data || []).filter((r) => userId && r.userId === userId),
