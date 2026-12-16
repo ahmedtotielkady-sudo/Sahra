@@ -106,7 +106,7 @@ function normalizeArabicText(value) {
 export function isAutoReplyCandidate(input) {
   const question = normalizeArabicText(input)
   if (!question || question.length > 600 || !isAllowedAiQuestion(input)) return false
-  return GREETING.test(question) || /[؟?]$/.test(String(input || '').trim()) ||
+  return /^(هلا|اهلا|اهلا وسهلا|مرحبا|مرحباً|السلام عليكم|وعليكم السلام|صباح الخير|مساء الخير|هاي|hello|hi)(\\s|$)/.test(question) || /[؟?]$/.test(String(input || '').trim()) ||
     HELP_CUES.test(question) || KNOWLEDGE.some(item => item.terms.some(term => question.includes(normalizeArabicText(term))))
 }
 
