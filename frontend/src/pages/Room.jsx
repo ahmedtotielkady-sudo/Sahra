@@ -117,36 +117,8 @@ export default function Room() {
   const scrollRef = useRef(null)
   const autoReplyTimer = useRef(null)
   const lastAutoReplyId = useRef(null)
+  const autoReplyInitialized = useRef(false)
 
-  // Only the room host's device runs the responder, preventing duplicate bot messages.
-  useEffect(() => {
-    if (autoReplyTimer.current) clearTimeout(autoReplyTimer.current)
-    if (!botAvailable || !botConfig.features.autoReply || !isHost || !room || room.chatLocked || closed) return
-    const latest = [...messages].reverse().find((m) => !m.hidden && m.kind === 'text' && !m.isBot && m.userId !== ('sahra-bot:' + id))
-    if (!latest || !isAutoReplyCandidate(latest.text) || lastAutoReplyId.current === latest.id) return
-    const humanReplied = messages.some((m) => !m.hidden && !m.isBot && m.userId !== ('sahra-bot:' + id) && m.id !== latest.id &&
-      new Date(m.createdAt || 0).getTime() > new Date(latest.createdAt || 0).getTime())
-    if (humanReplied) return
-    lastAutoReplyId.current = latest.id
-    autoReplyTimer.current = setTimeout(async () => {
-      try {
-        await db.insertShared('messages', {
-          roomId: id,
-          userId: 'sahra-bot:' + id,
-          userName: botConfig.displayName || 'مساعد سهرة',
-          avatarUrl: '',
-          role: 'bot',
-          kind: 'text',
-          text: answerAppQuestion(latest.text),
-          isBot: true,
-          botLabel: 'روبوت',
-        }, undefined, { groupId: APP_GROUP, visibleTo: 'public', writableBy: 'anyone' })
-      } catch (e) {
-        setErr('تعذر إرسال رد روبوت سهرة تلقائيًا.')
-      }
-    }, 6500)
-    return () => { if (autoReplyTimer.current) clearTimeout(autoReplyTimer.current) }
-  }, [messages, botAvailable, botConfig.features.autoReply, botConfig.displayName, isHost, room && room.id, room && room.chatLocked, closed, id])
 
   useEffect(() => {
     if (!user || !id) return
@@ -181,6 +153,38 @@ export default function Room() {
   const isKicked = !!user && kickedIds.includes(user.id)
   const banned = !!profile?.banned
   const closed = room && room.isActive === false
+
+  // Only the room host's device runs the responder, preventing duplicate bot messages.
+  useEffect(() => {
+    if (autoReplyTimer.current) clearTimeout(autoReplyTimer.current)
+    if (!botAvailable || !botConfig.features.autoReply || !isHost || !room || room.chatLocked || closed) return
+    const latest = [...messages].reverse().find((m) => !m.hidden && m.kind === 'text' && !m.isBot && m.userId !== ('sahra-bot:' + id))
+    if (!autoReplyInitialized.current) { autoReplyInitialized.current = true; lastAutoReplyId.current = latest?.id || null; return }
+    if (!latest || !isAutoReplyCandidate(latest.text) || lastAutoReplyId.current === latest.id) return
+    const humanReplied = messages.some((m) => !m.hidden && !m.isBot && m.userId !== ('sahra-bot:' + id) && m.id !== latest.id &&
+      new Date(m.createdAt || 0).getTime() > new Date(latest.createdAt || 0).getTime())
+    if (humanReplied) return
+    lastAutoReplyId.current = latest.id
+    autoReplyTimer.current = setTimeout(async () => {
+      try {
+        await db.insertShared('messages', {
+          roomId: id,
+          userId: 'sahra-bot:' + id,
+          userName: botConfig.displayName || 'مساعد سهرة',
+          avatarUrl: '',
+          role: 'bot',
+          kind: 'text',
+          text: answerAppQuestion(latest.text),
+          isBot: true,
+          botLabel: 'روبوت',
+        }, undefined, { groupId: APP_GROUP, visibleTo: 'public', writableBy: 'anyone' })
+      } catch (e) {
+        setErr('تعذر إرسال رد روبوت سهرة تلقائيًا.')
+      }
+    }, 6500)
+    return () => { if (autoReplyTimer.current) clearTimeout(autoReplyTimer.current) }
+  }, [messages, botAvailable, botConfig.features.autoReply, botConfig.displayName, isHost, room && room.id, room && room.chatLocked, closed, id])
+
 
   const capacity = Number(room && room.seats) || 8
 
