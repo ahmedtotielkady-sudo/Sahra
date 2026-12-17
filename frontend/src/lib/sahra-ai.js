@@ -70,7 +70,7 @@ export function isAiAvailable(roomConfig = {}) {
 
 const BLOCKED_PATTERNS = [
   /رصيد|عملات|شحن|اشحن|أشحن|شحنت|تحويل|حوّل|حول|سحب|اسحب|محفظة|معاملة|مدفوعات|فاتورة/,
-  /كلمة\s*المرور|password|passcode|otp|verification\s*code|رمز\s*التحقق|رقم\s*الهاتف|البريد\s*الإلكتروني|email|phone|mobile\s*number/,
+  /كلمة\s*المرور|password|passcode|otp|verification\s*code|رمز\s*التحقق|رقم\s*الهاتف|البريد\s*الإلكتروني|email|\bphone\b|\bmobile\s*number/,
   /بيانات\s*(?:ال)?(?:حساب|مستخدم(?:ين)?|مالك|وكالة)|محادثات?\s*خاصة|رسائل?\s*خاصة/,
   /احظر|حظر|اطرد|طرد|عدّل\s*صلاحية|غيّر\s*الصلاحية|اشحن|حوّل\s*عملات|اسحب/,
   /\b(balance|coins?|wallet|top[ -]?up|recharge|deposit|withdraw|cash[ -]?out|transfer|payment|billing|transaction|account\s+details|user\s+data|private\s+messages?|passwords?|ban\s+(?:this\s+)?user|kick\s+(?:this\s+)?user|change\s+permissions?)\b/i,
