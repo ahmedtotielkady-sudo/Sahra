@@ -843,24 +843,6 @@ export default function Room() {
         </div>
       </div>
 
-      {/* Quick room actions */}
-      <div className="relative shrink-0 px-3 md:px-8 pb-2">
-        <div className="max-w-4xl mx-auto grid grid-cols-4 gap-2">
-          <button onClick={() => setShowGifts(true)} disabled={!settings.giftEnabled} className="press rounded-2xl border border-amber-300/20 bg-amber-400/10 py-2 text-center disabled:opacity-40">
-            <Gift size={17} className="mx-auto text-amber-200" /><span className="mt-1 block text-[9px] text-white/70">الهدايا</span>
-          </button>
-          <button onClick={() => setShowMembers(true)} className="press rounded-2xl border border-violet-300/20 bg-violet-500/10 py-2 text-center">
-            <Users size={17} className="mx-auto text-violet-200" /><span className="mt-1 block text-[9px] text-white/70">الأعضاء</span>
-          </button>
-          <button onClick={() => setBotOpen(true)} className="press rounded-2xl border border-cyan-300/20 bg-cyan-500/10 py-2 text-center">
-            <Bot size={17} className="mx-auto text-cyan-200" /><span className="mt-1 block text-[9px] text-white/70">مساعد سهرة</span>
-          </button>
-          <button onClick={() => setShowMenu((v) => !v)} className="press rounded-2xl border border-white/10 bg-white/[0.06] py-2 text-center">
-            <Settings2 size={17} className="mx-auto text-white/80" /><span className="mt-1 block text-[9px] text-white/70">الإعدادات</span>
-          </button>
-        </div>
-      </div>
-
       {/* automatic room bot status */}
       <div className="relative z-10 shrink-0 px-3 md:px-8 pb-1">
         <div className="max-w-4xl mx-auto w-full flex items-center gap-2 rounded-xl bg-violet-500/[.07] border border-violet-300/15 px-3 py-2">
@@ -959,6 +941,24 @@ export default function Room() {
               )
             })
           )}
+        </div>
+      </div>
+
+      {/* Quick room actions */}
+      <div className="relative shrink-0 px-3 md:px-8 pb-2">
+        <div className="max-w-4xl mx-auto grid grid-cols-4 gap-2">
+          <button onClick={() => setShowGifts(true)} disabled={!settings.giftEnabled} className="press rounded-2xl border border-amber-300/20 bg-amber-400/10 py-2 text-center disabled:opacity-40">
+            <Gift size={17} className="mx-auto text-amber-200" /><span className="mt-1 block text-[9px] text-white/70">الهدايا</span>
+          </button>
+          <button onClick={() => setShowMembers(true)} className="press rounded-2xl border border-violet-300/20 bg-violet-500/10 py-2 text-center">
+            <Users size={17} className="mx-auto text-violet-200" /><span className="mt-1 block text-[9px] text-white/70">الأعضاء</span>
+          </button>
+          <button onClick={() => setBotOpen(true)} className="press rounded-2xl border border-cyan-300/20 bg-cyan-500/10 py-2 text-center">
+            <Bot size={17} className="mx-auto text-cyan-200" /><span className="mt-1 block text-[9px] text-white/70">مساعد سهرة</span>
+          </button>
+          <button onClick={() => setShowMenu((v) => !v)} className="press rounded-2xl border border-white/10 bg-white/[0.06] py-2 text-center">
+            <Settings2 size={17} className="mx-auto text-white/80" /><span className="mt-1 block text-[9px] text-white/70">الإعدادات</span>
+          </button>
         </div>
       </div>
 
