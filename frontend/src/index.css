@@ -211,3 +211,15 @@ html { scrollbar-width: none; }
 @media (max-width: 400px) {
   .tighter { padding-left: 0.6rem; padding-right: 0.6rem; }
 }
+
+
+/* Room activity ticker */
+@keyframes sahraRoomTicker {
+  from { transform: translateX(0); }
+  to { transform: translateX(-50%); }
+}
+.room-ticker-track { animation: sahraRoomTicker 24s linear infinite; }
+.room-ticker-track:hover { animation-play-state: paused; }
+@media (prefers-reduced-motion: reduce) {
+  .room-ticker-track { animation: none; }
+}
