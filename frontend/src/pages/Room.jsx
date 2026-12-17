@@ -119,6 +119,14 @@ export default function Room() {
   const lastAutoReplyId = useRef(null)
   const autoReplyInitialized = useRef(false)
 
+  // Always release the microphone if the user leaves the room or the screen closes.
+  useEffect(() => () => {
+    const active = recRef.current
+    recRef.current = null
+    if (active) {
+      try { active.cancel() } catch {}
+    }
+  }, [])
 
   useEffect(() => {
     if (!user || !id) return
@@ -296,7 +304,10 @@ export default function Room() {
       recRef.current = rec
       setRecording(true)
     } catch (e) {
-      fail('تعذر الوصول إلى الميكروفون')
+      const denied = e?.name === 'NotAllowedError' || e?.name === 'PermissionDeniedError' || e?.name === 'SecurityError'
+      fail(denied
+        ? 'اسمح لتطبيق سهرة باستخدام الميكروفون من نافذة الإذن أو إعدادات الهاتف، ثم جرّب مرة أخرى.'
+        : 'تعذر فتح الميكروفون. تأكد من عدم استخدامه في تطبيق آخر.')
     }
   }
 
