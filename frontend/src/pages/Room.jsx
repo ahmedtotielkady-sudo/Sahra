@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import { useNavigate, useParams } from 'react-router-dom'
 import {
   ArrowRight, Mic, MicOff, Send, Gift, X, Loader2, Play, Pause, Trash2, Radio,
-  Crown, Square, MoreVertical, Smile, Fingerprint, LogOut, Link2, Check, Pencil,
+  Crown, Square, MoreVertical, Smile, Fingerprint, LogOut, Link2, Check, Pencil, Users,
   ShieldBan, VolumeX, Volume2, Settings2, PlayCircle, UserX, Megaphone, Bot,
 } from 'lucide-react'
 import { auth } from '../lib/auth'
@@ -85,6 +85,17 @@ export default function Room() {
     limit: 120,
   })
   const messages = useMemo(() => [...(msgRows || [])].reverse(), [msgRows])
+  // The ticker only announces events that actually exist in this room's local message history.
+  const roomTickerItems = useMemo(() => messages.filter((m) =>
+    !m.hidden && (m.kind === 'gift' || m.kind === 'win' || m.kind === 'achievement')
+  ).slice(-12).reverse().map((m) => ({
+    id: m.id,
+    text: m.kind === 'gift'
+      ? `🎁 ${m.userName || 'عضو'} أرسل ${m.giftName || 'هدية'}`
+      : m.kind === 'win'
+        ? `🏆 ${m.userName || 'عضو'} فاز ${m.prizeName || m.text || 'بجائزة'}`
+        : `⭐ ${m.userName || 'عضو'} حقق إنجازًا ${m.achievementName || ''}`,
+  })), [messages])
 
   const { data: giftRows } = useLiveShared('gifts', { order: 'createdAt' })
   const gifts = (giftRows || []).filter((g) => g.active !== false)
@@ -96,6 +107,7 @@ export default function Room() {
   const [uploading, setUploading] = useState(false)
   const [err, setErr] = useState('')
   const [showGifts, setShowGifts] = useState(false)
+  const [showMembers, setShowMembers] = useState(false)
   const [showMenu, setShowMenu] = useState(false)
   const [showEmoji, setShowEmoji] = useState(false)
   const [giftBusy, setGiftBusy] = useState('')
@@ -751,6 +763,41 @@ export default function Room() {
         </div>
       )}
 
+      {/* Room activity ticker */}
+      <div className="relative shrink-0 px-3 md:px-8 pb-2">
+        <div className="max-w-4xl mx-auto w-full overflow-hidden rounded-full border border-fuchsia-300/20 bg-gradient-to-l from-violet-950/95 via-[#241044] to-fuchsia-950/90 shadow-lg">
+          <div className="flex items-center gap-2 px-3 py-2">
+            <span className="shrink-0 rounded-full bg-amber-300/15 px-2 py-1 text-[9px] font-bold text-amber-200">مباشر</span>
+            <div className="min-w-0 flex-1 overflow-hidden">
+              <div className="room-ticker-track flex w-max items-center gap-10">
+                {(roomTickerItems.length ? roomTickerItems : [{ id: 'welcome', text: `🌙 أهلاً بيكم في ${room.name || 'غرفة سهرة'} — نورتوا الغرفة` }]).map((item, index) => (
+                  <span key={item.id || index} className="whitespace-nowrap text-[10px] text-white/90">{item.text}</span>
+                ))}
+              </div>
+            </div>
+            <Megaphone size={13} className="shrink-0 text-fuchsia-200" />
+          </div>
+        </div>
+      </div>
+
+      {/* Quick room actions */}
+      <div className="relative shrink-0 px-3 md:px-8 pb-2">
+        <div className="max-w-4xl mx-auto grid grid-cols-4 gap-2">
+          <button onClick={() => setShowGifts(true)} disabled={!settings.giftEnabled} className="press rounded-2xl border border-amber-300/20 bg-amber-400/10 py-2 text-center disabled:opacity-40">
+            <Gift size={17} className="mx-auto text-amber-200" /><span className="mt-1 block text-[9px] text-white/70">الهدايا</span>
+          </button>
+          <button onClick={() => setShowMembers(true)} className="press rounded-2xl border border-violet-300/20 bg-violet-500/10 py-2 text-center">
+            <Users size={17} className="mx-auto text-violet-200" /><span className="mt-1 block text-[9px] text-white/70">الأعضاء</span>
+          </button>
+          <button onClick={() => setBotOpen(true)} className="press rounded-2xl border border-cyan-300/20 bg-cyan-500/10 py-2 text-center">
+            <Bot size={17} className="mx-auto text-cyan-200" /><span className="mt-1 block text-[9px] text-white/70">مساعد سهرة</span>
+          </button>
+          <button onClick={() => setShowMenu((v) => !v)} className="press rounded-2xl border border-white/10 bg-white/[0.06] py-2 text-center">
+            <Settings2 size={17} className="mx-auto text-white/80" /><span className="mt-1 block text-[9px] text-white/70">الإعدادات</span>
+          </button>
+        </div>
+      </div>
+
       {/* mic seats */}
       <div className="relative shrink-0 px-3 md:px-8 pb-2">
         <div className="max-w-4xl mx-auto w-full">
@@ -1030,6 +1077,28 @@ export default function Room() {
           )}
         </div>
       </div>
+
+      {/* room members sheet */}
+      {showMembers && (
+        <div className="fixed inset-0 z-40 bg-black/75 backdrop-blur-sm flex items-end md:items-center justify-center" style={{ height: 'var(--visual-height, 100dvh)' }} onClick={() => setShowMembers(false)}>
+          <div className="w-full md:max-w-md panel rounded-t-3xl md:rounded-3xl p-5 max-h-[75vh] overflow-y-auto" onClick={(e) => e.stopPropagation()}>
+            <div className="flex items-center justify-between mb-4">
+              <h3 className="font-display text-xl">أعضاء الغرفة ({listeners.length})</h3>
+              <button onClick={() => setShowMembers(false)} className="w-9 h-9 rounded-full bg-white/[0.08] grid place-items-center"><X size={16}/></button>
+            </div>
+            <div className="space-y-2">
+              {listeners.map((member, index) => (
+                <button key={member.id || member.userId || index} onClick={() => { setShowMembers(false); if (canManage && member.userId !== user.id) setSeatSheet({ ...member, name: member.name || 'عضو', avatar: member.avatar || '', host: member.userId === room.hostId }) }} className="w-full flex items-center gap-3 rounded-2xl bg-white/[0.05] border border-white/10 p-3 text-right">
+                  <span className="w-9 h-9 rounded-full overflow-hidden bg-violet-500/25 grid place-items-center">{member.avatar ? <img src={member.avatar} alt="" className="w-full h-full object-cover"/> : initialsOf(member.name || 'عضو')}</span>
+                  <span className="flex-1 text-sm">{member.name || 'عضو'}</span>
+                  {member.userId === room.hostId && <Crown size={14} className="text-amber-300"/>}
+                </button>
+              ))}
+              {listeners.length === 0 && <p className="text-center text-xs text-white/40 py-5">لا يوجد أعضاء متصلون حاليًا</p>}
+            </div>
+          </div>
+        </div>
+      )}
 
       {/* seat moderation sheet */}
       {seatSheet && (
