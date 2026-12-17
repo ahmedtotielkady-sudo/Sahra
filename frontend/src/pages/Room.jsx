@@ -113,14 +113,19 @@ export default function Room() {
   const botAvailable = isAiAvailable({ enabled: botConfig.enabled, emergencyStop: botConfig.emergencyStop })
 
   const recRef = useRef(null)
+  const localMicRef = useRef(null)
+  const [localMicOpen, setLocalMicOpen] = useState(false)
   useEffect(() => { setBotConfig(getRoomBotConfig(id)); setBotOpen(false) }, [id])
   const scrollRef = useRef(null)
   const autoReplyTimer = useRef(null)
   const lastAutoReplyId = useRef(null)
   const autoReplyInitialized = useRef(false)
 
-  // Always release the microphone if the user leaves the room or the screen closes.
+  // Release both the local microphone stream and any voice-message recorder on exit.
   useEffect(() => () => {
+    const stream = localMicRef.current
+    localMicRef.current = null
+    if (stream) stream.getTracks().forEach((track) => track.stop())
     const active = recRef.current
     recRef.current = null
     if (active) {
@@ -282,6 +287,38 @@ export default function Room() {
       fail(e.message || 'تعذر إرسال الرسالة')
     } finally {
       setSending(false)
+    }
+  }
+
+  async function toggleLocalMicrophone() {
+    if (isMuted) {
+      fail('أنت مكتوم في هذه الغرفة')
+      return
+    }
+    if (room && room.chatLocked && !canManage) {
+      fail('المضيف أغلق الصوت في الغرفة')
+      return
+    }
+    if (localMicRef.current) {
+      localMicRef.current.getTracks().forEach((track) => track.stop())
+      localMicRef.current = null
+      setLocalMicOpen(false)
+      return
+    }
+    if (!navigator.mediaDevices?.getUserMedia) {
+      fail('فتح الميكروفون غير مدعوم على هذا الجهاز')
+      return
+    }
+    try {
+      const stream = await navigator.mediaDevices.getUserMedia({ audio: true })
+      localMicRef.current = stream
+      setLocalMicOpen(true)
+      setErr('')
+    } catch (e) {
+      const denied = e?.name === 'NotAllowedError' || e?.name === 'PermissionDeniedError' || e?.name === 'SecurityError'
+      fail(denied
+        ? 'اسمح لتطبيق سهرة باستخدام الميكروفون من نافذة الإذن أو إعدادات الهاتف.'
+        : 'تعذر فتح الميكروفون. تأكد من عدم استخدامه في تطبيق آخر.')
     }
   }
 
@@ -949,7 +986,7 @@ export default function Room() {
                 <Smile size={17} />
               </button>
 
-              {recording && <span className="text-[10px] text-rose-300 px-1 whitespace-nowrap">جارٍ التسجيل — اضغط المايك للإيقاف</span>}
+              {localMicOpen && <span className="text-[10px] text-rose-300 px-1 whitespace-nowrap">الميكروفون مفتوح محليًا</span>}
               <input
                 value={text}
                 onChange={(e) => setText(e.target.value)}
@@ -960,15 +997,14 @@ export default function Room() {
                 className="field flex-1 !py-2.5 !rounded-full text-[13px]"
               />
 
-              {recording ? (
+              {localMicOpen ? (
                 <button
-                  onClick={() => stopRecording(true)}
-                  disabled={uploading}
+                  onClick={toggleLocalMicrophone}
                   className="press w-10 h-10 rounded-full bg-rose-500 border border-rose-300/50 grid place-items-center shrink-0 animate-pulse"
-                  aria-label="إيقاف الميكروفون وإرسال التسجيل"
-                  title="اضغط لإيقاف التسجيل وإرساله"
+                  aria-label="إغلاق الميكروفون"
+                  title="الميكروفون مفتوح على هذا الجهاز — اضغط للإغلاق"
                 >
-                  {uploading ? <Loader2 size={16} className="animate-spin" /> : <MicOff size={17} />}
+                  <MicOff size={17} />
                 </button>
               ) : text.trim() ? (
                 <button
@@ -981,11 +1017,11 @@ export default function Room() {
                 </button>
               ) : (
                 <button
-                  onClick={startRecording}
+                  onClick={toggleLocalMicrophone}
                   disabled={uploading}
                   className="press w-10 h-10 rounded-full bg-gradient-to-br from-violet-400 to-fuchsia-600 grid place-items-center shrink-0 glow-violet"
-                  aria-label="فتح الميكروفون للتسجيل"
-                  title="اضغط لفتح الميكروفون، واضغط مرة أخرى للإيقاف والإرسال"
+                  aria-label="فتح الميكروفون"
+                  title="اضغط لطلب إذن الميكروفون وفتحه، واضغط مرة أخرى لإغلاقه"
                 >
                   {uploading ? <Loader2 size={16} className="animate-spin" /> : <Mic size={17} />}
                 </button>
