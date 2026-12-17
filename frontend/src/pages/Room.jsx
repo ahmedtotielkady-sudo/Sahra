@@ -920,20 +920,6 @@ export default function Room() {
                 المضيف أغلق الكتابة العامة — يمكنك الاستماع فقط حتى يفتحها.
               </p>
             </div>
-          ) : recording ? (
-            <div className="flex items-center gap-3 rounded-2xl bg-rose-500/[0.15] border border-rose-400/30 px-4 py-3">
-              <span className="w-2.5 h-2.5 rounded-full bg-rose-400 animate-live-dot" />
-              <span className="text-sm text-rose-100 flex-1">جارٍ التسجيل…</span>
-              <button onClick={() => stopRecording(false)} className="press px-3 py-1.5 rounded-xl bg-white/10 text-xs font-bold">
-                إلغاء
-              </button>
-              <button
-                onClick={() => stopRecording(true)}
-                className="press px-3 py-1.5 rounded-xl bg-rose-500 text-xs font-bold flex items-center gap-1.5"
-              >
-                <Send size={13} /> إرسال
-              </button>
-            </div>
           ) : (
             <div className="flex items-center gap-1.5">
               <button
@@ -952,6 +938,7 @@ export default function Room() {
                 <Smile size={17} />
               </button>
 
+              {recording && <span className="text-[10px] text-rose-300 px-1 whitespace-nowrap">جارٍ التسجيل — اضغط المايك للإيقاف</span>}
               <input
                 value={text}
                 onChange={(e) => setText(e.target.value)}
@@ -962,7 +949,17 @@ export default function Room() {
                 className="field flex-1 !py-2.5 !rounded-full text-[13px]"
               />
 
-              {text.trim() ? (
+              {recording ? (
+                <button
+                  onClick={() => stopRecording(true)}
+                  disabled={uploading}
+                  className="press w-10 h-10 rounded-full bg-rose-500 border border-rose-300/50 grid place-items-center shrink-0 animate-pulse"
+                  aria-label="إيقاف الميكروفون وإرسال التسجيل"
+                  title="اضغط لإيقاف التسجيل وإرساله"
+                >
+                  {uploading ? <Loader2 size={16} className="animate-spin" /> : <MicOff size={17} />}
+                </button>
+              ) : text.trim() ? (
                 <button
                   onClick={sendText}
                   disabled={sending}
@@ -976,7 +973,8 @@ export default function Room() {
                   onClick={startRecording}
                   disabled={uploading}
                   className="press w-10 h-10 rounded-full bg-gradient-to-br from-violet-400 to-fuchsia-600 grid place-items-center shrink-0 glow-violet"
-                  aria-label="رسالة صوتية"
+                  aria-label="فتح الميكروفون للتسجيل"
+                  title="اضغط لفتح الميكروفون، واضغط مرة أخرى للإيقاف والإرسال"
                 >
                   {uploading ? <Loader2 size={16} className="animate-spin" /> : <Mic size={17} />}
                 </button>
