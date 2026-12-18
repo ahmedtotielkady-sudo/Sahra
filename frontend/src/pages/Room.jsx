@@ -773,7 +773,7 @@ export default function Room() {
       </div>
 
       {/* mic seats */}
-      <div className="relative shrink-0 px-3 md:px-8 pb-2">
+      <div className="relative z-10 shrink-0 max-h-[46%] min-h-0 overflow-y-auto overscroll-contain px-3 md:px-8 pb-2">
         <div className="max-w-4xl mx-auto w-full">
           <div className="flex items-center justify-between mb-1.5">
             <span className="text-[10px] text-white/35 flex items-center gap-1">
@@ -785,12 +785,12 @@ export default function Room() {
               </span>
             )}
           </div>
-          <div className="grid grid-cols-4 gap-x-2 gap-y-5 sahra-seat-grid">
+          <div className="grid grid-cols-5 gap-x-1.5 gap-y-3 sahra-seat-grid">
             {seats.map((s) =>
               s.empty ? (
                 <div key={s.key} className="text-center">
-                  <div className="mx-auto w-[4.35rem] h-[4.35rem] rounded-full border border-white/25 bg-black/40 backdrop-blur-md grid place-items-center shadow-lg sahra-seat-empty">
-                    <Armchair size={29} className="text-white/85" />
+                  <div className="mx-auto w-[3.35rem] h-[3.35rem] rounded-full border border-white/25 bg-black/40 backdrop-blur-md grid place-items-center shadow-lg sahra-seat-empty">
+                    <Armchair size={23} className="text-white/85" />
                   </div>
                   <p className="text-[10px] text-white/65 mt-1.5">No.{Number(String(s.key).replace('e','')) + 1}</p>
                 </div>
@@ -800,7 +800,7 @@ export default function Room() {
                   onClick={() => canManage && s.userId !== user.id && setSeatSheet(s)}
                   className={`text-center sahra-seat ${canManage && s.userId !== user.id ? 'press' : 'cursor-default'}`}
                 >
-                  <div className="relative mx-auto w-[4.35rem] h-[4.35rem]">
+                  <div className="relative mx-auto w-[3.35rem] h-[3.35rem]">
                     <div
                       className={`w-full h-full rounded-full overflow-hidden grid place-items-center border-2 shadow-xl backdrop-blur-md ${
                         s.host
@@ -827,28 +827,10 @@ export default function Room() {
                       )}
                     </span>
                   </div>
-                  <p className="text-[10px] text-white/80 truncate mt-1.5 px-0.5 font-semibold">{s.name}</p>
+                  <p className="text-[9px] text-white/80 truncate mt-1 px-0.5 font-semibold">{s.name}</p>
                 </button>
               )
             )}
-          </div>
-        </div>
-      </div>
-
-      {/* room host spotlight */}
-      <div className="relative z-10 shrink-0 px-3 md:px-8 pb-2">
-        <div className="max-w-4xl mx-auto sahra-host-card rounded-2xl px-4 py-3 flex items-center gap-3">
-          <div className="w-11 h-11 rounded-full bg-amber-300/15 border border-amber-300/35 grid place-items-center shrink-0">
-            <Crown size={21} className="text-amber-200" />
-          </div>
-          <div className="min-w-0 flex-1 text-right">
-            <p className="text-[10px] text-cyan-200/90 mb-0.5">مضيف الغرفة</p>
-            <p className="font-display text-sm font-bold truncate">{room.hostName || 'مضيف سهرة'}</p>
-            <p className="text-[10px] text-white/55 truncate">{room.topic || room.notice || 'نورتوا غرفة سهرة 🌙'}</p>
-          </div>
-          <div className="text-center shrink-0">
-            <p className="text-base font-bold text-amber-200 tabular-nums">{listeners.length}</p>
-            <p className="text-[9px] text-white/45">متصل</p>
           </div>
         </div>
       </div>
