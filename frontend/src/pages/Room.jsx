@@ -755,6 +755,23 @@ export default function Room() {
         </div>
       )}
 
+      {/* Room activity ticker — winner and gift announcements */}
+      <div className="relative shrink-0 px-3 md:px-8 pb-2">
+        <div className="max-w-4xl mx-auto w-full overflow-hidden rounded-full border border-fuchsia-300/20 bg-gradient-to-l from-violet-950/95 via-[#241044] to-fuchsia-950/90 shadow-lg">
+          <div className="flex items-center gap-2 px-3 py-2">
+            <span className="shrink-0 rounded-full bg-amber-300/15 px-2 py-1 text-[9px] font-bold text-amber-200">الفائزون</span>
+            <div className="min-w-0 flex-1 overflow-hidden">
+              <div className="room-ticker-track flex w-max items-center gap-10">
+                {(roomTickerItems.length ? roomTickerItems : [{ id: 'welcome-winners', text: '🏆 تابعوا إعلانات الفوز والهدايا في سهرة' }]).map((item, index) => (
+                  <span key={item.id || index} className="whitespace-nowrap text-[10px] text-white/90">{item.text}</span>
+                ))}
+              </div>
+            </div>
+            <Crown size={14} className="shrink-0 text-amber-200" />
+          </div>
+        </div>
+      </div>
+
       {/* mic seats */}
       <div className="relative shrink-0 px-3 md:px-8 pb-2">
         <div className="max-w-4xl mx-auto w-full">
