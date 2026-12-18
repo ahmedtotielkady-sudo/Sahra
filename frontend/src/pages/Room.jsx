@@ -967,24 +967,31 @@ export default function Room() {
         </div>
       </div>
 
-      {/* Room tools launcher */}
-      <div className="relative shrink-0 px-3 md:px-8 pb-2">
+      {/* Icon toolbar inspired by the supplied room reference */}
+      <div className="relative shrink-0 px-3 md:px-8 pb-3 pt-2 border-t border-white/[0.06] bg-[#10091d]/80">
         <div className="max-w-4xl mx-auto grid grid-cols-4 gap-2">
-          <button onClick={() => setShowGifts(true)} disabled={!settings.giftEnabled} className="press rounded-2xl border border-amber-300/20 bg-amber-400/10 py-2 text-center disabled:opacity-40">
-            <Gift size={17} className="mx-auto text-amber-200" /><span className="mt-1 block text-[9px] text-white/70">الهدايا</span>
+          <button onClick={() => setShowMembers(true)} className="press group rounded-2xl border border-violet-300/20 bg-gradient-to-b from-violet-500/20 to-violet-950/30 py-3 text-center shadow-lg shadow-violet-950/20">
+            <span className="mx-auto mb-1.5 grid h-9 w-9 place-items-center rounded-xl bg-violet-400/15 text-violet-200 ring-1 ring-violet-300/20"><Users size={21}/></span>
+            <span className="block text-[10px] font-bold text-white/85">الأعضاء</span>
+            <span className="block text-[9px] text-white/40">{listeners.length} متصل</span>
           </button>
-          <button onClick={() => setShowMembers(true)} className="press rounded-2xl border border-violet-300/20 bg-violet-500/10 py-2 text-center">
-            <Users size={17} className="mx-auto text-violet-200" /><span className="mt-1 block text-[9px] text-white/70">الأعضاء</span>
+          <button onClick={() => { if (settings.giftEnabled) setShowGifts(true) }} disabled={!settings.giftEnabled} className="press rounded-2xl border border-amber-300/20 bg-gradient-to-b from-amber-400/15 to-amber-950/25 py-3 text-center disabled:opacity-35">
+            <span className="mx-auto mb-1.5 grid h-9 w-9 place-items-center rounded-xl bg-amber-300/15 text-amber-200 ring-1 ring-amber-200/20"><Gift size={21}/></span>
+            <span className="block text-[10px] font-bold text-white/85">الهدايا</span>
+            <span className="block text-[9px] text-white/40">إرسال هدية</span>
           </button>
-          <button onClick={() => setBotOpen(true)} className="press rounded-2xl border border-cyan-300/20 bg-cyan-500/10 py-2 text-center">
-            <Bot size={17} className="mx-auto text-cyan-200" /><span className="mt-1 block text-[9px] text-white/70">مساعد سهرة</span>
+          <button onClick={() => setBotOpen(true)} className="press rounded-2xl border border-cyan-300/20 bg-gradient-to-b from-cyan-400/15 to-cyan-950/25 py-3 text-center">
+            <span className="mx-auto mb-1.5 grid h-9 w-9 place-items-center rounded-xl bg-cyan-300/15 text-cyan-200 ring-1 ring-cyan-200/20"><Bot size={21}/></span>
+            <span className="block text-[10px] font-bold text-white/85">مساعد سهرة</span>
+            <span className="block text-[9px] text-white/40">مساعدة الغرفة</span>
           </button>
-          <button onClick={() => setShowTools(true)} className="press rounded-2xl border border-amber-300/20 bg-violet-500/10 py-2 text-center">
-            <Settings2 size={17} className="mx-auto text-amber-200" /><span className="mt-1 block text-[9px] text-white/70">أدوات الغرفة</span>
+          <button onClick={() => setShowTools(true)} className="press rounded-2xl border border-fuchsia-300/20 bg-gradient-to-b from-fuchsia-500/20 to-violet-950/30 py-3 text-center">
+            <span className="mx-auto mb-1.5 grid h-9 w-9 place-items-center rounded-xl bg-fuchsia-400/15 text-fuchsia-200 ring-1 ring-fuchsia-200/20"><Settings2 size={21}/></span>
+            <span className="block text-[10px] font-bold text-white/85">أدوات الغرفة</span>
+            <span className="block text-[9px] text-white/40">إعدادات وتحكم</span>
           </button>
         </div>
       </div>
-
       {showTools && (
         <div className="fixed inset-0 z-40 bg-black/75 backdrop-blur-sm flex items-end md:items-center justify-center" style={{ height: 'var(--visual-height, 100dvh)' }} onClick={() => setShowTools(false)}>
           <div className="w-full md:max-w-lg panel rounded-t-3xl md:rounded-3xl p-5 max-h-[82vh] overflow-y-auto" onClick={(e) => e.stopPropagation()}>
