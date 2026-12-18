@@ -138,7 +138,7 @@ export default function Home() {
   }, [list, tab, favs, activity, query])
 
   const [showCreate, setShowCreate] = useState(false)
-  const [form, setForm] = useState({ name: '', topic: '', emoji: '🌙' })
+  const [form, setForm] = useState({ name: '', topic: '', emoji: '🌙', seats: 10 })
   const [saving, setSaving] = useState(false)
   const [err, setErr] = useState('')
 
@@ -159,7 +159,7 @@ export default function Home() {
           topic: form.topic.trim() || 'غرفة صوتية مفتوحة',
           emoji: form.emoji,
           code: String(100 + Math.floor(Math.random() * 900)),
-          seats: 8,
+          seats: Number(form.seats) || 10,
           hostId: user.id,
           hostName: displayName,
           isActive: true,
@@ -173,7 +173,7 @@ export default function Home() {
         ? res.id || (res.record && res.record.id)
         : res
       setShowCreate(false)
-      setForm({ name: '', topic: '', emoji: '🌙' })
+      setForm({ name: '', topic: '', emoji: '🌙', seats: 10 })
       if (newId && typeof newId === 'string') navigate('/room/' + newId)
     } catch (e) {
       setErr(e.message || 'تعذر إنشاء الغرفة')
@@ -425,7 +425,7 @@ export default function Home() {
               ))}
             </div>
 
-            {err && <p className="text-xs text-rose-300 mb-3">{err}</p>}
+            <label className="text-[11px] text-white/40 mb-1.5 block px-1">عدد المقاعد</label>\n            <div className="grid grid-cols-4 gap-2 mb-4">\n              {[10, 15, 20, 25].map((n) => (\n                <button key={n} onClick={() => setForm({ ...form, seats: n })} className={`press rounded-2xl py-2.5 text-[13px] font-bold border transition ${form.seats === n ? 'bg-violet-500/25 border-violet-400/60 text-white' : 'bg-white/5 border-white/10 text-white/55'}`}>{n}</button>\n              ))}\n            </div>\n\n            {err && <p className="text-xs text-rose-300 mb-3">{err}</p>}
 
             <button
               onClick={createRoom}
