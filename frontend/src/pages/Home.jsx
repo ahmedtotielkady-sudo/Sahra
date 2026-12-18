@@ -425,7 +425,14 @@ export default function Home() {
               ))}
             </div>
 
-            <label className="text-[11px] text-white/40 mb-1.5 block px-1">عدد المقاعد</label>\n            <div className="grid grid-cols-4 gap-2 mb-4">\n              {[10, 15, 20, 25].map((n) => (\n                <button key={n} onClick={() => setForm({ ...form, seats: n })} className={`press rounded-2xl py-2.5 text-[13px] font-bold border transition ${form.seats === n ? 'bg-violet-500/25 border-violet-400/60 text-white' : 'bg-white/5 border-white/10 text-white/55'}`}>{n}</button>\n              ))}\n            </div>\n\n            {err && <p className="text-xs text-rose-300 mb-3">{err}</p>}
+            <label className="text-[11px] text-white/40 mb-1.5 block px-1">عدد المقاعد</label>
+            <div className="grid grid-cols-4 gap-2 mb-4">
+              {[10, 15, 20, 25].map((n) => (
+                <button key={n} onClick={() => setForm({ ...form, seats: n })} className={`press rounded-2xl py-2.5 text-[13px] font-bold border transition ${form.seats === n ? 'bg-violet-500/25 border-violet-400/60 text-white' : 'bg-white/5 border-white/10 text-white/55'}`}>{n}</button>
+              ))}
+            </div>
+
+            {err && <p className="text-xs text-rose-300 mb-3">{err}</p>}
 
             <button
               onClick={createRoom}
