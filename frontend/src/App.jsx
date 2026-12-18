@@ -1,4 +1,4 @@
-import { useEffect, useRef } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { App as CapacitorApp } from '@capacitor/app'
 import { HashRouter, Routes, Route, NavLink, useLocation, useNavigate } from 'react-router-dom'
 import { Radio, Gamepad2, MessageSquare, Wallet, UserRound, ShieldCheck, Sparkles } from 'lucide-react'
@@ -57,16 +57,42 @@ function Shell() {
   const { pathname } = useLocation()
   const navigate = useNavigate()
   const lastPath = useRef(pathname)
+  const lastRootBackAt = useRef(0)
+  const [exitPrompt, setExitPrompt] = useState(false)
+  const [backHint, setBackHint] = useState(false)
 
-  // Android hardware back returns one React Router entry at a time.
+  // Android hardware back walks the navigation history. At the home screen,
+  // two quick presses ask before exiting instead of silently closing Sahra.
   useEffect(() => {
     let active = true
     let backListener
     CapacitorApp.addListener('backButton', () => {
       if (!active) return
       const index = window.history.state?.idx
-      if (typeof index === 'number' && index > 0) navigate(-1)
-      else if (pathname !== '/') navigate('/', { replace: true })
+      if (typeof index === 'number' && index > 0) {
+        lastRootBackAt.current = 0
+        setBackHint(false)
+        setExitPrompt(false)
+        navigate(-1)
+        return
+      }
+      if (pathname !== '/') {
+        lastRootBackAt.current = 0
+        setBackHint(false)
+        setExitPrompt(false)
+        navigate('/', { replace: true })
+        return
+      }
+      const now = Date.now()
+      if (now - lastRootBackAt.current <= 2200) {
+        lastRootBackAt.current = 0
+        setBackHint(false)
+        setExitPrompt(true)
+      } else {
+        lastRootBackAt.current = now
+        setBackHint(true)
+        setExitPrompt(false)
+      }
     }).then(listener => {
       if (active) backListener = listener
       else listener.remove()
@@ -76,6 +102,12 @@ function Shell() {
       backListener?.remove()
     }
   }, [navigate, pathname])
+
+  useEffect(() => {
+    if (!backHint) return
+    const timer = window.setTimeout(() => setBackHint(false), 2200)
+    return () => window.clearTimeout(timer)
+  }, [backHint])
 
   // full-screen pages own their whole viewport: no bottom bar, no sidebar chrome
   const isRoom = pathname.startsWith('/room')
@@ -92,6 +124,26 @@ function Shell() {
 
   return (
     <div className="h-full flex app-bg text-white overflow-hidden">
+      {backHint && (
+        <div className="fixed top-[calc(env(safe-area-inset-top,0px)+1rem)] left-1/2 -translate-x-1/2 z-[100] rounded-full border border-violet-300/25 bg-[#211438]/95 px-4 py-2 text-xs text-white shadow-xl" role="status">
+          اضغط رجوع مرة أخرى للخروج
+        </div>
+      )}
+      {exitPrompt && (
+        <div className="fixed inset-0 z-[110] bg-black/75 backdrop-blur-sm flex items-center justify-center p-5" role="dialog" aria-modal="true" aria-labelledby="sahra-exit-title">
+          <div className="w-full max-w-sm rounded-3xl border border-violet-300/25 bg-[#170e27] p-5 shadow-2xl text-center">
+            <div className="mx-auto mb-3 w-12 h-12 rounded-2xl bg-violet-500/15 grid place-items-center">
+              <Radio size={22} className="text-violet-200" />
+            </div>
+            <h2 id="sahra-exit-title" className="font-display text-lg font-bold">هل تريد الخروج من التطبيق؟</h2>
+            <p className="mt-2 text-xs text-white/50">يمكنك البقاء ومتابعة استخدام سهرة.</p>
+            <div className="mt-5 flex gap-2">
+              <button onClick={() => setExitPrompt(false)} className="flex-1 rounded-xl border border-white/15 bg-white/[0.06] py-3 text-sm">إلغاء</button>
+              <button onClick={() => { setExitPrompt(false); CapacitorApp.exitApp().catch(() => {}) }} className="flex-1 rounded-xl bg-gradient-to-l from-amber-300 to-amber-500 py-3 text-sm font-bold text-[#24152a]">خروج</button>
+            </div>
+          </div>
+        </div>
+      )}
       <aside className="hidden md:flex md:w-64 shrink-0 flex-col border-l border-white/[0.06] bg-black/30 px-4 pb-6 pt-[calc(env(safe-area-inset-top,0px)+1.25rem)]">
         <div className="flex items-center gap-3 px-2 pb-6">
           <div className="w-11 h-11 rounded-2xl bg-gradient-to-br from-amber-200 to-amber-600 grid place-items-center glow-gold">
