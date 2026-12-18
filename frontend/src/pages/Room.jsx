@@ -109,6 +109,7 @@ export default function Room() {
   const [showGifts, setShowGifts] = useState(false)
   const [showMembers, setShowMembers] = useState(false)
   const [showMenu, setShowMenu] = useState(false)
+  const [showTools, setShowTools] = useState(false)
   const [showEmoji, setShowEmoji] = useState(false)
   const [giftBusy, setGiftBusy] = useState('')
   const [copied, setCopied] = useState(false)
@@ -625,7 +626,7 @@ export default function Room() {
   return (
     <div
       className="sahra-room-scene flex-1 min-h-0 flex flex-col relative overflow-hidden"
-      style={room && (room.backgroundUrl || room.coverUrl) ? { backgroundImage: `linear-gradient(180deg, rgba(8,5,16,.58), rgba(8,5,16,.88)), url("${room.backgroundUrl || room.coverUrl}")` } : undefined}
+      style={room && (room.backgroundUrl || room.coverUrl || room.backgroundColor) ? { backgroundColor: room.backgroundColor || undefined, backgroundImage: room.backgroundUrl || room.coverUrl ? `linear-gradient(180deg, rgba(8,5,16,.58), rgba(8,5,16,.88)), url("${room.backgroundUrl || room.coverUrl}")` : undefined } : undefined}
     >
       <div className="pointer-events-none absolute inset-0 sahra-room-vignette" />
 
@@ -966,7 +967,7 @@ export default function Room() {
         </div>
       </div>
 
-      {/* Quick room actions */}
+      {/* Room tools launcher */}
       <div className="relative shrink-0 px-3 md:px-8 pb-2">
         <div className="max-w-4xl mx-auto grid grid-cols-4 gap-2">
           <button onClick={() => setShowGifts(true)} disabled={!settings.giftEnabled} className="press rounded-2xl border border-amber-300/20 bg-amber-400/10 py-2 text-center disabled:opacity-40">
@@ -978,11 +979,38 @@ export default function Room() {
           <button onClick={() => setBotOpen(true)} className="press rounded-2xl border border-cyan-300/20 bg-cyan-500/10 py-2 text-center">
             <Bot size={17} className="mx-auto text-cyan-200" /><span className="mt-1 block text-[9px] text-white/70">مساعد سهرة</span>
           </button>
-          <button onClick={() => setShowMenu((v) => !v)} className="press rounded-2xl border border-white/10 bg-white/[0.06] py-2 text-center">
-            <Settings2 size={17} className="mx-auto text-white/80" /><span className="mt-1 block text-[9px] text-white/70">الإعدادات</span>
+          <button onClick={() => setShowTools(true)} className="press rounded-2xl border border-amber-300/20 bg-violet-500/10 py-2 text-center">
+            <Settings2 size={17} className="mx-auto text-amber-200" /><span className="mt-1 block text-[9px] text-white/70">أدوات الغرفة</span>
           </button>
         </div>
       </div>
+
+      {showTools && (
+        <div className="fixed inset-0 z-40 bg-black/75 backdrop-blur-sm flex items-end md:items-center justify-center" style={{ height: 'var(--visual-height, 100dvh)' }} onClick={() => setShowTools(false)}>
+          <div className="w-full md:max-w-lg panel rounded-t-3xl md:rounded-3xl p-5 max-h-[82vh] overflow-y-auto" onClick={(e) => e.stopPropagation()}>
+            <div className="flex items-center justify-between mb-4">
+              <div><h3 className="font-display text-xl">أدوات الغرفة</h3><p className="text-[10px] text-white/40 mt-1">تحكم سريع في الغرفة ومقاعدها</p></div>
+              <button onClick={() => setShowTools(false)} className="w-9 h-9 rounded-full bg-white/[0.08] grid place-items-center"><X size={16}/></button>
+            </div>
+            <div className="grid grid-cols-2 gap-2">
+              <button onClick={() => { setShowTools(false); setShowMembers(true) }} className="rounded-2xl border border-violet-300/20 bg-violet-500/10 p-4 text-right"><Users className="text-violet-200 mb-2"/><b className="block text-sm">الأعضاء</b><span className="text-[10px] text-white/45">{listeners.length} متصل</span></button>
+              <button onClick={() => { setShowTools(false); openEdit() }} disabled={!canConfigure} className="rounded-2xl border border-amber-300/20 bg-amber-400/10 p-4 text-right disabled:opacity-40"><Settings2 className="text-amber-200 mb-2"/><b className="block text-sm">إعدادات الغرفة والمقاعد</b><span className="text-[10px] text-white/45">الاسم والإعلان والسعة</span></button>
+              <button onClick={() => { setShowTools(false); setShowGifts(true) }} disabled={!settings.giftEnabled} className="rounded-2xl border border-amber-300/20 bg-amber-400/10 p-4 text-right disabled:opacity-40"><Gift className="text-amber-200 mb-2"/><b className="block text-sm">الهدايا</b><span className="text-[10px] text-white/45">إرسال الهدايا المتاحة</span></button>
+              <button onClick={() => { setShowTools(false); setBotOpen(true) }} className="rounded-2xl border border-cyan-300/20 bg-cyan-500/10 p-4 text-right"><Bot className="text-cyan-200 mb-2"/><b className="block text-sm">مساعد سهرة</b><span className="text-[10px] text-white/45">المساعدة والردود المحلية</span></button>
+              {canManage && <button onClick={async () => { const ok = await patchRoom({ chatLocked: !room.chatLocked }); if (ok) setShowTools(false) }} disabled={saving} className="rounded-2xl border border-white/10 bg-white/[0.05] p-4 text-right"><VolumeX className="text-violet-200 mb-2"/><b className="block text-sm">{room.chatLocked ? 'فتح الكتابة للجميع' : 'قفل الكتابة'}</b><span className="text-[10px] text-white/45">التحكم في الدردشة</span></button>}
+              {canManage && <button onClick={async () => { const ok = await patchRoom({ luckyNumberEnabled: !room.luckyNumberEnabled }); if (ok) setShowTools(false) }} disabled={saving} className="rounded-2xl border border-white/10 bg-white/[0.05] p-4 text-right"><span className="text-2xl block mb-1">🎲</span><b className="block text-sm">رقم الحظ</b><span className="text-[10px] text-white/45">{room.luckyNumberEnabled ? 'مفعّل — اضغط للإيقاف' : 'متوقف — اضغط للتفعيل'}</span></button>}
+              {canManage && <button onClick={async () => { const ok = await patchRoom({ freeMode: !room.freeMode }); if (ok) setShowTools(false) }} disabled={saving} className="rounded-2xl border border-white/10 bg-white/[0.05] p-4 text-right"><span className="text-2xl block mb-1">🪑</span><b className="block text-sm">الوضع المجاني</b><span className="text-[10px] text-white/45">{room.freeMode ? 'مفعّل — اضغط للإيقاف' : 'متوقف — اضغط للتفعيل'}</span></button>}
+            </div>
+            {canManage && <div className="mt-4 rounded-2xl border border-white/10 bg-white/[0.04] p-3">
+              <p className="text-xs font-bold mb-3">خلفية الغرفة</p>
+              <div className="grid grid-cols-4 gap-2">
+                {['#160d2b','#21113b','#101827','#2a1630'].map((color) => <button key={color} onClick={async () => { const ok = await patchRoom({ backgroundColor: color, backgroundUrl: '', coverUrl: '' }); if (ok) setShowTools(false) }} className="h-10 rounded-xl border border-white/20" style={{ backgroundColor: color }} aria-label={'اختيار الخلفية '+color}/>)}
+              </div>
+              <p className="text-[9px] text-white/35 mt-2">يتم حفظ الخلفية للغرفة وتظهر للأعضاء.</p>
+            </div>}
+          </div>
+        </div>
+      )}
 
       {/* composer */}
       <div className="relative shrink-0 px-3 md:px-8 pt-2 pb-[calc(env(safe-area-inset-bottom,0px)+0.6rem)] border-t border-white/[0.06] bg-[#0a0613]/80 backdrop-blur-xl">
