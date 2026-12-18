@@ -211,7 +211,8 @@ export default function Room() {
   }, [messages, botAvailable, botConfig.features.autoReply, botConfig.displayName, isHost, room && room.id, room && room.chatLocked, closed, id])
 
 
-  const capacity = Number(room && room.seats) || 10\n  const compactSeats = capacity > 12
+  const capacity = Number(room && room.seats) || 10
+  const compactSeats = capacity > 12
 
   const seats = useMemo(() => {
     const out = []
