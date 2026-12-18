@@ -770,7 +770,7 @@ export default function Room() {
       )}
 
       {/* Room activity ticker */}
-      <div className="relative shrink-0 px-3 md:px-8 pb-2">
+      <div className="relative shrink-0 px-3 md:px-8 pb-3">
         <div className="max-w-4xl mx-auto w-full overflow-hidden rounded-full border border-fuchsia-300/20 bg-gradient-to-l from-violet-950/95 via-[#241044] to-fuchsia-950/90 shadow-lg">
           <div className="flex items-center gap-2 px-3 py-2">
             <span className="shrink-0 rounded-full bg-amber-300/15 px-2 py-1 text-[9px] font-bold text-amber-200">مباشر</span>
@@ -799,12 +799,12 @@ export default function Room() {
               </span>
             )}
           </div>
-          <div className="grid grid-cols-4 gap-x-2 gap-y-4 sahra-seat-grid">
+          <div className="grid grid-cols-4 gap-x-2 gap-y-5 sahra-seat-grid">
             {seats.map((s) =>
               s.empty ? (
                 <div key={s.key} className="text-center">
-                  <div className="mx-auto w-[4.2rem] h-[4.2rem] rounded-full border border-white/20 bg-black/35 backdrop-blur-md grid place-items-center shadow-lg sahra-seat-empty">
-                    <Armchair size={27} className="text-white/80" />
+                  <div className="mx-auto w-[4.35rem] h-[4.35rem] rounded-full border border-white/25 bg-black/40 backdrop-blur-md grid place-items-center shadow-lg sahra-seat-empty">
+                    <Armchair size={29} className="text-white/85" />
                   </div>
                   <p className="text-[10px] text-white/65 mt-1.5">No.{Number(String(s.key).replace('e','')) + 1}</p>
                 </div>
@@ -814,7 +814,7 @@ export default function Room() {
                   onClick={() => canManage && s.userId !== user.id && setSeatSheet(s)}
                   className={`text-center sahra-seat ${canManage && s.userId !== user.id ? 'press' : 'cursor-default'}`}
                 >
-                  <div className="relative mx-auto w-[4.2rem] h-[4.2rem]">
+                  <div className="relative mx-auto w-[4.35rem] h-[4.35rem]">
                     <div
                       className={`w-full h-full rounded-full overflow-hidden grid place-items-center border-2 shadow-xl backdrop-blur-md ${
                         s.host
@@ -968,31 +968,16 @@ export default function Room() {
         </div>
       </div>
 
-      {/* Icon toolbar inspired by the supplied room reference */}
-      <div className="relative shrink-0 px-3 md:px-8 pb-3 pt-2 border-t border-white/[0.06] bg-[#10091d]/80">
+      {/* Migo-style room action bar: one compact row, no duplicate docks */}
+      <div className="relative z-20 shrink-0 px-3 md:px-8 pt-2 pb-2 border-t border-white/10 bg-[#090611]/90 backdrop-blur-xl">
         <div className="max-w-4xl mx-auto grid grid-cols-4 gap-2">
-          <button onClick={() => setShowMembers(true)} className="press group rounded-2xl border border-violet-300/20 bg-gradient-to-b from-violet-500/20 to-violet-950/30 py-3 text-center shadow-lg shadow-violet-950/20">
-            <span className="mx-auto mb-1.5 grid h-9 w-9 place-items-center rounded-xl bg-violet-400/15 text-violet-200 ring-1 ring-violet-300/20"><Users size={21}/></span>
-            <span className="block text-[10px] font-bold text-white/85">الأعضاء</span>
-            <span className="block text-[9px] text-white/40">{listeners.length} متصل</span>
-          </button>
-          <button onClick={() => { if (settings.giftEnabled) setShowGifts(true) }} disabled={!settings.giftEnabled} className="press rounded-2xl border border-amber-300/20 bg-gradient-to-b from-amber-400/15 to-amber-950/25 py-3 text-center disabled:opacity-35">
-            <span className="mx-auto mb-1.5 grid h-9 w-9 place-items-center rounded-xl bg-amber-300/15 text-amber-200 ring-1 ring-amber-200/20"><Gift size={21}/></span>
-            <span className="block text-[10px] font-bold text-white/85">الهدايا</span>
-            <span className="block text-[9px] text-white/40">إرسال هدية</span>
-          </button>
-          <button onClick={() => setBotOpen(true)} className="press rounded-2xl border border-cyan-300/20 bg-gradient-to-b from-cyan-400/15 to-cyan-950/25 py-3 text-center">
-            <span className="mx-auto mb-1.5 grid h-9 w-9 place-items-center rounded-xl bg-cyan-300/15 text-cyan-200 ring-1 ring-cyan-200/20"><Bot size={21}/></span>
-            <span className="block text-[10px] font-bold text-white/85">مساعد سهرة</span>
-            <span className="block text-[9px] text-white/40">مساعدة الغرفة</span>
-          </button>
-          <button onClick={() => setShowTools(true)} className="press rounded-2xl border border-fuchsia-300/20 bg-gradient-to-b from-fuchsia-500/20 to-violet-950/30 py-3 text-center">
-            <span className="mx-auto mb-1.5 grid h-9 w-9 place-items-center rounded-xl bg-fuchsia-400/15 text-fuchsia-200 ring-1 ring-fuchsia-200/20"><Settings2 size={21}/></span>
-            <span className="block text-[10px] font-bold text-white/85">أدوات الغرفة</span>
-            <span className="block text-[9px] text-white/40">إعدادات وتحكم</span>
-          </button>
+          <button onClick={() => setShowMembers(true)} className="press rounded-2xl border border-violet-300/25 bg-gradient-to-b from-violet-500/25 to-violet-950/40 py-2.5 grid place-items-center gap-1 text-violet-100"><Users size={23}/><span className="text-[10px] font-bold">الأعضاء</span><span className="text-[9px] text-white/45">{listeners.length} متصل</span></button>
+          <button onClick={() => { if (settings.giftEnabled) setShowGifts(true) }} disabled={!settings.giftEnabled} className="press rounded-2xl border border-amber-300/25 bg-gradient-to-b from-amber-400/20 to-amber-950/35 py-2.5 grid place-items-center gap-1 text-amber-100 disabled:opacity-40"><Gift size={23}/><span className="text-[10px] font-bold">الهدايا</span><span className="text-[9px] text-white/45">إرسال هدية</span></button>
+          <button onClick={() => setBotOpen(true)} className="press rounded-2xl border border-cyan-300/25 bg-gradient-to-b from-cyan-400/20 to-cyan-950/35 py-2.5 grid place-items-center gap-1 text-cyan-100"><Bot size={23}/><span className="text-[10px] font-bold">مساعد سهرة</span><span className="text-[9px] text-white/45">مساعدة</span></button>
+          <button onClick={() => setShowTools(true)} className="press rounded-2xl border border-fuchsia-300/25 bg-gradient-to-b from-fuchsia-500/20 to-violet-950/40 py-2.5 grid place-items-center gap-1 text-fuchsia-100"><Settings2 size={23}/><span className="text-[10px] font-bold">أدوات الغرفة</span><span className="text-[9px] text-white/45">إعدادات وتحكم</span></button>
         </div>
       </div>
+
       {showTools && (
         <div className="fixed inset-0 z-40 bg-black/75 backdrop-blur-sm flex items-end md:items-center justify-center" style={{ height: 'var(--visual-height, 100dvh)' }} onClick={() => setShowTools(false)}>
           <div className="w-full md:max-w-lg panel rounded-t-3xl md:rounded-3xl p-5 max-h-[82vh] overflow-y-auto" onClick={(e) => e.stopPropagation()}>
@@ -1019,16 +1004,6 @@ export default function Room() {
           </div>
         </div>
       )}
-
-      {/* quick room actions inspired by the reference room UI */}
-      <div className="relative z-20 shrink-0 px-3 pt-2 pb-1 border-t border-white/10 bg-[#090611]/90 backdrop-blur-xl">
-        <div className="max-w-4xl mx-auto grid grid-cols-4 gap-2">
-          <button onClick={() => setShowGifts(true)} className="press rounded-2xl border border-amber-300/25 bg-gradient-to-b from-amber-400/20 to-amber-900/20 py-2.5 grid place-items-center gap-1 text-amber-100"><GiftIcon size={22}/><span className="text-[10px] font-bold">الهدايا</span></button>
-          <button onClick={() => setShowTools(true)} className="press rounded-2xl border border-cyan-300/25 bg-gradient-to-b from-cyan-400/15 to-blue-900/20 py-2.5 grid place-items-center gap-1 text-cyan-100"><Gamepad2 size={22}/><span className="text-[10px] font-bold">الألعاب</span></button>
-          <button onClick={() => { scrollRef.current?.scrollTo({ top: scrollRef.current.scrollHeight, behavior: 'smooth' }); messageInputRef.current?.focus() }} className="press rounded-2xl border border-fuchsia-300/25 bg-gradient-to-b from-fuchsia-400/20 to-purple-900/20 py-2.5 grid place-items-center gap-1 text-fuchsia-100"><MessageCircle size={22}/><span className="text-[10px] font-bold">الدردشة</span></button>
-          <button onClick={() => setShowMembers(true)} className="press rounded-2xl border border-violet-300/25 bg-gradient-to-b from-violet-400/20 to-indigo-900/20 py-2.5 grid place-items-center gap-1 text-violet-100"><Users size={22}/><span className="text-[10px] font-bold">الأعضاء</span></button>
-        </div>
-      </div>
 
       {/* composer */}
       <div className="relative shrink-0 px-3 md:px-8 pt-2 pb-[calc(env(safe-area-inset-bottom,0px)+0.6rem)] border-t border-white/[0.06] bg-[#0a0613]/80 backdrop-blur-xl">
