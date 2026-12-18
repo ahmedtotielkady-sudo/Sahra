@@ -3,7 +3,7 @@ import { useNavigate, useParams } from 'react-router-dom'
 import {
   ArrowRight, Mic, MicOff, Send, Gift, X, Loader2, Play, Pause, Trash2, Radio,
   Crown, Square, MoreVertical, Smile, Fingerprint, LogOut, Link2, Check, Pencil, Users,
-  ShieldBan, VolumeX, Volume2, Settings2, PlayCircle, UserX, Megaphone, Bot,
+  ShieldBan, VolumeX, Volume2, Settings2, PlayCircle, UserX, Megaphone, Bot, Armchair, Gamepad2, MessageCircle, Gift as GiftIcon,
 } from 'lucide-react'
 import { auth } from '../lib/auth'
 import { db } from '../lib/db'
@@ -102,6 +102,7 @@ export default function Room() {
 
   const [listeners, setListeners] = useState([])
   const [text, setText] = useState('')
+  const messageInputRef = useRef(null)
   const [sending, setSending] = useState(false)
   const [recording, setRecording] = useState(false)
   const [uploading, setUploading] = useState(false)
@@ -798,14 +799,14 @@ export default function Room() {
               </span>
             )}
           </div>
-          <div className={`grid ${compactSeats ? 'grid-cols-5 gap-x-1.5 gap-y-3' : 'grid-cols-4 gap-x-2 gap-y-4'} sahra-seat-grid`}>
+          <div className="grid grid-cols-4 gap-x-2 gap-y-4 sahra-seat-grid">
             {seats.map((s) =>
               s.empty ? (
                 <div key={s.key} className="text-center">
-                  <div className={`mx-auto ${compactSeats ? 'w-10 h-10' : 'w-[4.4rem] h-[4.4rem]'} rounded-full border border-dashed border-white/20 bg-white/[0.07] backdrop-blur-md grid place-items-center sahra-seat-empty`}>
-                    <MicOff size={17} className="text-white/20" />
+                  <div className="mx-auto w-[4.2rem] h-[4.2rem] rounded-full border border-white/20 bg-black/35 backdrop-blur-md grid place-items-center shadow-lg sahra-seat-empty">
+                    <Armchair size={27} className="text-white/80" />
                   </div>
-                  <p className="text-[10px] text-white/45 mt-1.5">مقعد متاح</p>
+                  <p className="text-[10px] text-white/65 mt-1.5">No.{Number(String(s.key).replace('e','')) + 1}</p>
                 </div>
               ) : (
                 <button
@@ -813,7 +814,7 @@ export default function Room() {
                   onClick={() => canManage && s.userId !== user.id && setSeatSheet(s)}
                   className={`text-center sahra-seat ${canManage && s.userId !== user.id ? 'press' : 'cursor-default'}`}
                 >
-                  <div className={`relative mx-auto ${compactSeats ? 'w-10 h-10' : 'w-[4.4rem] h-[4.4rem]'}`}>
+                  <div className="relative mx-auto w-[4.2rem] h-[4.2rem]">
                     <div
                       className={`w-full h-full rounded-full overflow-hidden grid place-items-center border-2 shadow-xl backdrop-blur-md ${
                         s.host
@@ -1019,6 +1020,16 @@ export default function Room() {
         </div>
       )}
 
+      {/* quick room actions inspired by the reference room UI */}
+      <div className="relative z-20 shrink-0 px-3 pt-2 pb-1 border-t border-white/10 bg-[#090611]/90 backdrop-blur-xl">
+        <div className="max-w-4xl mx-auto grid grid-cols-4 gap-2">
+          <button onClick={() => setShowGifts(true)} className="press rounded-2xl border border-amber-300/25 bg-gradient-to-b from-amber-400/20 to-amber-900/20 py-2.5 grid place-items-center gap-1 text-amber-100"><GiftIcon size={22}/><span className="text-[10px] font-bold">الهدايا</span></button>
+          <button onClick={() => setShowTools(true)} className="press rounded-2xl border border-cyan-300/25 bg-gradient-to-b from-cyan-400/15 to-blue-900/20 py-2.5 grid place-items-center gap-1 text-cyan-100"><Gamepad2 size={22}/><span className="text-[10px] font-bold">الألعاب</span></button>
+          <button onClick={() => { scrollRef.current?.scrollTo({ top: scrollRef.current.scrollHeight, behavior: 'smooth' }); messageInputRef.current?.focus() }} className="press rounded-2xl border border-fuchsia-300/25 bg-gradient-to-b from-fuchsia-400/20 to-purple-900/20 py-2.5 grid place-items-center gap-1 text-fuchsia-100"><MessageCircle size={22}/><span className="text-[10px] font-bold">الدردشة</span></button>
+          <button onClick={() => setShowMembers(true)} className="press rounded-2xl border border-violet-300/25 bg-gradient-to-b from-violet-400/20 to-indigo-900/20 py-2.5 grid place-items-center gap-1 text-violet-100"><Users size={22}/><span className="text-[10px] font-bold">الأعضاء</span></button>
+        </div>
+      </div>
+
       {/* composer */}
       <div className="relative shrink-0 px-3 md:px-8 pt-2 pb-[calc(env(safe-area-inset-bottom,0px)+0.6rem)] border-t border-white/[0.06] bg-[#0a0613]/80 backdrop-blur-xl">
         <div className="max-w-4xl mx-auto w-full">
@@ -1092,6 +1103,7 @@ export default function Room() {
 
               {localMicOpen && <span className="text-[10px] text-rose-300 px-1 whitespace-nowrap">الميكروفون مفتوح محليًا</span>}
               <input
+                ref={messageInputRef}
                 value={text}
                 onChange={(e) => setText(e.target.value)}
                 onKeyDown={(e) => {
