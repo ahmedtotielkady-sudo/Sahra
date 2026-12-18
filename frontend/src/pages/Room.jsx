@@ -128,7 +128,42 @@ export default function Room() {
   const recRef = useRef(null)
   const localMicRef = useRef(null)
   const [localMicOpen, setLocalMicOpen] = useState(false)
+  const [isSpeaking, setIsSpeaking] = useState(false)
   useEffect(() => { setBotConfig(getRoomBotConfig(id)); setBotOpen(false) }, [id])
+  useEffect(() => {
+    if (!localMicOpen || !localMicRef.current) { setIsSpeaking(false); return }
+    const AudioContextClass = window.AudioContext || window.webkitAudioContext
+    if (!AudioContextClass) return
+    const context = new AudioContextClass()
+    const analyser = context.createAnalyser()
+    analyser.fftSize = 512
+    const source = context.createMediaStreamSource(localMicRef.current)
+    source.connect(analyser)
+    const samples = new Uint8Array(analyser.fftSize)
+    let frame = 0
+    let active = true
+    const detect = () => {
+      if (!active) return
+      analyser.getByteTimeDomainData(samples)
+      let energy = 0
+      for (let i = 0; i < samples.length; i++) {
+        const value = (samples[i] - 128) / 128
+        energy += value * value
+      }
+      setIsSpeaking(Math.sqrt(energy / samples.length) > 0.035)
+      frame = window.requestAnimationFrame(detect)
+    }
+    detect()
+    return () => {
+      active = false
+      window.cancelAnimationFrame(frame)
+      source.disconnect()
+      analyser.disconnect()
+      context.close().catch(() => {})
+      setIsSpeaking(false)
+    }
+  }, [localMicOpen])
+
   const scrollRef = useRef(null)
   const autoReplyTimer = useRef(null)
   const lastAutoReplyId = useRef(null)
@@ -804,7 +839,7 @@ export default function Room() {
                     <div
                       className={`w-full h-full rounded-full overflow-hidden grid place-items-center border-2 shadow-xl backdrop-blur-md ${
                         s.host
-                          ? 'border-amber-300/80 bg-amber-400/[0.20] animate-pulse-ring sahra-seat-host'
+                          ? `border-amber-300/80 bg-amber-400/[0.20] sahra-seat-host ${s.userId === user?.id && localMicOpen && isSpeaking ? 'animate-pulse-ring' : ''}`
                           : 'border-white/25 bg-white/[0.12] sahra-seat-member'
                       }`}
                     >
@@ -822,6 +857,8 @@ export default function Room() {
                     <span className="absolute -bottom-0.5 -left-0.5 w-5 h-5 rounded-full bg-[#120c22] border border-white/10 grid place-items-center">
                       {s.userId && mutedIds.includes(s.userId) ? (
                         <VolumeX size={10} className="text-rose-300" />
+                      ) : s.userId === user?.id ? (
+                        localMicOpen ? <Mic size={10} className={isSpeaking ? 'text-emerald-300' : 'text-amber-300'} /> : <MicOff size={10} className="text-rose-400" />
                       ) : (
                         <Mic size={10} className={s.host ? 'text-amber-300' : 'text-emerald-300'} />
                       )}
@@ -832,17 +869,6 @@ export default function Room() {
               )
             )}
           </div>
-        </div>
-      </div>
-
-      {/* automatic room bot status */}
-      <div className="relative z-10 shrink-0 px-3 md:px-8 pb-1">
-        <div className="max-w-4xl mx-auto w-full flex items-center gap-2 rounded-xl bg-violet-500/[.07] border border-violet-300/15 px-3 py-2">
-          <Bot size={14} className="text-violet-200"/>
-          <span className="flex-1 text-[10px] text-white/55">{botAvailable && botConfig.features.autoReply ? 'روبوت سهرة يرد تلقائيًا عند تأخر رد الأعضاء' : 'الرد التلقائي متوقف'}</span>
-          <button onClick={() => { try { const next = setRoomBotConfig(id, { features: { ...botConfig.features, autoReply: !botConfig.features.autoReply } }); setBotConfig(next) } catch (e) { setErr(e.message || 'تعذر تحديث إعداد الروبوت') } }} className="text-[10px] rounded-full px-2.5 py-1 bg-white/10 border border-white/10">
-            {botConfig.features.autoReply ? 'إيقاف' : 'تشغيل'}
-          </button>
         </div>
       </div>
 
@@ -947,7 +973,7 @@ export default function Room() {
               <button onClick={() => { setShowTools(false); setShowMembers(true) }} className="rounded-2xl border border-violet-300/20 bg-violet-500/10 p-4 text-right"><Users className="text-violet-200 mb-2"/><b className="block text-sm">الأعضاء</b><span className="text-[10px] text-white/45">{listeners.length} متصل</span></button>
               <button onClick={() => { setShowTools(false); openEdit() }} disabled={!canConfigure} className="rounded-2xl border border-amber-300/20 bg-amber-400/10 p-4 text-right disabled:opacity-40"><Settings2 className="text-amber-200 mb-2"/><b className="block text-sm">إعدادات الغرفة والمقاعد</b><span className="text-[10px] text-white/45">الاسم والإعلان والسعة</span></button>
               <button onClick={() => { setShowTools(false); setShowGifts(true) }} disabled={!settings.giftEnabled} className="rounded-2xl border border-amber-300/20 bg-amber-400/10 p-4 text-right disabled:opacity-40"><Gift className="text-amber-200 mb-2"/><b className="block text-sm">الهدايا</b><span className="text-[10px] text-white/45">إرسال الهدايا المتاحة</span></button>
-              <button onClick={() => { setShowTools(false); setBotOpen(true) }} className="rounded-2xl border border-cyan-300/20 bg-cyan-500/10 p-4 text-right"><Bot className="text-cyan-200 mb-2"/><b className="block text-sm">مساعد سهرة</b><span className="text-[10px] text-white/45">المساعدة والردود المحلية</span></button>
+              <button onClick={() => { try { const next = setRoomBotConfig(id, { enabled: !botConfig.enabled, features: { ...botConfig.features, autoReply: !botConfig.features.autoReply } }); setBotConfig(next) } catch (e) { setErr(e.message || 'تعذر تحديث إعداد الروبوت') } }} className="rounded-2xl border border-cyan-300/20 bg-cyan-500/10 p-4 text-right"><Bot className="text-cyan-200 mb-2"/><b className="block text-sm">روبوت سهرة</b><span className="text-[10px] text-white/45">{botConfig.enabled && botConfig.features.autoReply ? 'مفعّل — اضغط للإيقاف' : 'متوقف — اضغط للتفعيل'}</span></button>
               {canManage && <button onClick={async () => { const ok = await patchRoom({ chatLocked: !room.chatLocked }); if (ok) setShowTools(false) }} disabled={saving} className="rounded-2xl border border-white/10 bg-white/[0.05] p-4 text-right"><VolumeX className="text-violet-200 mb-2"/><b className="block text-sm">{room.chatLocked ? 'فتح الكتابة للجميع' : 'قفل الكتابة'}</b><span className="text-[10px] text-white/45">التحكم في الدردشة</span></button>}
               {canManage && <button onClick={async () => { const ok = await patchRoom({ luckyNumberEnabled: !room.luckyNumberEnabled }); if (ok) setShowTools(false) }} disabled={saving} className="rounded-2xl border border-white/10 bg-white/[0.05] p-4 text-right"><span className="text-2xl block mb-1">🎲</span><b className="block text-sm">رقم الحظ</b><span className="text-[10px] text-white/45">{room.luckyNumberEnabled ? 'مفعّل — اضغط للإيقاف' : 'متوقف — اضغط للتفعيل'}</span></button>}
               {canManage && <button onClick={async () => { const ok = await patchRoom({ freeMode: !room.freeMode }); if (ok) setShowTools(false) }} disabled={saving} className="rounded-2xl border border-white/10 bg-white/[0.05] p-4 text-right"><span className="text-2xl block mb-1">🪑</span><b className="block text-sm">الوضع المجاني</b><span className="text-[10px] text-white/45">{room.freeMode ? 'مفعّل — اضغط للإيقاف' : 'متوقف — اضغط للتفعيل'}</span></button>}
@@ -1035,6 +1061,15 @@ export default function Room() {
                 <Gift size={17} />
               </button>
               <button
+                onClick={toggleLocalMicrophone}
+                disabled={uploading || isMuted || (room && room.chatLocked && !canManage)}
+                className={localMicOpen ? "press w-10 h-10 rounded-full border bg-rose-500/20 border-rose-400/50 text-rose-300 grid place-items-center shrink-0" : "press w-10 h-10 rounded-full border bg-violet-500/20 border-violet-300/30 text-violet-100 grid place-items-center shrink-0"}
+                aria-label={localMicOpen ? "إغلاق الميكروفون" : "فتح الميكروفون"}
+                title={localMicOpen ? "الميكروفون مفتوح — اضغط للإغلاق" : "اضغط لفتح الميكروفون"}
+              >
+                {localMicOpen ? <MicOff size={17} /> : <Mic size={17} />}
+              </button>
+              <button
                 onClick={() => setShowEmoji((v) => !v)}
                 className="press w-10 h-10 rounded-full bg-white/[0.06] border border-white/10 grid place-items-center text-white/60 shrink-0"
                 aria-label="رموز"
@@ -1042,7 +1077,6 @@ export default function Room() {
                 <Smile size={17} />
               </button>
 
-              {localMicOpen && <span className="text-[10px] text-rose-300 px-1 whitespace-nowrap">الميكروفون مفتوح محليًا</span>}
               <input
                 ref={messageInputRef}
                 value={text}
@@ -1054,35 +1088,15 @@ export default function Room() {
                 className="field flex-1 !py-2.5 !rounded-full text-[13px]"
               />
 
-              {localMicOpen ? (
-                <button
-                  onClick={toggleLocalMicrophone}
-                  className="press w-10 h-10 rounded-full bg-rose-500 border border-rose-300/50 grid place-items-center shrink-0 animate-pulse"
-                  aria-label="إغلاق الميكروفون"
-                  title="الميكروفون مفتوح على هذا الجهاز — اضغط للإغلاق"
-                >
-                  <MicOff size={17} />
-                </button>
-              ) : text.trim() ? (
-                <button
-                  onClick={sendText}
-                  disabled={sending}
-                  className="press w-10 h-10 rounded-full btn-primary grid place-items-center shrink-0"
-                  aria-label="إرسال"
-                >
-                  {sending ? <Loader2 size={16} className="animate-spin" /> : <Send size={16} />}
-                </button>
-              ) : (
-                <button
-                  onClick={toggleLocalMicrophone}
-                  disabled={uploading}
-                  className="press w-10 h-10 rounded-full bg-gradient-to-br from-violet-400 to-fuchsia-600 grid place-items-center shrink-0 glow-violet"
-                  aria-label="فتح الميكروفون"
-                  title="اضغط لطلب إذن الميكروفون وفتحه، واضغط مرة أخرى لإغلاقه"
-                >
-                  {uploading ? <Loader2 size={16} className="animate-spin" /> : <Mic size={17} />}
-                </button>
-              )}
+              <button
+                onClick={sendText}
+                disabled={sending || !text.trim()}
+                className="press w-10 h-10 rounded-full btn-primary grid place-items-center shrink-0 disabled:opacity-40"
+                aria-label="إرسال رسالة"
+                title="إرسال رسالة نصية"
+              >
+                {sending ? <Loader2 size={16} className="animate-spin" /> : <Send size={16} />}
+              </button>
             </div>
           )}
         </div>
