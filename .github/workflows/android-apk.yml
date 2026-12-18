@@ -6,6 +6,7 @@ on:
     branches:
       - migration/sahra-independent-backend
       - feature/sahra-fully-local
+      - work/sahra-local-preserve-design
     paths:
       - 'frontend/**'
       - 'backend/**'
