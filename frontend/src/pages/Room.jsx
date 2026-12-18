@@ -1,9 +1,9 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { useNavigate, useParams } from 'react-router-dom'
 import {
-  ArrowRight, Mic, MicOff, Send, Gift, X, Loader2, Play, Pause, Trash2, Radio,
+  Mic, MicOff, Send, Gift, X, Loader2, Play, Pause, Trash2, Radio,
   Crown, Square, MoreVertical, Smile, Fingerprint, LogOut, Link2, Check, Pencil, Users,
-  ShieldBan, VolumeX, Volume2, Settings2, PlayCircle, UserX, Megaphone, Bot, Armchair, Gamepad2, MessageCircle, Gift as GiftIcon,
+  ShieldBan, VolumeX, Volume2, Settings2, PlayCircle, UserX, Bot, Armchair, Gamepad2, MessageCircle, Gift as GiftIcon,
 } from 'lucide-react'
 import { auth } from '../lib/auth'
 import { db } from '../lib/db'
@@ -14,7 +14,6 @@ import {
   useAuthUser, useMyProfile, useSettings, useWallet, useRooms, roleOf, APP_GROUP, fmt,
   roomCode, clockOf, initialsOf,
 } from '../hooks/useApp'
-import TopBar from '../components/TopBar'
 import { getAiControl, getRoomBotConfig, setRoomBotConfig, answerAppQuestion, isAiAvailable, isAutoReplyCandidate, speakLocal } from '../lib/sahra-ai'
 
 const EMOJIS = ['😀', '😂', '🥰', '😍', '🔥', '👍', '❤️', '🌹', '🎉', '👑', '🎤', '🌙']
@@ -626,26 +625,13 @@ export default function Room() {
 
   return (
     <div
-      className="sahra-room-scene flex-1 min-h-0 flex flex-col relative overflow-hidden"
+      className="sahra-room-scene flex-1 min-h-0 h-full flex flex-col relative overflow-hidden"
       style={room && (room.backgroundUrl || room.coverUrl || room.backgroundColor) ? { backgroundColor: room.backgroundColor || undefined, backgroundImage: room.backgroundUrl || room.coverUrl ? `linear-gradient(180deg, rgba(8,5,16,.58), rgba(8,5,16,.88)), url("${room.backgroundUrl || room.coverUrl}")` : undefined } : undefined}
     >
       <div className="pointer-events-none absolute inset-0 sahra-room-vignette" />
 
-      <header className="relative shrink-0 px-3 md:px-8 pt-[calc(env(safe-area-inset-top,0px)+0.6rem)] pb-2 z-20">
+      <header className="relative shrink-0 px-3 md:px-8 pt-[calc(env(safe-area-inset-top,0px)+0.25rem)] pb-1 z-20">
         <div className="max-w-4xl mx-auto w-full">
-          <div className="flex items-center gap-2 mb-3">
-            <button
-              onClick={() => navigate('/')}
-              className="press w-9 h-9 rounded-full bg-white/[0.07] border border-white/10 grid place-items-center shrink-0"
-              aria-label="رجوع"
-            >
-              <ArrowRight size={17} />
-            </button>
-            <div className="flex-1 min-w-0">
-              <TopBar user={user} profile={profile} balance={balance} role={role} compact />
-            </div>
-          </div>
-
           <div className="rounded-3xl panel px-3 py-2.5 flex items-center gap-2.5">
             <span className="w-8 h-8 rounded-full bg-violet-500/25 grid place-items-center shrink-0 text-base">
               {(room && room.emoji) || '🎙️'}
@@ -768,23 +754,6 @@ export default function Room() {
           </div>
         </div>
       )}
-
-      {/* Room activity ticker */}
-      <div className="relative shrink-0 px-3 md:px-8 pb-3">
-        <div className="max-w-4xl mx-auto w-full overflow-hidden rounded-full border border-fuchsia-300/20 bg-gradient-to-l from-violet-950/95 via-[#241044] to-fuchsia-950/90 shadow-lg">
-          <div className="flex items-center gap-2 px-3 py-2">
-            <span className="shrink-0 rounded-full bg-amber-300/15 px-2 py-1 text-[9px] font-bold text-amber-200">مباشر</span>
-            <div className="min-w-0 flex-1 overflow-hidden">
-              <div className="room-ticker-track flex w-max items-center gap-10">
-                {(roomTickerItems.length ? roomTickerItems : [{ id: 'welcome', text: `🌙 أهلاً بيكم في ${room.name || 'غرفة سهرة'} — نورتوا الغرفة` }]).map((item, index) => (
-                  <span key={item.id || index} className="whitespace-nowrap text-[10px] text-white/90">{item.text}</span>
-                ))}
-              </div>
-            </div>
-            <Megaphone size={13} className="shrink-0 text-fuchsia-200" />
-          </div>
-        </div>
-      </div>
 
       {/* mic seats */}
       <div className="relative shrink-0 px-3 md:px-8 pb-2">
@@ -968,16 +937,6 @@ export default function Room() {
         </div>
       </div>
 
-      {/* Migo-style room action bar: one compact row, no duplicate docks */}
-      <div className="relative z-20 shrink-0 px-3 md:px-8 pt-2 pb-2 border-t border-white/10 bg-[#090611]/90 backdrop-blur-xl">
-        <div className="max-w-4xl mx-auto grid grid-cols-4 gap-2">
-          <button onClick={() => setShowMembers(true)} className="press rounded-2xl border border-violet-300/25 bg-gradient-to-b from-violet-500/25 to-violet-950/40 py-2.5 grid place-items-center gap-1 text-violet-100"><Users size={23}/><span className="text-[10px] font-bold">الأعضاء</span><span className="text-[9px] text-white/45">{listeners.length} متصل</span></button>
-          <button onClick={() => { if (settings.giftEnabled) setShowGifts(true) }} disabled={!settings.giftEnabled} className="press rounded-2xl border border-amber-300/25 bg-gradient-to-b from-amber-400/20 to-amber-950/35 py-2.5 grid place-items-center gap-1 text-amber-100 disabled:opacity-40"><Gift size={23}/><span className="text-[10px] font-bold">الهدايا</span><span className="text-[9px] text-white/45">إرسال هدية</span></button>
-          <button onClick={() => setBotOpen(true)} className="press rounded-2xl border border-cyan-300/25 bg-gradient-to-b from-cyan-400/20 to-cyan-950/35 py-2.5 grid place-items-center gap-1 text-cyan-100"><Bot size={23}/><span className="text-[10px] font-bold">مساعد سهرة</span><span className="text-[9px] text-white/45">مساعدة</span></button>
-          <button onClick={() => setShowTools(true)} className="press rounded-2xl border border-fuchsia-300/25 bg-gradient-to-b from-fuchsia-500/20 to-violet-950/40 py-2.5 grid place-items-center gap-1 text-fuchsia-100"><Settings2 size={23}/><span className="text-[10px] font-bold">أدوات الغرفة</span><span className="text-[9px] text-white/45">إعدادات وتحكم</span></button>
-        </div>
-      </div>
-
       {showTools && (
         <div className="fixed inset-0 z-40 bg-black/75 backdrop-blur-sm flex items-end md:items-center justify-center" style={{ height: 'var(--visual-height, 100dvh)' }} onClick={() => setShowTools(false)}>
           <div className="w-full md:max-w-lg panel rounded-t-3xl md:rounded-3xl p-5 max-h-[82vh] overflow-y-auto" onClick={(e) => e.stopPropagation()}>
@@ -1006,7 +965,7 @@ export default function Room() {
       )}
 
       {/* composer */}
-      <div className="relative shrink-0 px-3 md:px-8 pt-2 pb-[calc(env(safe-area-inset-bottom,0px)+0.6rem)] border-t border-white/[0.06] bg-[#0a0613]/80 backdrop-blur-xl">
+      <div className="relative shrink-0 px-2 md:px-8 pt-2 pb-[calc(env(safe-area-inset-bottom,0px)+0.35rem)] border-t border-white/[0.06] bg-[#0a0613]/80 backdrop-blur-xl">
         <div className="max-w-4xl mx-auto w-full">
           {err && (
             <div className="mb-2 flex items-center justify-between gap-2 rounded-xl bg-rose-500/[0.15] border border-rose-400/25 px-3 py-2 text-[11px] text-rose-200">
@@ -1060,6 +1019,14 @@ export default function Room() {
             </div>
           ) : (
             <div className="flex items-center gap-1.5">
+              <button
+                onClick={() => setShowTools(true)}
+                className="press w-10 h-10 rounded-full bg-violet-500/20 border border-violet-300/30 grid place-items-center text-violet-100 shrink-0"
+                aria-label="قائمة الغرفة"
+                title="الأعضاء والمساعد وأدوات الغرفة"
+              >
+                <span className="grid grid-cols-2 gap-0.5"><i className="w-1.5 h-1.5 rounded-sm bg-current"/><i className="w-1.5 h-1.5 rounded-sm bg-current"/><i className="w-1.5 h-1.5 rounded-sm bg-current"/><i className="w-1.5 h-1.5 rounded-sm bg-current"/></span>
+              </button>
               <button
                 onClick={() => setShowGifts(true)}
                 disabled={!settings.giftEnabled}
