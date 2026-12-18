@@ -1,0 +1,182 @@
+import mongoose from 'mongoose';
+import { z } from 'zod';
+
+const COLLECTIONS = new Set(['gifts', 'messages', 'packages', 'profiles', 'requests', 'rooms', 'settings']);
+const MAX_DOC_BYTES = 48 * 1024;
+const forbiddenKeys = new Set(['__proto__', 'prototype', 'constructor', 'password', 'passwordHash', 'token', 'secret', 'balance', 'coins', 'walletBalance', 'role', 'isOwner', 'isAdmin']);
+
+const recordSchema = new mongoose.Schema({
+  collection: { type: String, required: true },
+  ownerId: { type: mongoose.Schema.Types.ObjectId, required: true },
+  docId: { type: String, required: true, maxlength: 160 },
+  data: { type: mongoose.Schema.Types.Mixed, required: true },
+  expiresAt: { type: Date, default: null }
+}, { timestamps: true, versionKey: false, strict: 'throw' });
+recordSchema.index({ collection: 1, ownerId: 1, docId: 1 }, { unique: true });
+// Room IDs are used by shared-room and LiveKit routes, so they must be globally unique.
+recordSchema.index({ collection: 1, docId: 1 }, { unique: true, partialFilterExpression: { collection: 'rooms' } });
+recordSchema.index({ collection: 1, ownerId: 1, 'data.roomId': 1, createdAt: -1 });
+recordSchema.index({ expiresAt: 1 }, { expireAfterSeconds: 0, sparse: true });
+const Record = mongoose.models.SahraRecord || mongoose.model('SahraRecord', recordSchema);
+
+const roomAccessSchema = new mongoose.Schema({
+  roomId: { type: String, required: true, maxlength: 160 },
+  ownerId: { type: mongoose.Schema.Types.ObjectId, required: true },
+  memberIds: [{ type: mongoose.Schema.Types.ObjectId }]
+}, { timestamps: true, versionKey: false });
+roomAccessSchema.index({ roomId: 1 }, { unique: true });
+roomAccessSchema.index({ memberIds: 1 });
+const RoomAccess = mongoose.models.SahraRoomAccess || mongoose.model('SahraRoomAccess', roomAccessSchema);
+
+const memberSchema = z.object({ userId: z.string().regex(/^[a-f0-9]{24}$/i) }).strict();
+const roomMessageSchema = z.object({ text: z.string().trim().min(1).max(2000) }).strict();
+
+export async function roomPermission(roomId, userId) {
+  const room = await Record.findOne({ collection: 'rooms', docId: roomId }).lean();
+  if (!room) return { allowed: false, room: null, owner: false };
+  if (String(room.ownerId) === String(userId)) return { allowed: true, room, owner: true };
+  const access = await RoomAccess.exists({ roomId, ownerId: room.ownerId, memberIds: userId });
+  return { allowed: Boolean(access), room, owner: false };
+}
+
+const writeSchema = z.object({
+  id: z.string().trim().min(1).max(160).optional(),
+  data: z.record(z.string(), z.unknown()),
+  expiresAt: z.string().datetime().optional()
+}).strict();
+
+export function validateData(data) {
+  const json = JSON.stringify(data);
+  if (!json || Buffer.byteLength(json, 'utf8') > MAX_DOC_BYTES) {
+    const err = new Error('DOCUMENT_TOO_LARGE'); err.status = 413; throw err;
+  }
+  const inspect = value => {
+    if (!value || typeof value !== 'object') return;
+    for (const [key, child] of Object.entries(value)) {
+      if (forbiddenKeys.has(key)) { const err = new Error('FORBIDDEN_FIELD'); err.status = 400; throw err; }
+      inspect(child);
+    }
+  };
+  inspect(data);
+  return JSON.parse(json);
+}
+
+function collectionFrom(req, res) {
+  const name = req.params.collection;
+  if (!COLLECTIONS.has(name)) { res.status(404).json({ error: 'COLLECTION_NOT_FOUND' }); return null; }
+  return name;
+}
+
+export function mountDataRoutes(app, { requireAuth }) {
+  // Shared room reads are granted only to the room owner or explicitly added members.
+  app.get('/api/rooms/:roomId/shared', requireAuth, async (req, res, next) => {
+    try {
+      const permission = await roomPermission(req.params.roomId, req.claims.sub);
+      if (!permission.allowed) return res.status(404).json({ error: 'ROOM_NOT_FOUND' });
+      res.json({ id: permission.room.docId, data: permission.room.data, owner: permission.owner });
+    } catch (e) { next(e); }
+  });
+
+  app.post('/api/rooms/:roomId/members', requireAuth, async (req, res, next) => {
+    try {
+      const permission = await roomPermission(req.params.roomId, req.claims.sub);
+      if (!permission.room || !permission.owner) return res.status(404).json({ error: 'ROOM_NOT_FOUND' });
+      const { userId } = memberSchema.parse(req.body);
+      if (userId === String(req.claims.sub)) return res.status(400).json({ error: 'OWNER_IS_ALREADY_MEMBER' });
+      const access = await RoomAccess.findOneAndUpdate(
+        { roomId: req.params.roomId, ownerId: req.claims.sub },
+        { $setOnInsert: { ownerId: req.claims.sub }, $addToSet: { memberIds: new mongoose.Types.ObjectId(userId) } },
+        { upsert: true, new: true, runValidators: true }
+      ).lean();
+      if (String(access.ownerId) !== String(req.claims.sub)) return res.status(404).json({ error: 'ROOM_NOT_FOUND' });
+      res.json({ roomId: req.params.roomId, memberCount: access.memberIds.length });
+    } catch (e) { next(e); }
+  });
+
+  app.delete('/api/rooms/:roomId/members/:userId', requireAuth, async (req, res, next) => {
+    try {
+      const permission = await roomPermission(req.params.roomId, req.claims.sub);
+      if (!permission.room || !permission.owner) return res.status(404).json({ error: 'ROOM_NOT_FOUND' });
+      const parsed = memberSchema.parse({ userId: req.params.userId });
+      await RoomAccess.updateOne(
+        { roomId: req.params.roomId, ownerId: req.claims.sub },
+        { $pull: { memberIds: new mongoose.Types.ObjectId(parsed.userId) } }
+      );
+      res.json({ removed: true });
+    } catch (e) { next(e); }
+  });
+
+  app.get('/api/rooms/:roomId/messages', requireAuth, async (req, res, next) => {
+    try {
+      const permission = await roomPermission(req.params.roomId, req.claims.sub);
+      if (!permission.allowed) return res.status(404).json({ error: 'ROOM_NOT_FOUND' });
+      const limit = Math.min(Math.max(Number(req.query.limit) || 50, 1), 100);
+      const rows = await Record.find({
+        collection: 'messages', ownerId: permission.room.ownerId, 'data.roomId': req.params.roomId
+      }).sort({ createdAt: -1, _id: -1 }).limit(limit).lean();
+      res.json({ items: rows.reverse().map(row => ({ id: row.docId, data: row.data, createdAt: row.createdAt })) });
+    } catch (e) { next(e); }
+  });
+
+  app.post('/api/rooms/:roomId/messages', requireAuth, async (req, res, next) => {
+    try {
+      const permission = await roomPermission(req.params.roomId, req.claims.sub);
+      if (!permission.allowed) return res.status(404).json({ error: 'ROOM_NOT_FOUND' });
+      const { text } = roomMessageSchema.parse(req.body);
+      const record = await Record.create({
+        collection: 'messages', ownerId: permission.room.ownerId,
+        docId: new mongoose.Types.ObjectId().toString(),
+        data: { roomId: req.params.roomId, senderId: req.claims.sub, text }
+      });
+      res.status(201).json({ id: record.docId, data: record.data, createdAt: record.createdAt });
+    } catch (e) { next(e); }
+  });
+  app.post('/api/data/:collection', requireAuth, async (req, res, next) => {
+    try {
+      const collection = collectionFrom(req, res); if (!collection) return;
+      const parsed = writeSchema.parse(req.body);
+      const data = validateData(parsed.data);
+      const docId = parsed.id || new mongoose.Types.ObjectId().toString();
+      const record = await Record.create({
+        collection, ownerId: req.claims.sub, docId, data,
+        expiresAt: parsed.expiresAt ? new Date(parsed.expiresAt) : null
+      });
+      res.status(201).json({ id: record.docId, data: record.data, createdAt: record.createdAt });
+    } catch (e) { if (e?.code === 11000) return res.status(409).json({ error: 'ID_ALREADY_EXISTS' }); next(e); }
+  });
+
+  app.get('/api/data/:collection', requireAuth, async (req, res, next) => {
+    try {
+      const collection = collectionFrom(req, res); if (!collection) return;
+      const limit = Math.min(Math.max(Number(req.query.limit) || 50, 1), 100);
+      const filter = { collection, ownerId: req.claims.sub, ...(req.query.id ? { docId: String(req.query.id).slice(0,160) } : {}) };
+      const rows = await Record.find(filter).sort({ createdAt: -1, _id: -1 }).limit(limit).lean();
+      res.json({ items: rows.map(row => ({ id: row.docId, data: row.data, createdAt: row.createdAt, updatedAt: row.updatedAt })) });
+    } catch (e) { next(e); }
+  });
+
+  app.patch('/api/data/:collection/:id', requireAuth, async (req, res, next) => {
+    try {
+      const collection = collectionFrom(req, res); if (!collection) return;
+      const body = z.object({ data: z.record(z.string(), z.unknown()) }).strict().parse(req.body);
+      const patch = validateData(body.data);
+      const record = await Record.findOne({ collection, ownerId: req.claims.sub, docId: req.params.id }).lean();
+      if (!record) return res.status(404).json({ error: 'NOT_FOUND' });
+      const merged = validateData({ ...record.data, ...patch });
+      const updated = await Record.findOneAndUpdate(
+        { _id: record._id, collection, ownerId: req.claims.sub },
+        { $set: { data: merged } }, { new: true }
+      ).lean();
+      res.json({ id: updated.docId, data: updated.data, updatedAt: updated.updatedAt });
+    } catch (e) { next(e); }
+  });
+
+  app.delete('/api/data/:collection/:id', requireAuth, async (req, res, next) => {
+    try {
+      const collection = collectionFrom(req, res); if (!collection) return;
+      const result = await Record.deleteOne({ collection, ownerId: req.claims.sub, docId: req.params.id });
+      if (!result.deletedCount) return res.status(404).json({ error: 'NOT_FOUND' });
+      res.json({ deleted: true });
+    } catch (e) { next(e); }
+  });
+}

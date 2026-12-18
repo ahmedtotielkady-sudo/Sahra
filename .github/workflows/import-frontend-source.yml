@@ -2,13 +2,23 @@ name: Import Sahra frontend source
 
 on:
   workflow_dispatch:
+  push:
+    branches:
+      - migration/sahra-independent-backend
+    paths:
+      - '.github/workflows/import-frontend-source.yml'
+      - 'Sahra-frontend-source-import.zip'
+  pull_request:
+    branches:
+      - main
+    types: [opened, synchronize, reopened]
 
 permissions:
   contents: write
 
 jobs:
   import-and-build:
-    if: github.ref == 'refs/heads/migration/sahra-independent-backend'
+    if: (github.event_name == 'pull_request' && github.event.pull_request.head.ref == 'migration/sahra-independent-backend') || github.ref == 'refs/heads/migration/sahra-independent-backend'
     runs-on: ubuntu-latest
     steps:
       - name: Checkout migration branch
@@ -17,41 +27,54 @@ jobs:
           ref: migration/sahra-independent-backend
           token: ${{ secrets.GITHUB_TOKEN }}
 
-      - name: Set up Node.js
-        uses: actions/setup-node@v4
-        with:
-          node-version: 22
-
       - name: Extract uploaded source archive
         shell: bash
         run: |
           set -euo pipefail
           ARCHIVE="Sahra-frontend-source-import.zip"
-          test -f "$ARCHIVE"
+          test -s "$ARCHIVE"
           mkdir -p /tmp/sahra-frontend-import
           unzip -q "$ARCHIVE" -d /tmp/sahra-frontend-import
-          ROOT="/tmp/sahra-frontend-import/Sahra-frontend-source-import"
+          ROOT="$(find /tmp/sahra-frontend-import -type f -path '*/src/App.jsx' -print -quit | sed 's#/src/App.jsx$##')"
+          test -n "$ROOT"
           test -f "$ROOT/package.json"
-          test -f "$ROOT/src/App.jsx"
           mkdir -p frontend
           cp -a "$ROOT"/. frontend/
           rm -f frontend/.env
-          echo "Imported $(find frontend -type f | wc -l) frontend files"
+          rm -rf frontend/node_modules frontend/dist frontend/android
+          echo "Imported source root: $ROOT"
+          echo "Imported source files: $(find frontend -type f | wc -l)"
 
-      - name: Install dependencies and build
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: Install and build frontend
         working-directory: frontend
         run: |
-          npm ci
+          set -euo pipefail
+          if [ -f package-lock.json ]; then
+            npm ci
+          else
+            npm install --no-audit --no-fund
+          fi
           npm run build
+
+      - name: Remove generated files after build
+        run: |
+          rm -rf frontend/node_modules frontend/dist
+          test ! -e frontend/node_modules
+          test ! -e frontend/dist
 
       - name: Commit extracted frontend
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add frontend
+          git add -A frontend
           if git diff --cached --quiet; then
-            echo "No frontend changes to commit"
+            echo "No frontend source changes to commit"
           else
-            git commit -m "chore(frontend): import Sahra source archive"
+            git commit -m "chore(frontend): import Sahra source and verify web build"
             git push origin HEAD:migration/sahra-independent-backend
           fi

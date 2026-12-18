@@ -1,0 +1,166 @@
+{
+  "collections": {
+    "settings": {
+      "create": { "by": "owner" },
+      "update": [
+        {
+          "by": "owner",
+          "fields": [
+            "appName",
+            "tagline",
+            "announcement",
+            "topupNote",
+            "payWallet",
+            "payName",
+            "payChannel",
+            "allowRoomCreation",
+            "giftEnabled",
+            "minTopup"
+          ]
+        }
+      ],
+      "delete": [{ "by": "owner" }]
+    },
+    "gifts": {
+      "create": { "by": "owner" },
+      "update": [
+        {
+          "by": "owner",
+          "fields": ["name", "emoji", "price", "active"]
+        }
+      ],
+      "delete": [{ "by": "owner" }]
+    },
+    "packages": {
+      "create": { "by": "owner" },
+      "update": [
+        {
+          "by": "owner",
+          "fields": ["name", "coins", "price", "bonus", "sortOrder", "active"]
+        }
+      ],
+      "delete": [{ "by": "owner" }]
+    },
+    "profiles": {
+      "create": { "by": "signed-in", "require": { "userId": "$caller" } },
+      "update": [
+        {
+          "by": "creator",
+          "fields": ["name", "avatarUrl", "phone", "walletNumber", "country", "countryLocked"]
+        },
+        {
+          "by": "owner",
+          "fields": [
+            "role",
+            "banned",
+            "name",
+            "avatarUrl",
+            "phone",
+            "walletNumber",
+            "country",
+            "countryLocked"
+          ]
+        }
+      ],
+      "delete": [{ "by": "owner" }]
+    },
+    "agencies": {
+      "create": { "by": "signed-in", "require": { "ownerId": "$caller", "status": "pending" } },
+      "update": [
+        {
+          "by": "creator",
+          "fields": ["name", "about", "city", "contactPhone", "logoUrl"]
+        },
+        {
+          "by": "owner",
+          "fields": [
+            "name",
+            "about",
+            "city",
+            "contactPhone",
+            "logoUrl",
+            "status",
+            "code",
+            "ownerId",
+            "ownerName",
+            "decidedAt",
+            "decidedBy"
+          ]
+        }
+      ],
+      "delete": [
+        { "by": "creator" },
+        { "by": "owner" }
+      ]
+    },
+    "requests": {
+      "create": { "by": "signed-in", "require": { "status": "pending", "userId": "$caller" } },
+      "update": [
+        { "by": "owner", "fields": ["status", "decidedAt", "decidedBy"] }
+      ],
+      "delete": [{ "by": "owner" }],
+      "freeze": { "status": { "in": ["approved", "rejected"] } }
+    },
+    "rooms": {
+      "create": { "by": "signed-in", "require": { "hostId": "$caller", "isActive": true } },
+      "update": [
+        {
+          "by": "creator",
+          "fields": [
+            "name",
+            "topic",
+            "emoji",
+            "notice",
+            "seats",
+            "isActive",
+            "chatLocked",
+            "mutedIds",
+            "kickedIds",
+            "code",
+            "imageUrl"
+          ]
+        },
+        {
+          "by": "owner",
+          "fields": [
+            "name",
+            "topic",
+            "emoji",
+            "notice",
+            "seats",
+            "isActive",
+            "chatLocked",
+            "mutedIds",
+            "kickedIds",
+            "code",
+            "imageUrl",
+            "hostId",
+            "hostName"
+          ]
+        }
+      ],
+      "delete": [
+        { "by": "creator" },
+        { "by": "owner" }
+      ]
+    },
+    "wallet": {
+      "create": { "by": "signed-in" },
+      "update": [
+        { "by": "owner", "fields": ["note", "kind", "amount", "userId"] }
+      ],
+      "delete": [{ "by": "owner" }]
+    },
+    "messages": {
+      "create": { "by": "signed-in", "require": { "userId": "$caller" } },
+      "update": [
+        { "by": "anyone", "fields": ["hidden"] },
+        { "by": "creator", "fields": ["text", "hidden"] }
+      ],
+      "delete": [
+        { "by": "creator" },
+        { "by": "owner" }
+      ]
+    }
+  }
+}
