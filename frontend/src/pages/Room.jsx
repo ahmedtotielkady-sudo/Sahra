@@ -18,6 +18,7 @@ import TopBar from '../components/TopBar'
 
 const EMOJIS = ['😀', '😂', '🥰', '😍', '🔥', '👍', '❤️', '🌹', '🎉', '👑', '🎤', '🌙']
 const ROOM_EMOJIS = ['🌙', '🎼', '🎧', '🎮', '💬', '👑', '🎤', '🔥', '🌸', '⚽']
+const ROOM_CAPACITIES = [10, 15, 20, 25]
 
 function VoiceBubble({ url, mine }) {
   const ref = useRef(null)
@@ -141,7 +142,9 @@ export default function Room() {
   const banned = !!profile?.banned
   const closed = room && room.isActive === false
 
-  const capacity = Number(room && room.seats) || 8
+  const capacity = Number(room && room.seats) || 10
+  const compactSeats = capacity > 12
+  const seatAvatarSize = compactSeats ? 'w-10 h-10' : 'w-14 h-14'
 
   const seats = useMemo(() => {
     const out = []
@@ -398,7 +401,7 @@ export default function Room() {
       topic: room.topic || '',
       emoji: room.emoji || '🌙',
       notice: room.notice || '',
-      seats: Number(room.seats) || 8,
+      seats: ROOM_CAPACITIES.includes(Number(room.seats)) ? Number(room.seats) : 10,
     })
     setShowMenu(false)
     setShowEdit(true)
@@ -414,7 +417,7 @@ export default function Room() {
       topic: edit.topic.trim(),
       emoji: edit.emoji,
       notice: (edit.notice || '').trim(),
-      seats: Number(edit.seats) || 8,
+      seats: ROOM_CAPACITIES.includes(Number(edit.seats)) ? Number(edit.seats) : 10,
     })
     if (ok) setShowEdit(false)
   }
@@ -642,11 +645,11 @@ export default function Room() {
               </span>
             )}
           </div>
-          <div className="grid grid-cols-4 gap-x-1.5 gap-y-2.5">
+          <div className={`grid ${compactSeats ? "grid-cols-5 gap-x-1 gap-y-2" : "grid-cols-4 gap-x-1.5 gap-y-2.5"}`}>
             {seats.map((s) =>
               s.empty ? (
                 <div key={s.key} className="text-center">
-                  <div className="mx-auto w-14 h-14 rounded-full border-2 border-dashed border-white/10 bg-white/[0.02] grid place-items-center">
+                  <div className={`mx-auto ${seatAvatarSize} rounded-full border-2 border-dashed border-white/10 bg-white/[0.02] grid place-items-center`}>
                     <MicOff size={17} className="text-white/20" />
                   </div>
                   <p className="text-[9.5px] text-white/25 mt-1">مقعد متاح</p>
@@ -657,9 +660,9 @@ export default function Room() {
                   onClick={() => canManage && s.userId !== user.id && setSeatSheet(s)}
                   className={`text-center ${canManage && s.userId !== user.id ? 'press' : 'cursor-default'}`}
                 >
-                  <div className="relative mx-auto w-14 h-14">
+                  <div className={`relative mx-auto ${seatAvatarSize}`}>
                     <div
-                      className={`w-14 h-14 rounded-full overflow-hidden grid place-items-center border-2 ${
+                      className={`${seatAvatarSize} rounded-full overflow-hidden grid place-items-center border-2 ${
                         s.host
                           ? 'border-amber-300/70 bg-amber-400/[0.15] animate-pulse-ring'
                           : 'border-violet-400/40 bg-white/[0.08]'
@@ -1019,19 +1022,20 @@ export default function Room() {
               maxLength={160}
             />
 
-            <label className="text-[11px] text-white/40 mb-1.5 block px-1">عدد المقاعد</label>
-            <div className="flex gap-2 mb-4">
-              {[4, 6, 8, 12].map((n) => (
+            <label className="text-[11px] text-white/40 mb-1.5 block px-1">سعة الغرفة</label>
+            <div className="grid grid-cols-4 gap-2 mb-4">
+              {ROOM_CAPACITIES.map((n) => (
                 <button
                   key={n}
+                  type="button"
                   onClick={() => setEdit({ ...edit, seats: n })}
-                  className={`press flex-1 rounded-2xl py-2.5 text-[13px] font-bold border transition ${
+                  className={`press rounded-2xl py-2.5 text-[12px] font-bold border transition ${
                     Number(edit.seats) === n
                       ? 'bg-violet-500/25 border-violet-400/60 text-white'
                       : 'bg-white/5 border-white/10 text-white/55'
                   }`}
                 >
-                  {n}
+                  {n} مقعد
                 </button>
               ))}
             </div>
