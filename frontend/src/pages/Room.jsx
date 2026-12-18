@@ -800,7 +800,7 @@ export default function Room() {
             {seats.map((s) =>
               s.empty ? (
                 <div key={s.key} className="text-center">
-                  <div className="mx-auto ${compactSeats ? 'w-10 h-10' : 'w-[4.4rem] h-[4.4rem]'} rounded-full border border-dashed border-white/20 bg-white/[0.07] backdrop-blur-md grid place-items-center sahra-seat-empty">
+                  <div className={`mx-auto ${compactSeats ? 'w-10 h-10' : 'w-[4.4rem] h-[4.4rem]'} rounded-full border border-dashed border-white/20 bg-white/[0.07] backdrop-blur-md grid place-items-center sahra-seat-empty`}>
                     <MicOff size={17} className="text-white/20" />
                   </div>
                   <p className="text-[10px] text-white/45 mt-1.5">مقعد متاح</p>
