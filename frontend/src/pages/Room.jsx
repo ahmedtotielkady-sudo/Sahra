@@ -114,7 +114,7 @@ export default function Room() {
   const [copied, setCopied] = useState(false)
   const [seatSheet, setSeatSheet] = useState(null)
   const [showEdit, setShowEdit] = useState(false)
-  const [edit, setEdit] = useState({ name: '', topic: '', emoji: '🌙' })
+  const [edit, setEdit] = useState({ name: '', topic: '', emoji: '🌙', seats: 10 })
   const [saving, setSaving] = useState(false)
   const [botOpen, setBotOpen] = useState(false)
   const [botQuestion, setBotQuestion] = useState('')
@@ -211,7 +211,7 @@ export default function Room() {
   }, [messages, botAvailable, botConfig.features.autoReply, botConfig.displayName, isHost, room && room.id, room && room.chatLocked, closed, id])
 
 
-  const capacity = Number(room && room.seats) || 8
+  const capacity = Number(room && room.seats) || 10\n  const compactSeats = capacity > 12
 
   const seats = useMemo(() => {
     const out = []
@@ -532,7 +532,7 @@ export default function Room() {
       topic: room.topic || '',
       emoji: room.emoji || '🌙',
       notice: room.notice || '',
-      seats: Number(room.seats) || 8,
+      seats: Number(room.seats) || 10,
     })
     setShowMenu(false)
     setShowEdit(true)
@@ -548,7 +548,7 @@ export default function Room() {
       topic: edit.topic.trim(),
       emoji: edit.emoji,
       notice: (edit.notice || '').trim(),
-      seats: Number(edit.seats) || 8,
+      seats: [10, 15, 20, 25].includes(Number(edit.seats)) ? Number(edit.seats) : 10,
     })
     if (ok) setShowEdit(false)
   }
@@ -796,11 +796,11 @@ export default function Room() {
               </span>
             )}
           </div>
-          <div className="grid grid-cols-4 gap-x-2 gap-y-4 sahra-seat-grid">
+          <div className={`grid ${compactSeats ? 'grid-cols-5 gap-x-1.5 gap-y-3' : 'grid-cols-4 gap-x-2 gap-y-4'} sahra-seat-grid`}>
             {seats.map((s) =>
               s.empty ? (
                 <div key={s.key} className="text-center">
-                  <div className="mx-auto w-[4.4rem] h-[4.4rem] rounded-full border border-dashed border-white/20 bg-white/[0.07] backdrop-blur-md grid place-items-center sahra-seat-empty">
+                  <div className="mx-auto ${compactSeats ? 'w-10 h-10' : 'w-[4.4rem] h-[4.4rem]'} rounded-full border border-dashed border-white/20 bg-white/[0.07] backdrop-blur-md grid place-items-center sahra-seat-empty">
                     <MicOff size={17} className="text-white/20" />
                   </div>
                   <p className="text-[10px] text-white/45 mt-1.5">مقعد متاح</p>
@@ -811,7 +811,7 @@ export default function Room() {
                   onClick={() => canManage && s.userId !== user.id && setSeatSheet(s)}
                   className={`text-center sahra-seat ${canManage && s.userId !== user.id ? 'press' : 'cursor-default'}`}
                 >
-                  <div className="relative mx-auto w-[4.4rem] h-[4.4rem]">
+                  <div className={`relative mx-auto ${compactSeats ? 'w-10 h-10' : 'w-[4.4rem] h-[4.4rem]'}`}>
                     <div
                       className={`w-full h-full rounded-full overflow-hidden grid place-items-center border-2 shadow-xl backdrop-blur-md ${
                         s.host
@@ -1244,7 +1244,7 @@ export default function Room() {
 
             <label className="text-[11px] text-white/40 mb-1.5 block px-1">عدد المقاعد</label>
             <div className="flex gap-2 mb-4">
-              {[4, 6, 8, 12].map((n) => (
+              {[10, 15, 20, 25].map((n) => (
                 <button
                   key={n}
                   onClick={() => setEdit({ ...edit, seats: n })}
