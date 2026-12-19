@@ -1,4 +1,4 @@
-import { useEffect, useRef } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { App as CapacitorApp } from '@capacitor/app'
 import { HashRouter, Routes, Route, NavLink, useLocation, useNavigate } from 'react-router-dom'
 import { Radio, Gamepad2, MessageSquare, Wallet, UserRound, ShieldCheck, Sparkles } from 'lucide-react'
@@ -57,25 +57,6 @@ function Shell() {
   const { pathname } = useLocation()
   const navigate = useNavigate()
   const lastPath = useRef(pathname)
-
-  // Android hardware back returns one React Router entry at a time.
-  useEffect(() => {
-    let active = true
-    let backListener
-    CapacitorApp.addListener('backButton', () => {
-      if (!active) return
-      const index = window.history.state?.idx
-      if (typeof index === 'number' && index > 0) navigate(-1)
-      else if (pathname !== '/') navigate('/', { replace: true })
-    }).then(listener => {
-      if (active) backListener = listener
-      else listener.remove()
-    }).catch(() => {})
-    return () => {
-      active = false
-      backListener?.remove()
-    }
-  }, [navigate, pathname])
 
   // full-screen pages own their whole viewport: no bottom bar, no sidebar chrome
   const isRoom = pathname.startsWith('/room')
@@ -206,6 +187,66 @@ function Shell() {
   )
 }
 
+
+function BackNavigation() {
+  const { pathname } = useLocation()
+  const navigate = useNavigate()
+  const pathnameRef = useRef(pathname)
+  const lastBackAt = useRef(0)
+  const [showHint, setShowHint] = useState(false)
+  const [showExit, setShowExit] = useState(false)
+
+  useEffect(() => { pathnameRef.current = pathname }, [pathname])
+
+  useEffect(() => {
+    let disposed = false
+    let listener
+    const handleBack = () => {
+      const currentPath = pathnameRef.current
+      const historyIndex = window.history.state?.idx
+      if (typeof historyIndex === 'number' && historyIndex > 0 && currentPath !== '/') {
+        lastBackAt.current = 0
+        setShowHint(false)
+        setShowExit(false)
+        navigate(-1)
+        return
+      }
+      if (currentPath !== '/') {
+        lastBackAt.current = 0
+        setShowHint(false)
+        setShowExit(false)
+        navigate('/', { replace: true })
+        return
+      }
+      const now = Date.now()
+      if (now - lastBackAt.current <= 2200) {
+        lastBackAt.current = 0
+        setShowHint(false)
+        setShowExit(true)
+      } else {
+        lastBackAt.current = now
+        setShowHint(true)
+      }
+    }
+    CapacitorApp.addListener('backButton', handleBack).then(value => {
+      if (disposed) value.remove()
+      else listener = value
+    }).catch(() => {})
+    return () => { disposed = true; listener?.remove() }
+  }, [navigate])
+
+  useEffect(() => {
+    if (!showHint) return
+    const timer = window.setTimeout(() => setShowHint(false), 2200)
+    return () => window.clearTimeout(timer)
+  }, [showHint])
+
+  return <>
+    {showHint && <div className="fixed top-[calc(env(safe-area-inset-top,0px)+1rem)] left-1/2 -translate-x-1/2 z-[200] rounded-full border border-violet-300/25 bg-[#211438]/95 px-4 py-2 text-xs text-white shadow-xl" role="status">اضغط رجوع مرة أخرى للخروج</div>}
+    {showExit && <div className="fixed inset-0 z-[210] bg-black/80 backdrop-blur-sm flex items-center justify-center p-5" role="dialog" aria-modal="true"><div className="w-full max-w-sm rounded-3xl border border-violet-300/25 bg-[#170e27] p-5 text-center"><h2 className="text-lg font-bold">هل تريد الخروج من تطبيق سهرة؟</h2><div className="mt-5 flex gap-2"><button onClick={() => setShowExit(false)} className="flex-1 rounded-xl border border-white/15 py-3">إلغاء</button><button onClick={() => { setShowExit(false); CapacitorApp.exitApp().catch(() => {}) }} className="flex-1 rounded-xl bg-amber-400 py-3 font-bold text-black">خروج</button></div></div></div>}
+  </>
+}
+
 function Root() {
   const user = useAuthUser()
   return user ? <Shell /> : <Landing />
@@ -216,6 +257,7 @@ export default function App() {
     <AppDataProvider>
       <RtlSetup />
       <HashRouter>
+        <BackNavigation />
         <Root />
       </HashRouter>
     </AppDataProvider>
