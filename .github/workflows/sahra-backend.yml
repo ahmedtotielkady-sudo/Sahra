@@ -10,6 +10,7 @@ on:
     branches:
       - main
       - migration/sahra-independent-backend
+      - work/sahra-local-preserve-design
     paths:
       - 'backend/**'
       - 'frontend/**'
