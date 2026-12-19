@@ -55,7 +55,7 @@ const PeriodEarning = mongoose.models.SahraPeriodEarning || mongoose.model('Sahr
 const PayrollPayout = mongoose.models.SahraPayrollPayout || mongoose.model('SahraPayrollPayout', payoutSchema);
 
 const admin = role => ['owner','admin'].includes(role);
-const usdToCoins = usd => Math.round(usd * 1800);
+export const usdToCoins = usd => Math.round(usd * 1800);
 const periodPattern = /^\\d{4}-(0[1-9]|1[0-2])$/;
 const idPattern = /^[a-f0-9]{24}$/i;
 async function audit(actorId, action, type, id, details = {}) {
