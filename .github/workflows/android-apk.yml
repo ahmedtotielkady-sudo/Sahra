@@ -5,6 +5,7 @@ on:
   push:
     branches:
       - migration/sahra-independent-backend
+      - feature/sahra-fully-local
     paths:
       - 'frontend/**'
       - 'backend/**'
@@ -12,6 +13,7 @@ on:
   pull_request:
     branches:
       - main
+      - migration/sahra-independent-backend
     paths:
       - 'frontend/**'
       - 'backend/**'
@@ -25,7 +27,8 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 45
     env:
-      VITE_API_BASE: ${{ vars.SAHRA_API_URL }}
+      VITE_API_BASE: ''
+      VITE_SAHRA_LOCAL: 'true'
       CAPACITOR_BUILD: 'true'
     steps:
       - name: Checkout Sahra source
@@ -44,7 +47,7 @@ jobs:
 
       - name: Add Capacitor build tooling
         working-directory: frontend
-        run: npm install --no-save --package-lock=false --no-audit --no-fund @capacitor/core@^8.5.3 @capacitor/cli@^8.5.3 @capacitor/android@^8.5.3 livekit-client
+        run: npm install --no-save --package-lock=false --no-audit --no-fund @capacitor/core@^8.5.3 @capacitor/cli@^8.5.3 @capacitor/android@^8.5.3 @capacitor/app@^8.0.0 livekit-client
 
       - name: Configure Capacitor
         working-directory: frontend
@@ -57,6 +60,14 @@ jobs:
             "server": { "androidScheme": "https" }
           }
           EOF
+
+      - name: Run local data regression tests
+        working-directory: frontend
+        run: npm test
+
+      - name: Check local messaging and search modules
+        working-directory: frontend
+        run: node --check src/lib/messaging.js && node --check src/lib/social.js
 
       - name: Build Sahra web app
         working-directory: frontend

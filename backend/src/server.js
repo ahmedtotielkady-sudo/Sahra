@@ -6,11 +6,15 @@ import cors from 'cors';
 import rateLimit from 'express-rate-limit';
 import jwt from 'jsonwebtoken';
 import bcrypt from 'bcryptjs';
+import { z } from 'zod';
+import { mountAdminRoutes } from './admin.js';
 import { registerSchema, loginSchema, normalizeRegistrationInput } from './auth-validation.js';
 import { mountWalletRoutes } from './wallet.js';
 import { mountDataRoutes, roomPermission } from './data.js';
 import { mountLiveKitRoutes } from './livekit.js';
 import { matchesBootstrapSecret } from './security.js';
+import { mountAgencyHostRoutes, initAgencyHostModels } from './agencies-hosts.js';
+import { mountFamilyRoutes } from './families.js';
 
 const required = ['MONGODB_URI', 'JWT_SECRET'];
 for (const key of required) if (!process.env[key]) throw new Error(`Missing required environment variable: ${key}`);
@@ -61,6 +65,9 @@ app.get('/api/health', (_req, res) => res.json({ ok: true, service: 'sahra-api' 
 mountWalletRoutes(app, { requireAuth });
 mountDataRoutes(app, { requireAuth });
 mountLiveKitRoutes(app, { requireAuth, roomPermission });
+mountAgencyHostRoutes(app, { requireAuth });
+mountFamilyRoutes(app, { requireAuth, User });
+mountAdminRoutes(app, { requireAuth, User });
 
 async function registerUser(req, res, next) {
   try {
@@ -127,4 +134,5 @@ await mongoose.connect(process.env.MONGODB_URI);
 // Build the partial unique index before accepting traffic: concurrent bootstrap
 // requests must never be able to create two owner accounts.
 await User.init();
+await initAgencyHostModels();
 app.listen(port, '0.0.0.0', () => console.log(`Sahra API listening on ${port}`));

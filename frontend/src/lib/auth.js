@@ -1,20 +1,19 @@
 /**
- * Auth helper — Whacka ID authentication for generated apps.
- * One account across all Whacka apps. auth.signIn() opens a
- * platform-provided modal that handles sign-up, sign-in, and
- * password recovery.
+ * Authentication helper for Sahra's local-only edition.
+ * Accounts and sessions are stored in this device's local app storage;
+ * they are not shared with other devices or installations.
  */
 
 import { showAuthModal } from './auth-modal'
 import { clearSupabaseToken } from './_supabase-token'
-import { storeGet, storeRemove } from './_session-store'
+import { storeGet, storeSet, storeRemove } from './_session-store'
 import { sweepExpiredSession, onSessionExpired } from './_session-expiry'
 import { clearIdentityCaches } from './_identity-cache'
 import { reauthRealtimeClients } from './_realtime-options'
 import { noteIdentityChange } from './_identity-change'
 
-const TOKEN_KEY = '__whacka_auth_token'
-const USER_KEY = '__whacka_auth_user'
+const TOKEN_KEY = 'sahra_local_session_token'
+const USER_KEY = 'sahra_local_session_user'
 
 const listeners = new Set()
 let currentUser = null
@@ -41,6 +40,11 @@ function notifyListeners(user) {
 // request and listeners hear null — same path as auth.signOut().
 try { sweepExpiredSession() } catch {}
 currentUser = getStoredUser()
+if (getStoredToken() && !String(getStoredToken()).startsWith('local.')) {
+  storeRemove(TOKEN_KEY)
+  storeRemove(USER_KEY)
+  currentUser = null
+}
 onSessionExpired((info) => {
   const prevId = currentUser && currentUser.id
   currentUser = null
@@ -61,14 +65,13 @@ onSessionExpired((info) => {
 // lists and the device's push registration follow the same change
 // (_identity-change.js, P11).
 function identityChanged() {
-  void reauthRealtimeClients()
+  // Local edition: no realtime authentication or remote identity hooks.
   noteIdentityChange()
 }
 
 export const auth = {
   /**
-   * Open the Whacka login modal. Handles sign-up, sign-in, and
-   * password recovery in a single flow.
+   * Legacy remote sign-in entry point; disabled in the local-only edition.
    *
    * @returns {Promise<{ id, email, displayName, avatarUrl } | null>}
    *   Resolves with user object on success, or null if dismissed.
@@ -78,6 +81,7 @@ export const auth = {
    * if (user) console.log('Welcome', user.displayName)
    */
   async signIn(options = {}) {
+    if (true) throw new Error('أدخل البريد وكلمة المرور لتسجيل الدخول المحلي')
     const before = currentUser
     const result = await showAuthModal(options)
     if (!result) return null
@@ -105,6 +109,82 @@ export const auth = {
    * Sign out the current user. Clears stored credentials.
    * After sign-out, data operations fall back to anonymous identity.
    */
+  async signInLocal(identifier, password, displayName = '', createAccount = false) {
+    const rawIdentifier = String(identifier || '').trim()
+    const isEmail = /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(rawIdentifier)
+    const normalizePhone = value => {
+      let digits = String(value || '').replace(/[\s().-]/g, '')
+      if (digits.startsWith('00')) digits = '+' + digits.slice(2)
+      if (digits.startsWith('01') && digits.length === 11) digits = '+20' + digits.slice(1)
+      else if (digits.startsWith('20') && !digits.startsWith('+')) digits = '+' + digits
+      else if (/^\d{8,15}$/.test(digits) && !digits.startsWith('+')) digits = '+' + digits
+      return digits
+    }
+    const email = isEmail ? rawIdentifier.toLowerCase() : ''
+    const phone = isEmail ? '' : normalizePhone(rawIdentifier)
+    if (!email && !/^\+[1-9]\d{7,14}$/.test(phone)) throw new Error('أدخل بريدًا إلكترونيًا صحيحًا أو رقم هاتف مع مفتاح الدولة')
+    const cleanPassword = String(password || '')
+    if (cleanPassword.length < 8) throw new Error('كلمة المرور يجب ألا تقل عن 8 أحرف')
+    const key = 'sahra_local_v1:accounts'
+    let accounts = []
+    try { accounts = JSON.parse(localStorage.getItem(key) || '[]') } catch { accounts = [] }
+    if (!Array.isArray(accounts)) accounts = []
+    const isBlocked = row => !!row && (row.permanent === true || row.permanentBan === true || (!!row.bannedUntil && Date.parse(row.bannedUntil) > Date.now()))
+    const phoneBansKey = 'sahra_local_v1:phone_bans'
+    let phoneBans = []
+    try { phoneBans = JSON.parse(localStorage.getItem(phoneBansKey) || '[]') } catch { phoneBans = [] }
+    if (!Array.isArray(phoneBans)) phoneBans = []
+    if (phone && phoneBans.some(row => normalizePhone(row.normalizedPhone || row.phone || '') === phone && isBlocked(row))) {
+      throw new Error('رقم الهاتف محظور من دخول التطبيق على هذا الجهاز')
+    }
+    const digest = async (salt, value) => {
+      const bytes = new TextEncoder().encode(salt + ':' + value)
+      const hash = await crypto.subtle.digest('SHA-256', bytes)
+      return Array.from(new Uint8Array(hash), b => b.toString(16).padStart(2, '0')).join('')
+    }
+    let account = accounts.find(row => email ? String(row.email || '').toLowerCase() === email : normalizePhone(row.phone || '') === phone)
+    if (account && account.phone && phoneBans.some(row => normalizePhone(row.normalizedPhone || row.phone || '') === normalizePhone(account.phone) && isBlocked(row))) {
+      throw new Error('رقم الهاتف المرتبط بالحساب محظور من دخول التطبيق على هذا الجهاز')
+    }
+    if (account && isBlocked(account)) {
+      const until = account.permanentBan ? 'نهائيًا' : ('حتى ' + new Date(account.bannedUntil).toLocaleString('ar-EG'))
+      throw new Error('هذا الحساب محظور ' + until)
+    }
+    if (createAccount) {
+      if (account) throw new Error(email ? 'هذا البريد مسجل بالفعل على هذا الجهاز' : 'رقم الهاتف مسجل بالفعل على هذا الجهاز')
+      const salt = crypto.randomUUID()
+      const role = accounts.length === 0 ? 'owner' : 'user'
+      account = {
+        id: 'usr_' + crypto.randomUUID(), ...(email ? { email } : { phone }),
+        displayName: String(displayName || (email ? email.split('@')[0] : phone)).trim().slice(0, 40),
+        role, active: true, createdAt: new Date().toISOString(),
+        salt, passwordHash: await digest(salt, cleanPassword)
+      }
+      accounts.push(account)
+      try {
+        localStorage.setItem(key, JSON.stringify(accounts))
+      } catch (cause) {
+        const error = new Error('مساحة التخزين على الجهاز ممتلئة. لم يتم إنشاء الحساب. احذف بعض البيانات أو الملفات ثم حاول مرة أخرى.')
+        error.code = 'LOCAL_STORAGE_FULL'
+        error.cause = cause
+        throw error
+      }
+    } else {
+      if (!account || account.passwordHash !== await digest(account.salt, cleanPassword)) {
+        throw new Error('رقم الهاتف أو البريد أو كلمة المرور غير صحيحة')
+      }
+      if (account.active === false) throw new Error('هذا الحساب موقوف على هذا الجهاز')
+    }
+    const before = currentUser
+    currentUser = { id: account.id, email: account.email || '', phone: account.phone || '', displayName: account.displayName, role: account.role || 'user', avatarUrl: '' }
+    storeSet(TOKEN_KEY, 'local.' + account.id)
+    storeSet(USER_KEY, JSON.stringify(currentUser))
+    if (before?.id && before.id !== currentUser.id) clearIdentityCaches(before.id)
+    notifyListeners(currentUser)
+    identityChanged()
+    return currentUser
+  },
+
   signOut() {
     const prevId = currentUser && currentUser.id
     storeRemove(TOKEN_KEY)
@@ -134,7 +214,7 @@ export const auth = {
    * @returns {boolean}
    */
   isAuthenticated() {
-    return currentUser !== null && getStoredToken() !== null
+    return currentUser !== null && !!getStoredToken()
   },
 
   /**
@@ -169,8 +249,7 @@ export const auth = {
    * @example if (auth.isAppOwner()) showManagerControls()
    */
   isAppOwner() {
-    const ownerId = import.meta.env.VITE_APP_OWNER_ID
-    return !!ownerId && !!currentUser && currentUser.id === ownerId
+    return !!currentUser && currentUser.role === 'owner'
   },
 
   /**
@@ -183,11 +262,8 @@ export const auth = {
 }
 
 /**
- * Adopt an externally-established session. Used by the Teams lib (team.js) after a
- * seat login / accept-invite: it persists the same __whacka_auth_token /
- * __whacka_auth_user keys this module reads, then calls this so auth.getCurrentUser()
- * and onAuthChange() reflect the seat immediately (no reload). The caller writes the
- * token/user/supabase-token first; this only updates the in-memory state + listeners.
+ * Adopt a session supplied by another local module. The caller is responsible
+ * for persisting any required local session values before calling this helper.
  *
  * @param {{ id, email, displayName, avatarUrl } | null} user
  */

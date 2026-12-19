@@ -7,7 +7,7 @@ import { messaging } from '../lib/messaging'
 import { social } from '../lib/social'
 import { useAuthUser, initialsOf, clockOf, timeAgo } from '../hooks/useApp'
 
-function ChannelRow({ ch, onClick }) {
+function ChannelRow({ ch, onClick, onDelete }) {
   const title = ch.type === 'direct' ? ch.otherUser?.displayName || 'محادثة' : ch.name || 'مجموعة'
   const avatar = ch.otherUser?.avatarUrl || ''
   const preview = ch.lastMessage?.content || 'لا رسائل بعد'
@@ -23,7 +23,11 @@ function ChannelRow({ ch, onClick }) {
         </span>
         <span className="block text-[11px] text-white/35 truncate mt-0.5">{preview}</span>
       </span>
-      <span className="text-[9.5px] text-white/25 shrink-0">{timeAgo(ch.lastMessage?.createdAt || ch.createdAt)}</span>
+      <span className="flex flex-col items-end gap-1 shrink-0">
+        <span className="text-[9.5px] text-white/25">{timeAgo(ch.lastMessage?.createdAt || ch.createdAt)}</span>
+        {ch.unreadCount > 0 && <span className="min-w-5 h-5 px-1 rounded-full bg-violet-500 text-white text-[10px] font-bold grid place-items-center">{ch.unreadCount > 99 ? '99+' : ch.unreadCount}</span>}
+      </span>
+      {onDelete && <span role="button" tabIndex={0} onClick={(e) => { e.stopPropagation(); onDelete() }} onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.stopPropagation(); onDelete() } }} className="w-8 h-8 rounded-full bg-rose-500/10 text-rose-300 grid place-items-center text-xs" aria-label="إخفاء المحادثة">×</span>}
     </button>
   )
 }
@@ -84,7 +88,10 @@ export default function Messages() {
     ;(async () => {
       try {
         const list = await messaging.getMessages(channelId, { limit: 60 })
-        if (alive) setThread(list || [])
+        if (alive) {
+          setThread(list || [])
+          if (import.meta.env.VITE_SAHRA_LOCAL === 'true') await messaging.markRead(channelId)
+        }
       } catch (e) {
         if (alive) setErr(e.message || 'تعذر تحميل الرسائل')
       } finally {
@@ -96,6 +103,10 @@ export default function Messages() {
     try {
       sub = messaging.onMessage(channelId, (msg) => {
         setThread((prev) => (prev.some((m) => m.id === msg.id) ? prev : [...prev, msg]))
+        // Messages received while the thread is open are read immediately too.
+        if (import.meta.env.VITE_SAHRA_LOCAL === 'true') {
+          messaging.markRead(channelId).catch(() => {})
+        }
       })
     } catch (e) {
       /* realtime unavailable */
@@ -310,7 +321,18 @@ export default function Messages() {
         ) : (
           <div className="space-y-2.5">
             {channels.map((ch) => (
-              <ChannelRow key={ch.id} ch={ch} onClick={() => navigate('/messages/' + ch.id)} />
+              <ChannelRow
+                key={ch.id}
+                ch={ch}
+                onClick={() => navigate('/messages/' + ch.id)}
+                onDelete={import.meta.env.VITE_SAHRA_LOCAL === 'true' ? async () => {
+                  if (!window.confirm('إخفاء هذه المحادثة من قائمتك؟')) return
+                  try {
+                    await messaging.deleteChannel(ch.id)
+                    setChannels((prev) => prev.filter((item) => item.id !== ch.id))
+                  } catch (e) { setErr(e.message || 'تعذر إخفاء المحادثة') }
+                } : undefined}
+              />
             ))}
           </div>
         )}

@@ -2,8 +2,8 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import { useNavigate, useParams } from 'react-router-dom'
 import {
   ArrowRight, Mic, MicOff, Send, Gift, X, Loader2, Play, Pause, Trash2, Radio,
-  Crown, Square, MoreVertical, Smile, Fingerprint, LogOut, Link2, Check, Pencil,
-  ShieldBan, VolumeX, Volume2, Settings2, PlayCircle, UserX, Megaphone,
+  Crown, Square, MoreVertical, Smile, Fingerprint, LogOut, Link2, Check, Pencil, Users,
+  ShieldBan, VolumeX, Volume2, Settings2, PlayCircle, UserX, Megaphone, Bot,
 } from 'lucide-react'
 import { auth } from '../lib/auth'
 import { db } from '../lib/db'
@@ -15,6 +15,7 @@ import {
   roomCode, clockOf, initialsOf,
 } from '../hooks/useApp'
 import TopBar from '../components/TopBar'
+import { getAiControl, getRoomBotConfig, setRoomBotConfig, answerAppQuestion, isAiAvailable, isAutoReplyCandidate, speakLocal } from '../lib/sahra-ai'
 
 const EMOJIS = ['😀', '😂', '🥰', '😍', '🔥', '👍', '❤️', '🌹', '🎉', '👑', '🎤', '🌙']
 const ROOM_EMOJIS = ['🌙', '🎼', '🎧', '🎮', '💬', '👑', '🎤', '🔥', '🌸', '⚽']
@@ -84,6 +85,17 @@ export default function Room() {
     limit: 120,
   })
   const messages = useMemo(() => [...(msgRows || [])].reverse(), [msgRows])
+  // The ticker only announces events that actually exist in this room's local message history.
+  const roomTickerItems = useMemo(() => messages.filter((m) =>
+    !m.hidden && (m.kind === 'gift' || m.kind === 'win' || m.kind === 'achievement')
+  ).slice(-12).reverse().map((m) => ({
+    id: m.id,
+    text: m.kind === 'gift'
+      ? `🎁 ${m.userName || 'عضو'} أرسل ${m.giftName || 'هدية'}`
+      : m.kind === 'win'
+        ? `🏆 ${m.userName || 'عضو'} فاز ${m.prizeName || m.text || 'بجائزة'}`
+        : `⭐ ${m.userName || 'عضو'} حقق إنجازًا ${m.achievementName || ''}`,
+  })), [messages])
 
   const { data: giftRows } = useLiveShared('gifts', { order: 'createdAt' })
   const gifts = (giftRows || []).filter((g) => g.active !== false)
@@ -95,6 +107,7 @@ export default function Room() {
   const [uploading, setUploading] = useState(false)
   const [err, setErr] = useState('')
   const [showGifts, setShowGifts] = useState(false)
+  const [showMembers, setShowMembers] = useState(false)
   const [showMenu, setShowMenu] = useState(false)
   const [showEmoji, setShowEmoji] = useState(false)
   const [giftBusy, setGiftBusy] = useState('')
@@ -103,9 +116,34 @@ export default function Room() {
   const [showEdit, setShowEdit] = useState(false)
   const [edit, setEdit] = useState({ name: '', topic: '', emoji: '🌙' })
   const [saving, setSaving] = useState(false)
+  const [botOpen, setBotOpen] = useState(false)
+  const [botQuestion, setBotQuestion] = useState('')
+  const [botAnswer, setBotAnswer] = useState('أهلاً بيك ❤️ أنا مساعد سهرة المحلي. اسألني عن استخدام التطبيق.')
+  const [botVoice, setBotVoice] = useState(false)
+  const [botConfig, setBotConfig] = useState(() => getRoomBotConfig(id))
+  const aiControl = getAiControl()
+  const botAvailable = isAiAvailable({ enabled: botConfig.enabled, emergencyStop: botConfig.emergencyStop })
 
   const recRef = useRef(null)
+  const localMicRef = useRef(null)
+  const [localMicOpen, setLocalMicOpen] = useState(false)
+  useEffect(() => { setBotConfig(getRoomBotConfig(id)); setBotOpen(false) }, [id])
   const scrollRef = useRef(null)
+  const autoReplyTimer = useRef(null)
+  const lastAutoReplyId = useRef(null)
+  const autoReplyInitialized = useRef(false)
+
+  // Release both the local microphone stream and any voice-message recorder on exit.
+  useEffect(() => () => {
+    const stream = localMicRef.current
+    localMicRef.current = null
+    if (stream) stream.getTracks().forEach((track) => track.stop())
+    const active = recRef.current
+    recRef.current = null
+    if (active) {
+      try { active.cancel() } catch {}
+    }
+  }, [])
 
   useEffect(() => {
     if (!user || !id) return
@@ -140,6 +178,38 @@ export default function Room() {
   const isKicked = !!user && kickedIds.includes(user.id)
   const banned = !!profile?.banned
   const closed = room && room.isActive === false
+
+  // Only the room host's device runs the responder, preventing duplicate bot messages.
+  useEffect(() => {
+    if (autoReplyTimer.current) clearTimeout(autoReplyTimer.current)
+    if (!botAvailable || !botConfig.features.autoReply || !isHost || !room || room.chatLocked || closed) return
+    const latest = [...messages].reverse().find((m) => !m.hidden && m.kind === 'text' && !m.isBot && m.userId !== ('sahra-bot:' + id))
+    if (!autoReplyInitialized.current) { autoReplyInitialized.current = true; lastAutoReplyId.current = latest?.id || null; return }
+    if (!latest || !isAutoReplyCandidate(latest.text) || lastAutoReplyId.current === latest.id) return
+    const humanReplied = messages.some((m) => !m.hidden && !m.isBot && m.userId !== ('sahra-bot:' + id) && m.id !== latest.id &&
+      new Date(m.createdAt || 0).getTime() > new Date(latest.createdAt || 0).getTime())
+    if (humanReplied) return
+    lastAutoReplyId.current = latest.id
+    autoReplyTimer.current = setTimeout(async () => {
+      try {
+        await db.insertShared('messages', {
+          roomId: id,
+          userId: 'sahra-bot:' + id,
+          userName: botConfig.displayName || 'مساعد سهرة',
+          avatarUrl: '',
+          role: 'bot',
+          kind: 'text',
+          text: answerAppQuestion(latest.text),
+          isBot: true,
+          botLabel: 'روبوت',
+        }, undefined, { groupId: APP_GROUP, visibleTo: 'public', writableBy: 'anyone' })
+      } catch (e) {
+        setErr('تعذر إرسال رد روبوت سهرة تلقائيًا.')
+      }
+    }, 3500)
+    return () => { if (autoReplyTimer.current) clearTimeout(autoReplyTimer.current) }
+  }, [messages, botAvailable, botConfig.features.autoReply, botConfig.displayName, isHost, room && room.id, room && room.chatLocked, closed, id])
+
 
   const capacity = Number(room && room.seats) || 8
 
@@ -185,6 +255,25 @@ export default function Room() {
     )
   }
 
+  function askLocalBot() {
+    const question = botQuestion.trim()
+    if (!question) return
+    const answer = answerAppQuestion(question)
+    setBotAnswer(answer)
+    setBotQuestion('')
+    if (botVoice && botConfig.features.voice) {
+      const spoken = speakLocal(answer, botConfig.dialect)
+      if (!spoken) setErr('محرك النطق غير متاح على هذا الجهاز؛ يمكنك قراءة الرد كتابةً.')
+    }
+  }
+
+  function toggleLocalBot() {
+    try {
+      const next = setRoomBotConfig(id, { enabled: !botConfig.enabled })
+      setBotConfig(next)
+    } catch (e) { setErr(e.message || 'تعذر تحديث المساعد') }
+  }
+
   async function sendText() {
     const body = text.trim()
     if (!body || sending) return
@@ -213,6 +302,38 @@ export default function Room() {
     }
   }
 
+  async function toggleLocalMicrophone() {
+    if (isMuted) {
+      fail('أنت مكتوم في هذه الغرفة')
+      return
+    }
+    if (room && room.chatLocked && !canManage) {
+      fail('المضيف أغلق الصوت في الغرفة')
+      return
+    }
+    if (localMicRef.current) {
+      localMicRef.current.getTracks().forEach((track) => track.stop())
+      localMicRef.current = null
+      setLocalMicOpen(false)
+      return
+    }
+    if (!navigator.mediaDevices?.getUserMedia) {
+      fail('فتح الميكروفون غير مدعوم على هذا الجهاز')
+      return
+    }
+    try {
+      const stream = await navigator.mediaDevices.getUserMedia({ audio: true })
+      localMicRef.current = stream
+      setLocalMicOpen(true)
+      setErr('')
+    } catch (e) {
+      const denied = e?.name === 'NotAllowedError' || e?.name === 'PermissionDeniedError' || e?.name === 'SecurityError'
+      fail(denied
+        ? 'اسمح لتطبيق سهرة باستخدام الميكروفون من نافذة الإذن أو إعدادات الهاتف.'
+        : 'تعذر فتح الميكروفون. تأكد من عدم استخدامه في تطبيق آخر.')
+    }
+  }
+
   async function startRecording() {
     if (isMuted) {
       fail('أنت مكتوم في هذه الغرفة')
@@ -232,7 +353,10 @@ export default function Room() {
       recRef.current = rec
       setRecording(true)
     } catch (e) {
-      fail('تعذر الوصول إلى الميكروفون')
+      const denied = e?.name === 'NotAllowedError' || e?.name === 'PermissionDeniedError' || e?.name === 'SecurityError'
+      fail(denied
+        ? 'اسمح لتطبيق سهرة باستخدام الميكروفون من نافذة الإذن أو إعدادات الهاتف، ثم جرّب مرة أخرى.'
+        : 'تعذر فتح الميكروفون. تأكد من عدم استخدامه في تطبيق آخر.')
     }
   }
 
@@ -251,8 +375,18 @@ export default function Room() {
     }
     setUploading(true)
     try {
-      const { url } = await rec.save()
-      await sendMessage({ kind: 'voice', audioUrl: url, text: '🎙️ رسالة صوتية' })
+      const { blob } = await rec.saveLocal()
+      if (blob.size > 1024 * 1024) {
+        fail('حجم الرسالة الصوتية أكبر من 1 ميجابايت — سجل مقطعًا أقصر')
+        return
+      }
+      const audioUrl = await new Promise((resolve, reject) => {
+        const reader = new FileReader()
+        reader.onload = () => resolve(String(reader.result || ''))
+        reader.onerror = () => reject(new Error('تعذر قراءة التسجيل الصوتي'))
+        reader.readAsDataURL(blob)
+      })
+      await sendMessage({ kind: 'voice', audioUrl, text: '🎙️ رسالة صوتية' })
     } catch (e) {
       fail('تعذر حفظ الرسالة الصوتية')
     } finally {
@@ -488,8 +622,11 @@ export default function Room() {
   })
 
   return (
-    <div className="flex-1 min-h-0 flex flex-col relative overflow-hidden">
-      <div className="pointer-events-none absolute inset-x-0 top-0 h-44 bg-gradient-to-b from-violet-700/35 via-fuchsia-700/10 to-transparent" />
+    <div
+      className="sahra-room-scene flex-1 min-h-0 flex flex-col relative overflow-hidden"
+      style={room && (room.backgroundUrl || room.coverUrl) ? { backgroundImage: `linear-gradient(180deg, rgba(8,5,16,.58), rgba(8,5,16,.88)), url("${room.backgroundUrl || room.coverUrl}")` } : undefined}
+    >
+      <div className="pointer-events-none absolute inset-0 sahra-room-vignette" />
 
       <header className="relative shrink-0 px-3 md:px-8 pt-[calc(env(safe-area-inset-top,0px)+0.6rem)] pb-2 z-20">
         <div className="max-w-4xl mx-auto w-full">
@@ -629,6 +766,23 @@ export default function Room() {
         </div>
       )}
 
+      {/* Room activity ticker */}
+      <div className="relative shrink-0 px-3 md:px-8 pb-2">
+        <div className="max-w-4xl mx-auto w-full overflow-hidden rounded-full border border-fuchsia-300/20 bg-gradient-to-l from-violet-950/95 via-[#241044] to-fuchsia-950/90 shadow-lg">
+          <div className="flex items-center gap-2 px-3 py-2">
+            <span className="shrink-0 rounded-full bg-amber-300/15 px-2 py-1 text-[9px] font-bold text-amber-200">مباشر</span>
+            <div className="min-w-0 flex-1 overflow-hidden">
+              <div className="room-ticker-track flex w-max items-center gap-10">
+                {(roomTickerItems.length ? roomTickerItems : [{ id: 'welcome', text: `🌙 أهلاً بيكم في ${room.name || 'غرفة سهرة'} — نورتوا الغرفة` }]).map((item, index) => (
+                  <span key={item.id || index} className="whitespace-nowrap text-[10px] text-white/90">{item.text}</span>
+                ))}
+              </div>
+            </div>
+            <Megaphone size={13} className="shrink-0 text-fuchsia-200" />
+          </div>
+        </div>
+      </div>
+
       {/* mic seats */}
       <div className="relative shrink-0 px-3 md:px-8 pb-2">
         <div className="max-w-4xl mx-auto w-full">
@@ -642,27 +796,27 @@ export default function Room() {
               </span>
             )}
           </div>
-          <div className="grid grid-cols-4 gap-x-1.5 gap-y-2.5">
+          <div className="grid grid-cols-4 gap-x-2 gap-y-4 sahra-seat-grid">
             {seats.map((s) =>
               s.empty ? (
                 <div key={s.key} className="text-center">
-                  <div className="mx-auto w-14 h-14 rounded-full border-2 border-dashed border-white/10 bg-white/[0.02] grid place-items-center">
+                  <div className="mx-auto w-[4.4rem] h-[4.4rem] rounded-full border border-dashed border-white/20 bg-white/[0.07] backdrop-blur-md grid place-items-center sahra-seat-empty">
                     <MicOff size={17} className="text-white/20" />
                   </div>
-                  <p className="text-[9.5px] text-white/25 mt-1">مقعد متاح</p>
+                  <p className="text-[10px] text-white/45 mt-1.5">مقعد متاح</p>
                 </div>
               ) : (
                 <button
                   key={s.key}
                   onClick={() => canManage && s.userId !== user.id && setSeatSheet(s)}
-                  className={`text-center ${canManage && s.userId !== user.id ? 'press' : 'cursor-default'}`}
+                  className={`text-center sahra-seat ${canManage && s.userId !== user.id ? 'press' : 'cursor-default'}`}
                 >
-                  <div className="relative mx-auto w-14 h-14">
+                  <div className="relative mx-auto w-[4.4rem] h-[4.4rem]">
                     <div
-                      className={`w-14 h-14 rounded-full overflow-hidden grid place-items-center border-2 ${
+                      className={`w-full h-full rounded-full overflow-hidden grid place-items-center border-2 shadow-xl backdrop-blur-md ${
                         s.host
-                          ? 'border-amber-300/70 bg-amber-400/[0.15] animate-pulse-ring'
-                          : 'border-violet-400/40 bg-white/[0.08]'
+                          ? 'border-amber-300/80 bg-amber-400/[0.20] animate-pulse-ring sahra-seat-host'
+                          : 'border-white/25 bg-white/[0.12] sahra-seat-member'
                       }`}
                     >
                       {s.avatar ? (
@@ -684,11 +838,40 @@ export default function Room() {
                       )}
                     </span>
                   </div>
-                  <p className="text-[9.5px] text-white/70 truncate mt-1 px-0.5">{s.name}</p>
+                  <p className="text-[10px] text-white/80 truncate mt-1.5 px-0.5 font-semibold">{s.name}</p>
                 </button>
               )
             )}
           </div>
+        </div>
+      </div>
+
+      {/* room host spotlight */}
+      <div className="relative z-10 shrink-0 px-3 md:px-8 pb-2">
+        <div className="max-w-4xl mx-auto sahra-host-card rounded-2xl px-4 py-3 flex items-center gap-3">
+          <div className="w-11 h-11 rounded-full bg-amber-300/15 border border-amber-300/35 grid place-items-center shrink-0">
+            <Crown size={21} className="text-amber-200" />
+          </div>
+          <div className="min-w-0 flex-1 text-right">
+            <p className="text-[10px] text-cyan-200/90 mb-0.5">مضيف الغرفة</p>
+            <p className="font-display text-sm font-bold truncate">{room.hostName || 'مضيف سهرة'}</p>
+            <p className="text-[10px] text-white/55 truncate">{room.topic || room.notice || 'نورتوا غرفة سهرة 🌙'}</p>
+          </div>
+          <div className="text-center shrink-0">
+            <p className="text-base font-bold text-amber-200 tabular-nums">{listeners.length}</p>
+            <p className="text-[9px] text-white/45">متصل</p>
+          </div>
+        </div>
+      </div>
+
+      {/* automatic room bot status */}
+      <div className="relative z-10 shrink-0 px-3 md:px-8 pb-1">
+        <div className="max-w-4xl mx-auto w-full flex items-center gap-2 rounded-xl bg-violet-500/[.07] border border-violet-300/15 px-3 py-2">
+          <Bot size={14} className="text-violet-200"/>
+          <span className="flex-1 text-[10px] text-white/55">{botAvailable && botConfig.features.autoReply ? 'روبوت سهرة يرد تلقائيًا عند تأخر رد الأعضاء' : 'الرد التلقائي متوقف'}</span>
+          <button onClick={() => { try { const next = setRoomBotConfig(id, { features: { ...botConfig.features, autoReply: !botConfig.features.autoReply } }); setBotConfig(next) } catch (e) { setErr(e.message || 'تعذر تحديث إعداد الروبوت') } }} className="text-[10px] rounded-full px-2.5 py-1 bg-white/10 border border-white/10">
+            {botConfig.features.autoReply ? 'إيقاف' : 'تشغيل'}
+          </button>
         </div>
       </div>
 
@@ -733,7 +916,7 @@ export default function Room() {
               return (
                 <div key={m.id} className={`flex gap-2 ${mine ? 'justify-start' : 'justify-end'}`}>
                   <div className="w-8 h-8 rounded-full overflow-hidden bg-violet-500/30 grid place-items-center text-[11px] font-bold shrink-0 self-start mt-4">
-                    {m.avatarUrl ? (
+                    {m.isBot ? <Bot size={16} className="text-violet-200" /> : m.avatarUrl ? (
                       <img src={m.avatarUrl} alt="" className="w-full h-full object-cover" />
                     ) : (
                       initialsOf(m.userName)
@@ -745,6 +928,9 @@ export default function Room() {
                       {m.role === 'agent' && (
                         <span className="text-[8.5px] rounded-full bg-violet-500/25 text-violet-200 px-1.5">وكيل</span>
                       )}
+                      {m.isBot && (
+                        <span className="text-[8.5px] rounded-full bg-violet-500/25 text-violet-200 px-1.5">روبوت سهرة</span>
+                      )}
                       {m.role === 'owner' && (
                         <span className="text-[8.5px] rounded-full bg-amber-400/20 text-amber-200 px-1.5">المالك</span>
                       )}
@@ -752,7 +938,7 @@ export default function Room() {
                     </div>
                     <div
                       className={`rounded-3xl px-3.5 py-2.5 text-[13.5px] leading-relaxed ${
-                        mine
+                        m.isBot ? 'bg-violet-500/15 border border-violet-300/20 rounded-tl-sm text-violet-50' : mine
                           ? 'bg-gradient-to-br from-violet-500/85 to-fuchsia-600/70 rounded-tr-sm text-white'
                           : 'bg-white/[0.07] border border-white/[0.06] rounded-tl-sm text-white/90'
                       }`}
@@ -776,6 +962,24 @@ export default function Room() {
               )
             })
           )}
+        </div>
+      </div>
+
+      {/* Quick room actions */}
+      <div className="relative shrink-0 px-3 md:px-8 pb-2">
+        <div className="max-w-4xl mx-auto grid grid-cols-4 gap-2">
+          <button onClick={() => setShowGifts(true)} disabled={!settings.giftEnabled} className="press rounded-2xl border border-amber-300/20 bg-amber-400/10 py-2 text-center disabled:opacity-40">
+            <Gift size={17} className="mx-auto text-amber-200" /><span className="mt-1 block text-[9px] text-white/70">الهدايا</span>
+          </button>
+          <button onClick={() => setShowMembers(true)} className="press rounded-2xl border border-violet-300/20 bg-violet-500/10 py-2 text-center">
+            <Users size={17} className="mx-auto text-violet-200" /><span className="mt-1 block text-[9px] text-white/70">الأعضاء</span>
+          </button>
+          <button onClick={() => setBotOpen(true)} className="press rounded-2xl border border-cyan-300/20 bg-cyan-500/10 py-2 text-center">
+            <Bot size={17} className="mx-auto text-cyan-200" /><span className="mt-1 block text-[9px] text-white/70">مساعد سهرة</span>
+          </button>
+          <button onClick={() => setShowMenu((v) => !v)} className="press rounded-2xl border border-white/10 bg-white/[0.06] py-2 text-center">
+            <Settings2 size={17} className="mx-auto text-white/80" /><span className="mt-1 block text-[9px] text-white/70">الإعدادات</span>
+          </button>
         </div>
       </div>
 
@@ -832,20 +1036,6 @@ export default function Room() {
                 المضيف أغلق الكتابة العامة — يمكنك الاستماع فقط حتى يفتحها.
               </p>
             </div>
-          ) : recording ? (
-            <div className="flex items-center gap-3 rounded-2xl bg-rose-500/[0.15] border border-rose-400/30 px-4 py-3">
-              <span className="w-2.5 h-2.5 rounded-full bg-rose-400 animate-live-dot" />
-              <span className="text-sm text-rose-100 flex-1">جارٍ التسجيل…</span>
-              <button onClick={() => stopRecording(false)} className="press px-3 py-1.5 rounded-xl bg-white/10 text-xs font-bold">
-                إلغاء
-              </button>
-              <button
-                onClick={() => stopRecording(true)}
-                className="press px-3 py-1.5 rounded-xl bg-rose-500 text-xs font-bold flex items-center gap-1.5"
-              >
-                <Send size={13} /> إرسال
-              </button>
-            </div>
           ) : (
             <div className="flex items-center gap-1.5">
               <button
@@ -864,6 +1054,7 @@ export default function Room() {
                 <Smile size={17} />
               </button>
 
+              {localMicOpen && <span className="text-[10px] text-rose-300 px-1 whitespace-nowrap">الميكروفون مفتوح محليًا</span>}
               <input
                 value={text}
                 onChange={(e) => setText(e.target.value)}
@@ -874,7 +1065,16 @@ export default function Room() {
                 className="field flex-1 !py-2.5 !rounded-full text-[13px]"
               />
 
-              {text.trim() ? (
+              {localMicOpen ? (
+                <button
+                  onClick={toggleLocalMicrophone}
+                  className="press w-10 h-10 rounded-full bg-rose-500 border border-rose-300/50 grid place-items-center shrink-0 animate-pulse"
+                  aria-label="إغلاق الميكروفون"
+                  title="الميكروفون مفتوح على هذا الجهاز — اضغط للإغلاق"
+                >
+                  <MicOff size={17} />
+                </button>
+              ) : text.trim() ? (
                 <button
                   onClick={sendText}
                   disabled={sending}
@@ -885,10 +1085,11 @@ export default function Room() {
                 </button>
               ) : (
                 <button
-                  onClick={startRecording}
+                  onClick={toggleLocalMicrophone}
                   disabled={uploading}
                   className="press w-10 h-10 rounded-full bg-gradient-to-br from-violet-400 to-fuchsia-600 grid place-items-center shrink-0 glow-violet"
-                  aria-label="رسالة صوتية"
+                  aria-label="فتح الميكروفون"
+                  title="اضغط لطلب إذن الميكروفون وفتحه، واضغط مرة أخرى لإغلاقه"
                 >
                   {uploading ? <Loader2 size={16} className="animate-spin" /> : <Mic size={17} />}
                 </button>
@@ -897,6 +1098,28 @@ export default function Room() {
           )}
         </div>
       </div>
+
+      {/* room members sheet */}
+      {showMembers && (
+        <div className="fixed inset-0 z-40 bg-black/75 backdrop-blur-sm flex items-end md:items-center justify-center" style={{ height: 'var(--visual-height, 100dvh)' }} onClick={() => setShowMembers(false)}>
+          <div className="w-full md:max-w-md panel rounded-t-3xl md:rounded-3xl p-5 max-h-[75vh] overflow-y-auto" onClick={(e) => e.stopPropagation()}>
+            <div className="flex items-center justify-between mb-4">
+              <h3 className="font-display text-xl">أعضاء الغرفة ({listeners.length})</h3>
+              <button onClick={() => setShowMembers(false)} className="w-9 h-9 rounded-full bg-white/[0.08] grid place-items-center"><X size={16}/></button>
+            </div>
+            <div className="space-y-2">
+              {listeners.map((member, index) => (
+                <button key={member.id || member.userId || index} onClick={() => { setShowMembers(false); if (canManage && member.userId !== user.id) setSeatSheet({ ...member, name: member.name || 'عضو', avatar: member.avatar || '', host: member.userId === room.hostId }) }} className="w-full flex items-center gap-3 rounded-2xl bg-white/[0.05] border border-white/10 p-3 text-right">
+                  <span className="w-9 h-9 rounded-full overflow-hidden bg-violet-500/25 grid place-items-center">{member.avatar ? <img src={member.avatar} alt="" className="w-full h-full object-cover"/> : initialsOf(member.name || 'عضو')}</span>
+                  <span className="flex-1 text-sm">{member.name || 'عضو'}</span>
+                  {member.userId === room.hostId && <Crown size={14} className="text-amber-300"/>}
+                </button>
+              ))}
+              {listeners.length === 0 && <p className="text-center text-xs text-white/40 py-5">لا يوجد أعضاء متصلون حاليًا</p>}
+            </div>
+          </div>
+        </div>
+      )}
 
       {/* seat moderation sheet */}
       {seatSheet && (

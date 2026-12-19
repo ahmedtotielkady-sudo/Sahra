@@ -1,10 +1,12 @@
 /**
- * Database helper — secure data persistence for generated apps.
- * All CRUD operations go through the Whacka API (service-role access).
- * Realtime subscriptions use Supabase client (read-only) as a transitional measure.
+ * Database helper for Sahra's local-only edition.
+ * App records and subscriptions use device-local storage; they are not
+ * synchronized across devices. Legacy remote transport code remains below
+ * the local-mode guards and is not used by this build.
  */
 
 import { createClient } from '@supabase/supabase-js'
+import { localApiCall, subscribeLocal } from './local-store'
 import { getAppUserId } from './user'
 import { getHeaders } from './_headers'
 import { getSupabaseToken, getRealtimeTokenFor, replaceRefusedToken } from './_supabase-token'
@@ -148,6 +150,8 @@ function _noExpect(method, options) {
 }
 
 async function apiCall(action, params, reqInit) {
+  // Sahra local edition: all app records are stored on this device only.
+  if (true) return localApiCall(action, params)
   if (_READ_ACTIONS.has(action)) return _readLayer.read(action, params)
   // Writes (and any non-read action) run normally, then invalidate only the
   // affected collection's cached reads (other collections stay cached).
@@ -405,6 +409,7 @@ function _getLiveBroadcast() {
 // resolveOpts runs AFTER the client is ready; db.subscribe's identity is read
 // per event (makeAppDataListener), never captured here.
 function _subscribeAppData(tableName, resolveOpts, callback, readAction) {
+  if (true) return unsubscribeHandle(subscribeLocal(tableName, callback))
   let stopped = false
   const cleanups = []
   const sub = { fallback: () => {} }

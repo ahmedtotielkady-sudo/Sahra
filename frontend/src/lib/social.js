@@ -102,6 +102,23 @@ export const social = {
    * @example const users = await social.searchUsers('alice')
    */
   async searchUsers(query) {
+    const clean = String(query || '').trim().toLowerCase()
+    if (import.meta.env.VITE_SAHRA_LOCAL === 'true') {
+      if (!clean) return []
+      const { localApiCall } = await import('./local-store')
+      const profiles = await localApiCall('select', { collection: 'profiles', limit: 500 })
+      return (profiles || []).filter(profile => {
+        const id = String(profile.userId || profile.id || '').toLowerCase()
+        const name = String(profile.name || profile.displayName || '').toLowerCase()
+        const email = String(profile.email || '').toLowerCase()
+        return id === clean || id.includes(clean) || name.includes(clean) || email.includes(clean)
+      }).map(profile => ({
+        id: profile.userId || profile.id,
+        email: profile.email || '',
+        displayName: profile.name || profile.displayName || 'مستخدم',
+        avatarUrl: profile.avatarUrl || '',
+      }))
+    }
     const data = await socialAction('searchUsers', { query })
     return data.users
   },
