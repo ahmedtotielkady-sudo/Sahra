@@ -511,23 +511,43 @@ export default function OwnerPanel() {
     {tab === 'payroll' && <section className="space-y-3">
       <div className="rounded-2xl border border-amber-300/25 bg-amber-400/[.06] p-4">
         <div className="flex items-center gap-2 text-amber-200"><Wallet size={19}/><h3 className="font-bold">إدارة رواتب المضيفين وأرباح الوكالات</h3></div>
-        <p className="mt-2 text-xs leading-6 text-white/55">قسم الرواتب مرتبط بخدمة السيرفر، وليس بسجلات الجهاز المحلية. لذلك لن تظهر هنا أرقام أو طلبات سحب محلية قد تكون غير صحيحة.</p>
+        <p className="mt-2 text-xs leading-6 text-white/55">لوحة الإدارة تعرض هيكل النظام فقط لحين ربط هوية المالك بحساب السيرفر. لن نقرأ أو نكتب أي بيانات مالية من التخزين المحلي.</p>
         <div className="mt-3 grid grid-cols-2 gap-2">
           <div className="rounded-xl border border-white/10 bg-white/[.04] p-3"><p className="text-[10px] text-white/40">معادلة الراتب</p><b className="mt-1 block">1 دولار = 1,800 عملة</b></div>
           <div className="rounded-xl border border-white/10 bg-white/[.04] p-3"><p className="text-[10px] text-white/40">سعر الدولار</p><b className="mt-1 block">45 جنيهًا</b></div>
-          <div className="rounded-xl border border-white/10 bg-white/[.04] p-3"><p className="text-[10px] text-white/40">شرائح التارجت</p><b className="mt-1 block">تُدار من السيرفر</b></div>
-          <div className="rounded-xl border border-white/10 bg-white/[.04] p-3"><p className="text-[10px] text-white/40">طلبات السحب</p><b className="mt-1 block">مراجعة المالك فقط</b></div>
+          <div className="rounded-xl border border-white/10 bg-white/[.04] p-3"><p className="text-[10px] text-white/40">سعر 1,000 عملة</p><b className="mt-1 block">25 جنيهًا</b></div>
+          <div className="rounded-xl border border-white/10 bg-white/[.04] p-3"><p className="text-[10px] text-white/40">حالة الربط</p><b className="mt-1 block text-amber-200">بانتظار توثيق السيرفر</b></div>
         </div>
-        <div className="mt-3 rounded-xl border border-sky-300/15 bg-sky-400/[.07] p-3 text-xs leading-6 text-sky-100/75">الحالة: واجهة الإدارة جاهزة للربط، لكن توثيق الحسابات الحالي محلي على الجهاز ولا يطابق JWT الخاص بخدمة الرواتب. لن يتم اعتماد أو رفض طلب أو إضافة عملات من هذه اللوحة قبل إكمال التوثيق الآمن.</div>
+        <div className="mt-3 rounded-xl border border-sky-300/15 bg-sky-400/[.07] p-3 text-xs leading-6 text-sky-100/75">الأزرار المالية متوقفة عمدًا: جلسة الدخول الحالية محلية ولا توفر JWT موثوقًا لخدمة الرواتب. لا يمكن اعتماد طلب أو إضافة عملات من هذه اللوحة الآن.</div>
       </div>
+
+      <div className="rounded-2xl border border-white/10 bg-white/[.035] p-4 space-y-3">
+        <div className="flex items-center justify-between gap-2"><h4 className="font-bold">شرائح الرواتب والتارجت</h4><span className="rounded-full bg-white/[.07] px-2 py-1 text-[10px] text-white/45">غير متصل</span></div>
+        <p className="text-xs text-white/45 leading-6">تُنشأ شريحة مستقلة للمضيف أو الوكالة، مع حد التارجت الأدنى والأعلى وقيمة الراتب بالدولار وعدد أيام النشاط المطلوبة.</p>
+        <div className="grid grid-cols-2 gap-2">
+          <label className="text-[10px] text-white/45 space-y-1">نوع الاستحقاق<select disabled className={INPUT}><option>راتب مضيف</option><option>ربح وكالة</option></select></label>
+          <label className="text-[10px] text-white/45 space-y-1">اسم الشريحة<input disabled className={INPUT} placeholder="اسم الشريحة"/></label>
+          <label className="text-[10px] text-white/45 space-y-1">أقل تارجت<input disabled className={INPUT} type="number" placeholder="يُحدد عند الربط"/></label>
+          <label className="text-[10px] text-white/45 space-y-1">أعلى تارجت<input disabled className={INPUT} type="number" placeholder="اختياري"/></label>
+          <label className="text-[10px] text-white/45 space-y-1">الراتب بالدولار<input disabled className={INPUT} type="number" placeholder="USD"/></label>
+          <label className="text-[10px] text-white/45 space-y-1">أيام النشاط المطلوبة<input disabled className={INPUT} type="number" placeholder="عدد الأيام"/></label>
+        </div>
+        <button disabled className={PRIMARY + ' w-full'}>حفظ الشريحة بعد ربط السيرفر</button>
+      </div>
+
+      <div className="rounded-2xl border border-white/10 bg-white/[.035] p-4 space-y-3">
+        <div className="flex items-center justify-between gap-2"><h4 className="font-bold">طلبات سحب الرواتب</h4><span className="rounded-full bg-white/[.07] px-2 py-1 text-[10px] text-white/45">لا توجد بيانات محملة</span></div>
+        <div className="grid grid-cols-2 gap-2">
+          <div className="rounded-xl bg-white/[.04] p-3"><p className="text-[10px] text-white/40">مراجعة معلقة</p><b className="text-xl">—</b></div>
+          <div className="rounded-xl bg-white/[.04] p-3"><p className="text-[10px] text-white/40">إجمالي المصروف</p><b className="text-xl">—</b></div>
+        </div>
+        <div className="rounded-xl border border-white/10 p-3 text-xs text-white/40 text-center">ستظهر هنا طلبات المضيفين وأصحاب الوكالات بعد جلبها من قاعدة بيانات السيرفر.</div>
+        <div className="grid grid-cols-2 gap-2"><button disabled className={PRIMARY}>قبول وصرف</button><button disabled className={DANGER}>رفض الطلب</button></div>
+      </div>
+
       <div className="rounded-2xl border border-white/10 bg-white/[.035] p-4">
-        <h4 className="font-bold">ما سيظهر بعد الربط</h4>
-        <ul className="mt-2 list-disc space-y-1 pr-5 text-xs leading-6 text-white/55">
-          <li>شرائح رواتب المضيفين وشروط الأيام والتارجت.</li>
-          <li>أرباح الوكالات ونسب الاستحقاق المعتمدة.</li>
-          <li>طلبات السحب وحالة كل طلب وسجل المراجعة.</li>
-          <li>سجل مالي يمنع تكرار صرف نفس الاستحقاق.</li>
-        </ul>
+        <h4 className="font-bold">سجل المراجعة المالي</h4>
+        <p className="mt-2 text-xs leading-6 text-white/45">كل اعتماد أو رفض أو تعديل شريحة سيُسجل باسم المالك والتاريخ والسبب، مع منع صرف الاستحقاق نفسه أكثر من مرة.</p>
       </div>
     </section>}
 
