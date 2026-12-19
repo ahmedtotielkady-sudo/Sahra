@@ -154,12 +154,18 @@ export const auth = {
       if (account) throw new Error(email ? 'هذا البريد مسجل بالفعل على هذا الجهاز' : 'رقم الهاتف مسجل بالفعل على هذا الجهاز')
       const salt = crypto.randomUUID()
       const role = accounts.length === 0 ? 'owner' : 'user'
+      // Public account numbers start at 10000 and are never reused on this device.
+      const publicIdKey = 'sahra_local_v1:next_public_id'
+      const highestExistingId = accounts.reduce((max, row) => Math.max(max, Number(row.publicId) || 0), 9999)
+      const storedNextId = Number(localStorage.getItem(publicIdKey)) || 10000
+      const publicId = Math.max(10000, highestExistingId + 1, storedNextId)
       account = {
-        id: 'usr_' + crypto.randomUUID(), ...(email ? { email } : { phone }),
+        id: 'usr_' + crypto.randomUUID(), publicId, ...(email ? { email } : { phone }),
         displayName: String(displayName || (email ? email.split('@')[0] : phone)).trim().slice(0, 40),
         role, active: true, createdAt: new Date().toISOString(),
         salt, passwordHash: await digest(salt, cleanPassword)
       }
+      localStorage.setItem(publicIdKey, String(publicId + 1))
       accounts.push(account)
       try {
         localStorage.setItem(key, JSON.stringify(accounts))
@@ -176,7 +182,7 @@ export const auth = {
       if (account.active === false) throw new Error('هذا الحساب موقوف على هذا الجهاز')
     }
     const before = currentUser
-    currentUser = { id: account.id, email: account.email || '', phone: account.phone || '', displayName: account.displayName, role: account.role || 'user', avatarUrl: '' }
+    currentUser = { id: account.id, publicId: account.publicId || null, email: account.email || '', phone: account.phone || '', displayName: account.displayName, role: account.role || 'user', avatarUrl: '' }
     storeSet(TOKEN_KEY, 'local.' + account.id)
     storeSet(USER_KEY, JSON.stringify(currentUser))
     if (before?.id && before.id !== currentUser.id) clearIdentityCaches(before.id)
