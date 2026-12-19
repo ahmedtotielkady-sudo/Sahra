@@ -119,7 +119,18 @@ export default function OwnerPanel() {
   const refresh = useCallback(() => {
     const next = {}
     COLLECTIONS.forEach(name => { next[name] = readCollection(name) })
-    next.accounts = read(ACCOUNTS_KEY)
+    // Backfill public IDs for accounts created before the ID system existed.
+    const storedAccounts = read(ACCOUNTS_KEY)
+    let nextPublicId = Math.max(10000, Number(localStorage.getItem(PREFIX + 'next_public_id')) || 10000, storedAccounts.reduce((max, row) => Math.max(max, Number(row.publicId) || 0), 9999) + 1)
+    let idsChanged = false
+    const normalizedAccounts = storedAccounts.map(account => {
+      if (account.publicId && Number.isFinite(Number(account.publicId))) return account
+      idsChanged = true
+      return { ...account, publicId: nextPublicId++ }
+    })
+    if (idsChanged) write(ACCOUNTS_KEY, normalizedAccounts)
+    if (nextPublicId > 10000) localStorage.setItem(PREFIX + 'next_public_id', String(nextPublicId))
+    next.accounts = normalizedAccounts
     next.audit = read(AUDIT_KEY).slice().reverse()
     setData(next)
     let keys = []
@@ -173,9 +184,10 @@ export default function OwnerPanel() {
     const id = account?.id || String(value ?? '').trim()
     return walletRows.filter(r => r.userId === id).reduce((n, r) => n + (Number(r.amount) || 0), 0)
   }
-  const nameFor = id => {
-    const a = accountFor(id), p = profileFor(id)
-    return p?.name || a?.displayName || id || 'غير معروف'
+  const nameFor = value => {
+    const a = accountFor(value)
+    const p = profileFor(a?.id || value)
+    return p?.name || a?.displayName || (a?.publicId ? String(a.publicId) : value) || 'غير معروف'
   }
   const filteredAccounts = accounts.filter(a => [a.publicId, a.displayName, a.email, a.phone, a.id].join(' ').toLowerCase().includes(query.toLowerCase()))
   const selectedUser = accountFor(selectedUserId)
@@ -631,7 +643,7 @@ export default function OwnerPanel() {
         const members = profiles.filter(p => p.agencyId === agency.id)
         const agencyAgents = members.filter(p => p.role === 'agent')
         const agencyHostsRows = members.filter(p => p.isHost || p.role === 'host')
-        return <article key={agency.id} className="rounded-2xl border border-white/10 bg-white/[.035] p-4"><div className="flex items-start justify-between gap-3"><div><h3 className="font-bold">{agency.name}</h3><p className="mt-1 text-xs text-white/45">{agency.city || '—'} · الكود: {agency.code || '—'}</p><p className="mt-1 text-xs text-white/45">المالك: {nameFor(agency.ownerId)} · {agency.contactPhone || 'بدون هاتف'}</p><p className="mt-1 text-xs text-white/45">مندوبون: {agencyAgents.length} · مضيفون: {agencyHostsRows.length} · الحالة: {agency.status || 'pending'}</p></div><Building2 className="text-violet-200"/></div><div className="mt-3 grid grid-cols-2 gap-2 text-xs">{members.map(p => <div key={p.id} className="rounded-lg bg-black/20 p-2">{p.name || nameFor(p.userId)} <span className="text-white/35">({p.role === 'agent' ? 'مندوب' : p.isHost ? 'مضيف' : 'عضو'})</span></div>)}</div><div className="mt-3 flex flex-wrap gap-2"><button className={BTN} onClick={() => editAgencyName(agency)}><Edit3 size={13} className="inline"/> تعديل الاسم</button><button className={BTN} onClick={() => updateAgency(agency, { status: agency.status === 'active' ? 'suspended' : 'active' }, agency.status === 'active' ? 'إيقاف وكالة' : 'تفعيل وكالة')}>{agency.status === 'active' ? 'إيقاف الوكالة' : 'تفعيل الوكالة'}</button><button className={BTN} onClick={() => updateAgency(agency, { status: 'closed', closedAt: new Date().toISOString() }, 'إغلاق وكالة')}>إغلاق الوكالة</button><button className={BTN} onClick={() => updateAgency(agency, { status: 'active', closedAt: null }, 'إعادة فتح وكالة')}>إعادة فتح</button><button className={DANGER} onClick={() => deleteAgency(agency)}><Trash2 size={13} className="inline"/> حذف نهائي</button><button className={PRIMARY} onClick={() => { setTab('agents'); setAgentAgencyId(agency.id) }}>إدارة أفراد الوكالة</button></div></article>
+        return <article key={agency.id} className="rounded-2xl border border-white/10 bg-white/[.035] p-4"><div className="flex items-start justify-between gap-3"><div><h3 className="font-bold">{agency.name}</h3><p className="mt-1 text-xs text-white/45">{agency.city || '—'} · الكود: {agency.code || '—'}</p><p className="mt-1 text-xs text-white/45">المالك: {nameFor(agency.ownerId)} · ID: {accountFor(agency.ownerId)?.publicId || '—'} · {agency.contactPhone || 'بدون هاتف'}</p><p className="mt-1 text-xs text-white/45">مندوبون: {agencyAgents.length} · مضيفون: {agencyHostsRows.length} · الحالة: {agency.status || 'pending'}</p></div><Building2 className="text-violet-200"/></div><div className="mt-3 grid grid-cols-2 gap-2 text-xs">{members.map(p => <div key={p.id} className="rounded-lg bg-black/20 p-2">{p.name || nameFor(p.userId)} <span className="text-white/35">({p.role === 'agent' ? 'مندوب' : p.isHost ? 'مضيف' : 'عضو'})</span></div>)}</div><div className="mt-3 flex flex-wrap gap-2"><button className={BTN} onClick={() => editAgencyName(agency)}><Edit3 size={13} className="inline"/> تعديل الاسم</button><button className={BTN} onClick={() => updateAgency(agency, { status: agency.status === 'active' ? 'suspended' : 'active' }, agency.status === 'active' ? 'إيقاف وكالة' : 'تفعيل وكالة')}>{agency.status === 'active' ? 'إيقاف الوكالة' : 'تفعيل الوكالة'}</button><button className={BTN} onClick={() => updateAgency(agency, { status: 'closed', closedAt: new Date().toISOString() }, 'إغلاق وكالة')}>إغلاق الوكالة</button><button className={BTN} onClick={() => updateAgency(agency, { status: 'active', closedAt: null }, 'إعادة فتح وكالة')}>إعادة فتح</button><button className={DANGER} onClick={() => deleteAgency(agency)}><Trash2 size={13} className="inline"/> حذف نهائي</button><button className={PRIMARY} onClick={() => { setTab('agents'); setAgentAgencyId(agency.id) }}>إدارة أفراد الوكالة</button></div></article>
       })}{!agencies.length && <Empty text="لا توجد وكالات حتى الآن. يمكنك إنشاء أول وكالة من النموذج أعلاه."/>}
     </section>}
 
