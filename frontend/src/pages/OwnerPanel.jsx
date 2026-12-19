@@ -25,6 +25,7 @@ const SECTIONS = [
   { id: 'agencies', label: 'الوكالات', icon: Building2 },
   { id: 'agents', label: 'مندوبي الوكالات', icon: UserPlus },
   { id: 'hosts', label: 'المضيفون', icon: UserCog },
+  { id: 'payroll', label: 'الرواتب والسحوبات', icon: Wallet },
   { id: 'agencyHosts', label: 'مضيفو الوكالات', icon: Mic2 },
   { id: 'rooms', label: 'الغرف', icon: Mic2 },
   { id: 'sahraAI', label: 'إدارة روبوتات سهرة', icon: Bot },
@@ -506,6 +507,29 @@ export default function OwnerPanel() {
       <Stat label="حركات المحفظة" value={walletRows.length} icon={Wallet}/><Stat label="عمليات الهدايا" value={giftCount} icon={Gift}/><Stat label="طلبات الشحن" value={requests.filter(r => r.type === 'topup').length} icon={Coins}/><Stat label="إجمالي صافي العملات المسجلة" value={walletNet} icon={Activity}/>
     </div><div className="rounded-2xl border border-amber-400/20 bg-amber-400/5 p-4 text-sm leading-7 text-amber-100/80">تنبيه مهم: هذه النسخة محلية. الحسابات والسجلات والحظر تظهر على هذا الجهاز فقط، ولا يمكنها حظر مستخدم على جهاز آخر أو إظهار مستخدمي بقية الأجهزة. كذلك اعتماد الشحن هنا يضيف عملات افتراضية محليًا ولا ينفذ تحويلًا ماليًا حقيقيًا.</div></section>}
 
+
+    {tab === 'payroll' && <section className="space-y-3">
+      <div className="rounded-2xl border border-amber-300/25 bg-amber-400/[.06] p-4">
+        <div className="flex items-center gap-2 text-amber-200"><Wallet size={19}/><h3 className="font-bold">إدارة رواتب المضيفين وأرباح الوكالات</h3></div>
+        <p className="mt-2 text-xs leading-6 text-white/55">قسم الرواتب مرتبط بخدمة السيرفر، وليس بسجلات الجهاز المحلية. لذلك لن تظهر هنا أرقام أو طلبات سحب محلية قد تكون غير صحيحة.</p>
+        <div className="mt-3 grid grid-cols-2 gap-2">
+          <div className="rounded-xl border border-white/10 bg-white/[.04] p-3"><p className="text-[10px] text-white/40">معادلة الراتب</p><b className="mt-1 block">1 دولار = 1,800 عملة</b></div>
+          <div className="rounded-xl border border-white/10 bg-white/[.04] p-3"><p className="text-[10px] text-white/40">سعر الدولار</p><b className="mt-1 block">45 جنيهًا</b></div>
+          <div className="rounded-xl border border-white/10 bg-white/[.04] p-3"><p className="text-[10px] text-white/40">شرائح التارجت</p><b className="mt-1 block">تُدار من السيرفر</b></div>
+          <div className="rounded-xl border border-white/10 bg-white/[.04] p-3"><p className="text-[10px] text-white/40">طلبات السحب</p><b className="mt-1 block">مراجعة المالك فقط</b></div>
+        </div>
+        <div className="mt-3 rounded-xl border border-sky-300/15 bg-sky-400/[.07] p-3 text-xs leading-6 text-sky-100/75">الحالة: واجهة الإدارة جاهزة للربط، لكن توثيق الحسابات الحالي محلي على الجهاز ولا يطابق JWT الخاص بخدمة الرواتب. لن يتم اعتماد أو رفض طلب أو إضافة عملات من هذه اللوحة قبل إكمال التوثيق الآمن.</div>
+      </div>
+      <div className="rounded-2xl border border-white/10 bg-white/[.035] p-4">
+        <h4 className="font-bold">ما سيظهر بعد الربط</h4>
+        <ul className="mt-2 list-disc space-y-1 pr-5 text-xs leading-6 text-white/55">
+          <li>شرائح رواتب المضيفين وشروط الأيام والتارجت.</li>
+          <li>أرباح الوكالات ونسب الاستحقاق المعتمدة.</li>
+          <li>طلبات السحب وحالة كل طلب وسجل المراجعة.</li>
+          <li>سجل مالي يمنع تكرار صرف نفس الاستحقاق.</li>
+        </ul>
+      </div>
+    </section>}
 
     {tab === 'sahraAI' && <section className="space-y-4">
       <div className="rounded-2xl border border-violet-400/20 bg-violet-500/[.06] p-4">
