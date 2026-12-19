@@ -1,4 +1,5 @@
 name: Build Sahra Android APK
+# Build the preserved-design branch for each frontend fix.
 
 on:
   workflow_dispatch:
