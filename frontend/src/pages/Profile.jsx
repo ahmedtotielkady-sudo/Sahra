@@ -6,6 +6,7 @@ import {
 } from 'lucide-react'
 import { auth } from '../lib/auth'
 import { db } from '../lib/db'
+import PayrollStatus from '../components/PayrollStatus'
 import { useLiveShared } from '../lib/useLive'
 import {
   useAuthUser, useMyProfile, useWallet, roleOf, ROLE_LABEL, APP_GROUP, fmt,
@@ -320,6 +321,8 @@ export default function Profile() {
             </button>
           </div>
         </section>
+        <PayrollStatus />
+
         <section className="rounded-3xl glass p-4 mb-4">
           <h2 className="font-bold text-lg mb-4">وظائف أساسية</h2>
           <div className="grid grid-cols-4 gap-2">
