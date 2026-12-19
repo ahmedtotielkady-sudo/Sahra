@@ -128,6 +128,7 @@ export default function OwnerPanel() {
       const candidate = Number(account.publicId)
       if (Number.isSafeInteger(candidate) && candidate >= 10000 && !usedPublicIds.has(candidate)) {
         usedPublicIds.add(candidate)
+        if (account.publicId !== candidate) idsChanged = true
         return account.publicId === candidate ? account : { ...account, publicId: candidate }
       }
       while (usedPublicIds.has(nextPublicId)) nextPublicId++
