@@ -119,18 +119,51 @@ export default function OwnerPanel() {
   const refresh = useCallback(() => {
     const next = {}
     COLLECTIONS.forEach(name => { next[name] = readCollection(name) })
-    // Backfill public IDs for accounts created before the ID system existed.
+    // Backfill missing IDs and repair duplicates without reusing an assigned ID.
     const storedAccounts = read(ACCOUNTS_KEY)
     let nextPublicId = Math.max(10000, Number(localStorage.getItem(PREFIX + 'next_public_id')) || 10000, storedAccounts.reduce((max, row) => Math.max(max, Number(row.publicId) || 0), 9999) + 1)
+    const usedPublicIds = new Set()
     let idsChanged = false
     const normalizedAccounts = storedAccounts.map(account => {
-      if (account.publicId && Number.isFinite(Number(account.publicId))) return account
+      const candidate = Number(account.publicId)
+      if (Number.isSafeInteger(candidate) && candidate >= 10000 && !usedPublicIds.has(candidate)) {
+        usedPublicIds.add(candidate)
+        return account.publicId === candidate ? account : { ...account, publicId: candidate }
+      }
+      while (usedPublicIds.has(nextPublicId)) nextPublicId++
+      const repaired = { ...account, publicId: nextPublicId++ }
+      usedPublicIds.add(repaired.publicId)
       idsChanged = true
-      return { ...account, publicId: nextPublicId++ }
+      return repaired
     })
-    if (idsChanged) write(ACCOUNTS_KEY, normalizedAccounts)
+    if (idsChanged && !write(ACCOUNTS_KEY, normalizedAccounts)) {
+      message('تعذر إصلاح أرقام المستخدمين بسبب امتلاء مساحة التخزين.')
+    }
     if (nextPublicId > 10000) localStorage.setItem(PREFIX + 'next_public_id', String(nextPublicId))
     next.accounts = normalizedAccounts
+    // Keep the public ID beside every local record that points to an account.
+    const publicIdByInternalId = new Map(normalizedAccounts.map(account => [account.id, account.publicId]))
+    for (const collection of ['profiles', 'wallet', 'requests', '__pending_payments', '__memberships', 'messages']) {
+      const rows = next[collection] || []
+      let changed = false
+      const linked = rows.map(row => {
+        const publicId = publicIdByInternalId.get(row.userId)
+        if (!publicId || String(row.publicId || '') === String(publicId)) return row
+        changed = true
+        return { ...row, publicId }
+      })
+      if (changed && write(PREFIX + collection, linked)) next[collection] = linked
+    }
+    const linkedRooms = (next.rooms || []).map(room => {
+      const publicId = publicIdByInternalId.get(room.hostId)
+      return publicId && String(room.hostPublicId || '') !== String(publicId) ? { ...room, hostPublicId: publicId } : room
+    })
+    if (linkedRooms.some((room, index) => room !== next.rooms[index]) && write(PREFIX + 'rooms', linkedRooms)) next.rooms = linkedRooms
+    const linkedPhoneBans = (next.phone_bans || []).map(row => {
+      const account = normalizedAccounts.find(item => item.id === row.targetUserId)
+      return account && String(row.targetPublicId || '') !== String(account.publicId) ? { ...row, targetPublicId: account.publicId } : row
+    })
+    if (linkedPhoneBans.some((row, index) => row !== next.phone_bans[index]) && write(PREFIX + 'phone_bans', linkedPhoneBans)) next.phone_bans = linkedPhoneBans
     next.audit = read(AUDIT_KEY).slice().reverse()
     setData(next)
     let keys = []
@@ -210,11 +243,11 @@ export default function OwnerPanel() {
 
   function log(action, target, why) {
     const rows = read(AUDIT_KEY)
-    const targetAccount = accountFor(target?.userId || target?.id)
-    const publicId = target?.publicId || targetAccount?.publicId || ''
+    const targetAccount = accountFor(target?.userId || target?.targetUserId || target?.id)
+    const publicId = target?.publicId || target?.targetPublicId || targetAccount?.publicId || ''
     rows.push({
       id: uid('audit_'), actorId: user?.id, actorName: user?.displayName || 'المالك',
-      action, targetId: publicId ? String(publicId) : (target?.id || target?.userId || ''), targetInternalId: target?.id || target?.userId || '', targetPublicId: publicId, targetName: titleOf(target || {}),
+      action, targetId: publicId ? String(publicId) : (target?.id || target?.userId || ''), targetInternalId: target?.id || target?.userId || target?.targetUserId || '', targetPublicId: publicId, targetName: titleOf(target || {}),
       reason: why || '', createdAt: new Date().toISOString(),
     })
     return write(AUDIT_KEY, rows.slice(-1000))
