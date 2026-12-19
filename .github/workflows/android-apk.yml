@@ -124,7 +124,18 @@ jobs:
         working-directory: frontend/android
         run: |
           chmod +x gradlew
-          ./gradlew assembleDebug --no-daemon
+          # Maven Central can temporarily rate-limit dependency downloads (HTTP 429).
+          # Retry the same build so transient repository throttling does not fail the APK job.
+          for attempt in 1 2 3; do
+            if ./gradlew assembleDebug --no-daemon; then
+              exit 0
+            fi
+            if [ "$attempt" -lt 3 ]; then
+              echo "Gradle build failed; retrying after temporary dependency-repository throttling (attempt $attempt/3)"
+              sleep $((attempt * 30))
+            fi
+          done
+          exit 1
 
       - name: Upload APK artifact
         uses: actions/upload-artifact@v4
