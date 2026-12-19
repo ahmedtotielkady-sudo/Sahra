@@ -202,6 +202,15 @@ function BackNavigation() {
     let listener
     const handleBack = () => {
       const currentPath = pathnameRef.current
+      // A room's hardware-back action must always return to the rooms list first.
+      // Do not let a stale/native history entry close the app from inside a room.
+      if (currentPath.startsWith('/room')) {
+        lastBackAt.current = 0
+        setShowHint(false)
+        setShowExit(false)
+        navigate('/', { replace: true })
+        return
+      }
       const historyIndex = window.history.state?.idx
       if (typeof historyIndex === 'number' && historyIndex > 0 && currentPath !== '/') {
         lastBackAt.current = 0
