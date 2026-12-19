@@ -261,7 +261,7 @@ export default function Profile() {
             <div className="min-w-0 flex-1">
               <p className="font-display text-xl truncate">{displayName}</p>
               <p className="text-[11px] text-white/45 truncate">{user?.email || user?.phone || 'حساب سهرة'}</p>
-              <p className="text-[10px] text-white/30 mt-1 truncate">ID: {user?.id || '—'}</p>
+              <p className="text-[10px] text-amber-200/80 mt-1 truncate" dir="ltr">ID: {user?.publicId || '—'}</p>
               <div className="flex items-center gap-1.5 mt-1.5 flex-wrap">
                 <span
                   className={`inline-flex items-center gap-1 text-[10px] rounded-full px-2 py-0.5 ${
