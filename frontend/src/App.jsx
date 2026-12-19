@@ -236,10 +236,20 @@ function BackNavigation() {
         setShowHint(true)
       }
     }
-    CapacitorApp.addListener('backButton', handleBack).then(value => {
-      if (disposed) value.remove()
-      else listener = value
-    }).catch(() => {})
+    // Explicitly enable Capacitor's native Android back dispatcher before
+    // registering the JS listener. This prevents Android from falling through
+    // to the Activity's default back behavior while the listener is mounting.
+    const registerBackHandler = async () => {
+      try {
+        await CapacitorApp.toggleBackButtonHandler({ enabled: true })
+        const value = await CapacitorApp.addListener('backButton', handleBack)
+        if (disposed) await value.remove()
+        else listener = value
+      } catch (error) {
+        console.error('Unable to register Android back handler:', error)
+      }
+    }
+    registerBackHandler()
     return () => { disposed = true; listener?.remove() }
   }, [navigate])
 
