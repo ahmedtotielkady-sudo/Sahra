@@ -198,9 +198,11 @@ export default function OwnerPanel() {
 
   function log(action, target, why) {
     const rows = read(AUDIT_KEY)
+    const targetAccount = accountFor(target?.userId || target?.id)
+    const publicId = target?.publicId || targetAccount?.publicId || ''
     rows.push({
       id: uid('audit_'), actorId: user?.id, actorName: user?.displayName || 'المالك',
-      action, targetId: target?.publicId ? String(target.publicId) : (target?.id || target?.userId || ''), targetInternalId: target?.id || target?.userId || '', targetPublicId: target?.publicId || '', targetName: titleOf(target || {}),
+      action, targetId: publicId ? String(publicId) : (target?.id || target?.userId || ''), targetInternalId: target?.id || target?.userId || '', targetPublicId: publicId, targetName: titleOf(target || {}),
       reason: why || '', createdAt: new Date().toISOString(),
     })
     return write(AUDIT_KEY, rows.slice(-1000))
@@ -291,7 +293,7 @@ export default function OwnerPanel() {
   async function assignProfile(account, patch, action) {
     if (!account) return
     const old = profileFor(account.id)
-    const row = { ...(old || {}), userId: account.id, name: old?.name || account.displayName || 'مستخدم', email: account.email || old?.email || '', phone: account.phone || old?.phone || '', ...patch }
+    const row = { ...(old || {}), userId: account.id, publicId: account.publicId || '', name: old?.name || account.displayName || 'مستخدم', email: account.email || old?.email || '', phone: account.phone || old?.phone || '', ...patch }
     const id = old?.id || 'u_' + account.id
     await saveRow('profiles', row, id)
     log(action, account, askReason('إدارة صلاحيات الحساب') || 'تعديل من لوحة المالك')
@@ -374,7 +376,7 @@ export default function OwnerPanel() {
     const balance = balanceFor(account.id)
     if (walletMode === 'deduct' && amount > balance) { message('الرصيد الحالي لا يكفي للخصم.'); return }
     const signed = walletMode === 'deduct' ? -amount : amount
-    const row = { id: uid('wallet_'), userId: account.id, amount: signed, kind: walletMode === 'deduct' ? 'admin_deduction' : 'grant', note: walletReason.trim(), actorId: user?.id, actorName: user?.displayName || 'المالك', createdAt: new Date().toISOString() }
+    const row = { id: uid('wallet_'), userId: account.id, publicId: account.publicId || '', amount: signed, kind: walletMode === 'deduct' ? 'admin_deduction' : 'grant', note: walletReason.trim(), actorId: user?.id, actorName: user?.displayName || 'المالك', createdAt: new Date().toISOString() }
     await saveRow('wallet', row, row.id)
     log(walletMode === 'deduct' ? 'خصم عملات' : 'إضافة عملات', account, walletReason)
     setWalletAmount(''); setWalletReason(''); refresh(); message('تم تسجيل حركة المحفظة وتحديث الرصيد المحلي.')
@@ -386,7 +388,7 @@ export default function OwnerPanel() {
       message('اختر المستخدم واكتب كمية صحيحة وسبب الشحن.'); return
     }
     const row = {
-      id: uid('wallet_topup_'), userId: account.id, amount,
+      id: uid('wallet_topup_'), userId: account.id, publicId: account.publicId || '', amount,
       kind: 'admin_topup', note: walletReason.trim(),
       actorId: user?.id, actorName: user?.displayName || 'المالك',
       createdAt: new Date().toISOString(),
@@ -428,7 +430,7 @@ export default function OwnerPanel() {
       const exists = walletRows.some(w => w.id === entryId)
       if (!exists) {
         await saveRow('wallet', {
-          id: entryId, userId: row.userId, amount: Number(row.coins) || 0,
+          id: entryId, userId: row.userId, publicId: accountFor(row.userId)?.publicId || '', amount: Number(row.coins) || 0,
           kind: 'topup', note: 'اعتماد طلب شحن ' + (row.packageName || ''),
           requestId: row.id, actorId: user?.id, createdAt: new Date().toISOString(),
         }, entryId)
