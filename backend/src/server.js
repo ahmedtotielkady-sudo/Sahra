@@ -14,6 +14,7 @@ import { mountDataRoutes, roomPermission } from './data.js';
 import { mountLiveKitRoutes } from './livekit.js';
 import { matchesBootstrapSecret } from './security.js';
 import { mountAgencyHostRoutes, initAgencyHostModels } from './agencies-hosts.js';
+import { mountPayrollRoutes, initPayrollModels } from './payroll.js';
 import { mountFamilyRoutes } from './families.js';
 
 const required = ['MONGODB_URI', 'JWT_SECRET'];
@@ -66,6 +67,7 @@ mountWalletRoutes(app, { requireAuth });
 mountDataRoutes(app, { requireAuth });
 mountLiveKitRoutes(app, { requireAuth, roomPermission });
 mountAgencyHostRoutes(app, { requireAuth });
+mountPayrollRoutes(app, { requireAuth });
 mountFamilyRoutes(app, { requireAuth, User });
 mountAdminRoutes(app, { requireAuth, User });
 
@@ -135,4 +137,5 @@ await mongoose.connect(process.env.MONGODB_URI);
 // requests must never be able to create two owner accounts.
 await User.init();
 await initAgencyHostModels();
+await initPayrollModels();
 app.listen(port, '0.0.0.0', () => console.log(`Sahra API listening on ${port}`));
