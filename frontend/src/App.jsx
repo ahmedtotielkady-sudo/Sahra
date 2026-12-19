@@ -57,57 +57,6 @@ function Shell() {
   const { pathname } = useLocation()
   const navigate = useNavigate()
   const lastPath = useRef(pathname)
-  const lastRootBackAt = useRef(0)
-  const [exitPrompt, setExitPrompt] = useState(false)
-  const [backHint, setBackHint] = useState(false)
-
-  // Android hardware back walks the navigation history. At the home screen,
-  // two quick presses ask before exiting instead of silently closing Sahra.
-  useEffect(() => {
-    let active = true
-    let backListener
-    CapacitorApp.addListener('backButton', () => {
-      if (!active) return
-      const index = window.history.state?.idx
-      if (typeof index === 'number' && index > 0) {
-        lastRootBackAt.current = 0
-        setBackHint(false)
-        setExitPrompt(false)
-        navigate(-1)
-        return
-      }
-      if (pathname !== '/') {
-        lastRootBackAt.current = 0
-        setBackHint(false)
-        setExitPrompt(false)
-        navigate('/', { replace: true })
-        return
-      }
-      const now = Date.now()
-      if (now - lastRootBackAt.current <= 2200) {
-        lastRootBackAt.current = 0
-        setBackHint(false)
-        setExitPrompt(true)
-      } else {
-        lastRootBackAt.current = now
-        setBackHint(true)
-        setExitPrompt(false)
-      }
-    }).then(listener => {
-      if (active) backListener = listener
-      else listener.remove()
-    }).catch(() => {})
-    return () => {
-      active = false
-      backListener?.remove()
-    }
-  }, [navigate, pathname])
-
-  useEffect(() => {
-    if (!backHint) return
-    const timer = window.setTimeout(() => setBackHint(false), 2200)
-    return () => window.clearTimeout(timer)
-  }, [backHint])
 
   // full-screen pages own their whole viewport: no bottom bar, no sidebar chrome
   const isRoom = pathname.startsWith('/room')
@@ -124,13 +73,7 @@ function Shell() {
 
   return (
     <div className="h-full flex app-bg text-white overflow-hidden">
-      {backHint && (
-        <div className="fixed top-[calc(env(safe-area-inset-top,0px)+1rem)] left-1/2 -translate-x-1/2 z-[100] rounded-full border border-violet-300/25 bg-[#211438]/95 px-4 py-2 text-xs text-white shadow-xl" role="status">
-          اضغط رجوع مرة أخرى للخروج
-        </div>
-      )}
-      {exitPrompt && (
-        <div className="fixed inset-0 z-[110] bg-black/75 backdrop-blur-sm flex items-center justify-center p-5" role="dialog" aria-modal="true" aria-labelledby="sahra-exit-title">
+      <div className="fixed inset-0 z-[110] bg-black/75 backdrop-blur-sm flex items-center justify-center p-5" role="dialog" aria-modal="true" aria-labelledby="sahra-exit-title">
           <div className="w-full max-w-sm rounded-3xl border border-violet-300/25 bg-[#170e27] p-5 shadow-2xl text-center">
             <div className="mx-auto mb-3 w-12 h-12 rounded-2xl bg-violet-500/15 grid place-items-center">
               <Radio size={22} className="text-violet-200" />
@@ -258,6 +201,65 @@ function Shell() {
   )
 }
 
+function BackNavigation() {
+  const { pathname } = useLocation()
+  const navigate = useNavigate()
+  const pathnameRef = useRef(pathname)
+  const lastBackAt = useRef(0)
+  const [showHint, setShowHint] = useState(false)
+  const [showExit, setShowExit] = useState(false)
+
+  useEffect(() => { pathnameRef.current = pathname }, [pathname])
+
+  useEffect(() => {
+    let disposed = false
+    let listener
+    const handleBack = () => {
+      const currentPath = pathnameRef.current
+      const historyIndex = window.history.state?.idx
+      if (typeof historyIndex === 'number' && historyIndex > 0 && currentPath !== '/') {
+        lastBackAt.current = 0
+        setShowHint(false)
+        setShowExit(false)
+        navigate(-1)
+        return
+      }
+      if (currentPath !== '/') {
+        lastBackAt.current = 0
+        setShowHint(false)
+        setShowExit(false)
+        navigate('/', { replace: true })
+        return
+      }
+      const now = Date.now()
+      if (now - lastBackAt.current <= 2200) {
+        lastBackAt.current = 0
+        setShowHint(false)
+        setShowExit(true)
+      } else {
+        lastBackAt.current = now
+        setShowHint(true)
+      }
+    }
+    CapacitorApp.addListener('backButton', handleBack).then(value => {
+      if (disposed) value.remove()
+      else listener = value
+    }).catch(() => {})
+    return () => { disposed = true; listener?.remove() }
+  }, [navigate])
+
+  useEffect(() => {
+    if (!showHint) return
+    const timer = window.setTimeout(() => setShowHint(false), 2200)
+    return () => window.clearTimeout(timer)
+  }, [showHint])
+
+  return <>
+    {showHint && <div className="fixed top-[calc(env(safe-area-inset-top,0px)+1rem)] left-1/2 -translate-x-1/2 z-[200] rounded-full border border-violet-300/25 bg-[#211438]/95 px-4 py-2 text-xs text-white shadow-xl" role="status">اضغط رجوع مرة أخرى للخروج</div>}
+    {showExit && <div className="fixed inset-0 z-[210] bg-black/80 backdrop-blur-sm flex items-center justify-center p-5" role="dialog" aria-modal="true"><div className="w-full max-w-sm rounded-3xl border border-violet-300/25 bg-[#170e27] p-5 text-center"><h2 className="text-lg font-bold">هل تريد الخروج من تطبيق سهرة؟</h2><div className="mt-5 flex gap-2"><button onClick={() => setShowExit(false)} className="flex-1 rounded-xl border border-white/15 py-3">إلغاء</button><button onClick={() => { setShowExit(false); CapacitorApp.exitApp().catch(() => {}) }} className="flex-1 rounded-xl bg-amber-400 py-3 font-bold text-black">خروج</button></div></div></div>}
+  </>
+}
+
 function Root() {
   const user = useAuthUser()
   return user ? <Shell /> : <Landing />
@@ -268,6 +270,7 @@ export default function App() {
     <AppDataProvider>
       <RtlSetup />
       <HashRouter>
+        <BackNavigation />
         <Root />
       </HashRouter>
     </AppDataProvider>
