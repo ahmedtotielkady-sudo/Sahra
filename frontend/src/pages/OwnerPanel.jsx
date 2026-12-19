@@ -161,14 +161,24 @@ export default function OwnerPanel() {
   const rooms = data.rooms || []
   const phoneBans = data.phone_bans || []
   const profileFor = id => profiles.find(p => p.userId === id || p.id === 'u_' + id)
-  const accountFor = id => accounts.find(a => a.id === id)
-  const balanceFor = id => walletRows.filter(r => r.userId === id).reduce((n, r) => n + (Number(r.amount) || 0), 0)
+  // Public ID (starting at 10000) is the operator-facing identity in every owner action.
+  // Resolve it to the internal local key only at the data-access boundary.
+  const accountFor = value => {
+    const key = String(value ?? '').trim()
+    if (!key) return null
+    return accounts.find(a => a.id === key || String(a.publicId || '') === key) || null
+  }
+  const balanceFor = value => {
+    const account = accountFor(value)
+    const id = account?.id || String(value ?? '').trim()
+    return walletRows.filter(r => r.userId === id).reduce((n, r) => n + (Number(r.amount) || 0), 0)
+  }
   const nameFor = id => {
     const a = accountFor(id), p = profileFor(id)
     return p?.name || a?.displayName || id || 'غير معروف'
   }
-  const filteredAccounts = accounts.filter(a => [a.displayName, a.email, a.phone, a.id].join(' ').toLowerCase().includes(query.toLowerCase()))
-  const selectedUser = accounts.find(a => a.id === selectedUserId)
+  const filteredAccounts = accounts.filter(a => [a.publicId, a.displayName, a.email, a.phone, a.id].join(' ').toLowerCase().includes(query.toLowerCase()))
+  const selectedUser = accountFor(selectedUserId)
   const selectedProfile = selectedUser ? profileFor(selectedUser.id) : null
   const userHistory = selectedUser ? [
     ...walletRows.filter(r => r.userId === selectedUser.id).map(r => ({ ...r, collection: 'wallet' })),
@@ -190,7 +200,7 @@ export default function OwnerPanel() {
     const rows = read(AUDIT_KEY)
     rows.push({
       id: uid('audit_'), actorId: user?.id, actorName: user?.displayName || 'المالك',
-      action, targetId: target?.id || target?.userId || '', targetName: titleOf(target || {}),
+      action, targetId: target?.publicId ? String(target.publicId) : (target?.id || target?.userId || ''), targetInternalId: target?.id || target?.userId || '', targetPublicId: target?.publicId || '', targetName: titleOf(target || {}),
       reason: why || '', createdAt: new Date().toISOString(),
     })
     return write(AUDIT_KEY, rows.slice(-1000))
@@ -354,7 +364,7 @@ export default function OwnerPanel() {
     const profile = host && profileFor(host.id)
     const why = askReason('تعيين مضيف للغرفة')
     if (!why) return
-    await saveRow('rooms', { ...room, hostId: hostId || '', hostName: host ? (profile?.name || host.displayName) : '' }, room.id)
+    await saveRow('rooms', { ...room, hostId: host ? host.id : '', hostPublicId: host?.publicId || '', hostName: host ? (profile?.name || host.displayName) : '' }, room.id)
     log('تغيير مضيف غرفة', room, why); message('تم تحديث مضيف الغرفة.')
   }
   async function adjustWallet() {
@@ -602,10 +612,10 @@ export default function OwnerPanel() {
 
     {tab === 'users' && <section className="space-y-3">
       {filteredAccounts.map(account => <article key={account.id} className="rounded-2xl border border-white/10 bg-white/[.035] p-3">
-        <div className="flex items-start justify-between gap-3"><div className="min-w-0"><p className="font-bold">{titleOf(account)}</p><p className="mt-1 break-all text-xs text-white/45">{account.phone || account.email || 'لا توجد وسيلة اتصال'}</p><p className="mt-1 text-[11px] text-white/40">الرصيد: {balanceFor(account.id).toLocaleString('ar-EG')} · {account.role || 'user'} · {isBanned(account) ? 'محظور' : account.active === false ? 'موقوف' : 'نشط'}</p>{isBanned(account) && <p className="mt-1 text-[11px] text-rose-200">{account.permanentBan ? 'حظر نهائي' : 'ينتهي: ' + dateOf(account.bannedUntil)} · {account.banReason || ''}</p>}</div>{account.role === 'owner' && <Crown className="text-amber-300"/>}</div>
+        <div className="flex items-start justify-between gap-3"><div className="min-w-0"><p className="font-bold">{titleOf(account)}</p><p className="mt-1 break-all text-xs text-white/45">{account.phone || account.email || 'لا توجد وسيلة اتصال'}</p><p className="mt-1 text-[11px] text-white/40">ID: <b className="text-amber-200">{account.publicId || 'غير مخصص'}</b> · الرصيد: {balanceFor(account.id).toLocaleString('ar-EG')} · {account.role || 'user'} · {isBanned(account) ? 'محظور' : account.active === false ? 'موقوف' : 'نشط'}</p>{isBanned(account) && <p className="mt-1 text-[11px] text-rose-200">{account.permanentBan ? 'حظر نهائي' : 'ينتهي: ' + dateOf(account.bannedUntil)} · {account.banReason || ''}</p>}</div>{account.role === 'owner' && <Crown className="text-amber-300"/>}</div>
         <div className="mt-3 flex flex-wrap gap-2"><button className={BTN} onClick={() => setSelectedUserId(selectedUserId === account.id ? '' : account.id)}><Eye size={14} className="inline"/> تفاصيل وسجلات</button>{account.role !== 'owner' && <><select className="max-w-[125px] rounded-lg border border-white/10 bg-[#171222] px-2 text-xs" value={banDuration} onChange={e => setBanDuration(e.target.value)}><option value="1">ساعة</option><option value="6">6 ساعات</option><option value="24">يوم</option><option value="168">7 أيام</option><option value="720">30 يوم</option><option value="permanent">نهائي</option></select><button className={DANGER} onClick={() => banAccount(account)}><Ban size={14} className="inline"/> حظر</button><button className={BTN} onClick={() => unbanAccount(account)}>رفع الحظر</button><button className={BTN} onClick={() => toggleAccount(account)}>{account.active === false ? 'تفعيل الحساب' : 'إيقاف الحساب'}</button><button className={BTN} onClick={() => { setPhone(account.phone || ''); setTab('phoneBans'); setQuery('') }} disabled={!account.phone}>حظر الهاتف</button></>}</div>
         {selectedUserId === account.id && <div className="mt-4 space-y-3 border-t border-white/10 pt-3">
-          <div className="grid grid-cols-2 gap-2 text-xs text-white/60"><div>رقم الحساب: {account.id}</div><div>تاريخ التسجيل: {dateOf(account.createdAt)}</div><div>البريد: {account.email || '—'}</div><div>الهاتف: {account.phone || selectedProfile?.phone || '—'}</div><div>اسم الملف: {selectedProfile?.name || '—'}</div><div>الوكالة: {selectedProfile?.agencyName || '—'}</div><div>صفة المضيف: {selectedProfile?.isHost ? 'نعم' : 'لا'}</div><div>عدد السجلات: {userHistory.length}</div></div>
+          <div className="grid grid-cols-2 gap-2 text-xs text-white/60"><div>ID المستخدم: <b className="text-amber-200">{account.publicId || 'غير مخصص'}</b></div><div>المعرف الداخلي: {account.id}</div><div>تاريخ التسجيل: {dateOf(account.createdAt)}</div><div>البريد: {account.email || '—'}</div><div>الهاتف: {account.phone || selectedProfile?.phone || '—'}</div><div>اسم الملف: {selectedProfile?.name || '—'}</div><div>الوكالة: {selectedProfile?.agencyName || '—'}</div><div>صفة المضيف: {selectedProfile?.isHost ? 'نعم' : 'لا'}</div><div>عدد السجلات: {userHistory.length}</div></div>
           <div className="rounded-xl bg-black/20 p-3"><p className="mb-2 text-sm font-bold">كل سجلات المستخدم</p>{userHistory.length ? userHistory.map((row, i) => <div key={row.collection + (row.id || i)} className="border-t border-white/5 py-2 text-xs"><div className="flex justify-between gap-2"><b>{row.collection} · {row.kind || row.type || row.status || 'سجل'}</b><span className="text-white/35">{dateOf(row.createdAt || row.updatedAt)}</span></div><p className="mt-1 text-white/55">{row.note || row.name || row.packageName || row.text || row.amount || row.status || row.id}</p></div>) : <Empty text="لا توجد سجلات مرتبطة بهذا الحساب."/>}</div>
         </div>}
       </article>)}{!filteredAccounts.length && <Empty text="لا يوجد مستخدمون محفوظون على هذا الجهاز."/>}
@@ -642,8 +652,8 @@ export default function OwnerPanel() {
           <div className="sm:col-span-2"><Field label="سبب الشحن / رقم العملية" value={walletReason} onChange={setWalletReason} placeholder="مثال: شحن يدوي بعد استلام الدفع"/></div>
         </div>
         {!accounts.some(a => a.role !== 'owner') && <p className="mt-3 rounded-xl border border-amber-400/20 bg-amber-400/[.06] p-3 text-xs leading-6 text-amber-100">لا توجد حسابات مستخدمين عادية على هذا الجهاز حتى الآن. سجّل حسابًا جديدًا من شاشة التطبيق على نفس الجهاز، ثم ارجع إلى هنا واضغط تحديث. حساب المالك لا يظهر ضمن قائمة الشحن.</p>}
-        {walletUserId && <p className="mt-3 text-sm text-white/65">الرصيد الحالي: <b className="text-emerald-300">{balanceFor(walletUserId).toLocaleString('ar-EG')} عملة</b></p>}
-        <button disabled={!accounts.some(a => a.id === walletUserId && a.role !== 'owner')} className={PRIMARY + ' mt-3 w-full'} onClick={rechargeUser}><ArrowUpCircle size={14} className="inline"/> تأكيد شحن المستخدم</button>
+        {walletUserId && <p className="mt-3 text-sm text-white/65">{accountFor(walletUserId) ? <>المستخدم: <b className="text-amber-200">{accountFor(walletUserId).publicId || accountFor(walletUserId).id}</b> · الرصيد الحالي: </> : 'لم يتم العثور على ID المستخدم · '}<b className="text-emerald-300">{accountFor(walletUserId) ? balanceFor(walletUserId).toLocaleString('ar-EG') : '—'} عملة</b></p>}
+        <button disabled={!accountFor(walletUserId) || accountFor(walletUserId)?.role === 'owner'} className={PRIMARY + ' mt-3 w-full'} onClick={rechargeUser}><ArrowUpCircle size={14} className="inline"/> تأكيد شحن المستخدم</button>
       </div>
       <h3 className="font-bold">سجل شحن المستخدمين</h3>
       {walletRows.filter(r => ['admin_topup','topup','grant'].includes(r.kind) && JSON.stringify(r).toLowerCase().includes(query.toLowerCase())).slice().reverse().map(r => <article key={r.id} className="rounded-xl border border-white/10 bg-white/[.04] p-3"><div className="flex items-center justify-between gap-2"><b>{nameFor(r.userId)}</b><b className="text-emerald-300">+{Number(r.amount || 0).toLocaleString('ar-EG')}</b></div><p className="mt-1 text-xs text-white/45">{r.note || r.kind} · {dateOf(r.createdAt)}</p></article>)}
