@@ -73,20 +73,6 @@ function Shell() {
 
   return (
     <div className="h-full flex app-bg text-white overflow-hidden">
-      <div className="fixed inset-0 z-[110] bg-black/75 backdrop-blur-sm flex items-center justify-center p-5" role="dialog" aria-modal="true" aria-labelledby="sahra-exit-title">
-          <div className="w-full max-w-sm rounded-3xl border border-violet-300/25 bg-[#170e27] p-5 shadow-2xl text-center">
-            <div className="mx-auto mb-3 w-12 h-12 rounded-2xl bg-violet-500/15 grid place-items-center">
-              <Radio size={22} className="text-violet-200" />
-            </div>
-            <h2 id="sahra-exit-title" className="font-display text-lg font-bold">هل تريد الخروج من التطبيق؟</h2>
-            <p className="mt-2 text-xs text-white/50">يمكنك البقاء ومتابعة استخدام سهرة.</p>
-            <div className="mt-5 flex gap-2">
-              <button onClick={() => setExitPrompt(false)} className="flex-1 rounded-xl border border-white/15 bg-white/[0.06] py-3 text-sm">إلغاء</button>
-              <button onClick={() => { setExitPrompt(false); CapacitorApp.exitApp().catch(() => {}) }} className="flex-1 rounded-xl bg-gradient-to-l from-amber-300 to-amber-500 py-3 text-sm font-bold text-[#24152a]">خروج</button>
-            </div>
-          </div>
-        </div>
-      )}
       <aside className="hidden md:flex md:w-64 shrink-0 flex-col border-l border-white/[0.06] bg-black/30 px-4 pb-6 pt-[calc(env(safe-area-inset-top,0px)+1.25rem)]">
         <div className="flex items-center gap-3 px-2 pb-6">
           <div className="w-11 h-11 rounded-2xl bg-gradient-to-br from-amber-200 to-amber-600 grid place-items-center glow-gold">
