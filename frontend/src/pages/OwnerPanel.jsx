@@ -137,11 +137,13 @@ export default function OwnerPanel() {
       idsChanged = true
       return repaired
     })
-    if (idsChanged && !write(ACCOUNTS_KEY, normalizedAccounts)) {
+    const accountsSaved = !idsChanged || write(ACCOUNTS_KEY, normalizedAccounts)
+    if (!accountsSaved) {
       message('تعذر إصلاح أرقام المستخدمين بسبب امتلاء مساحة التخزين.')
+    } else if (nextPublicId > 10000) {
+      localStorage.setItem(PREFIX + 'next_public_id', String(nextPublicId))
     }
-    if (nextPublicId > 10000) localStorage.setItem(PREFIX + 'next_public_id', String(nextPublicId))
-    next.accounts = normalizedAccounts
+    next.accounts = accountsSaved ? normalizedAccounts : storedAccounts
     // Keep the public ID beside every local record that points to an account.
     const publicIdByInternalId = new Map(normalizedAccounts.map(account => [account.id, account.publicId]))
     for (const collection of ['profiles', 'wallet', 'requests', '__pending_payments', '__memberships', 'messages']) {
