@@ -72,7 +72,7 @@ function collectionFrom(req, res) {
   return name;
 }
 
-export function mountDataRoutes(app, { requireAuth }) {
+export function mountDataRoutes(app, { requireAuth, User }) {
   // Shared room reads are granted only to the room owner or explicitly added members.
   app.get('/api/rooms/:roomId/shared', requireAuth, async (req, res, next) => {
     try {
@@ -88,6 +88,7 @@ export function mountDataRoutes(app, { requireAuth }) {
       if (!permission.room || !permission.owner) return res.status(404).json({ error: 'ROOM_NOT_FOUND' });
       const { userId } = memberSchema.parse(req.body);
       if (userId === String(req.claims.sub)) return res.status(400).json({ error: 'OWNER_IS_ALREADY_MEMBER' });
+      if (User && !(await User.exists({ _id: userId, active: true }))) return res.status(404).json({ error: 'USER_NOT_FOUND' });
       const access = await RoomAccess.findOneAndUpdate(
         { roomId: req.params.roomId, ownerId: req.claims.sub },
         { $setOnInsert: { ownerId: req.claims.sub }, $addToSet: { memberIds: new mongoose.Types.ObjectId(userId) } },
@@ -182,6 +183,7 @@ export function mountDataRoutes(app, { requireAuth }) {
       const collection = collectionFrom(req, res); if (!collection) return;
       const result = await Record.deleteOne({ collection, ownerId: req.claims.sub, docId: req.params.id, ...notExpiredFilter() });
       if (!result.deletedCount) return res.status(404).json({ error: 'NOT_FOUND' });
+      if (collection === 'rooms') await RoomAccess.deleteOne({ roomId: req.params.id, ownerId: req.claims.sub });
       res.json({ deleted: true });
     } catch (e) { next(e); }
   });
