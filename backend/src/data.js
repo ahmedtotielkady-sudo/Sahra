@@ -147,6 +147,9 @@ export function mountDataRoutes(app, { requireAuth, User }) {
         collection, ownerId: req.claims.sub, docId, data,
         expiresAt: parsed.expiresAt ? new Date(parsed.expiresAt) : null
       });
+      // A room ID may be reused after its old TTL record is deleted. Never
+      // carry membership grants from that previous room incarnation forward.
+      if (collection === 'rooms') await RoomAccess.deleteMany({ roomId: docId });
       res.status(201).json({ id: record.docId, data: record.data, createdAt: record.createdAt });
     } catch (e) { if (e?.code === 11000) return res.status(409).json({ error: 'ID_ALREADY_EXISTS' }); next(e); }
   });
