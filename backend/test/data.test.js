@@ -30,3 +30,28 @@ test('validateData rejects documents larger than the configured limit', () => {
   );
 });
 
+
+
+test('notExpiredFilter includes permanent records and excludes expired records', async () => {
+  const { notExpiredFilter } = await import('../src/data.js');
+  const now = new Date('2026-12-22T12:00:00.000Z');
+  const filter = notExpiredFilter(now);
+  assert.deepEqual(filter, {
+    $or: [
+      { expiresAt: null },
+      { expiresAt: { $exists: false } },
+      { expiresAt: { $gt: now } }
+    ]
+  });
+  const matches = value => filter.$or.some(condition => {
+    if (Object.hasOwn(condition, 'expiresAt') && condition.expiresAt === null) return value === null;
+    if (condition.expiresAt?.$exists === false) return value === undefined;
+    if (condition.expiresAt?.$gt) return value instanceof Date && value > condition.expiresAt.$gt;
+    return false;
+  });
+  assert.equal(matches(null), true);
+  assert.equal(matches(undefined), true);
+  assert.equal(matches(new Date('2026-12-22T12:00:01.000Z')), true);
+  assert.equal(matches(new Date('2026-12-22T11:59:59.000Z')), false);
+  assert.equal(matches(now), false);
+});
