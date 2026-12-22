@@ -55,3 +55,18 @@ test('notExpiredFilter includes permanent records and excludes expired records',
   assert.equal(matches(new Date('2026-12-22T11:59:59.000Z')), false);
   assert.equal(matches(now), false);
 });
+
+
+test('room grant filter binds membership to the exact room record generation', async () => {
+  const { roomGrantFilter } = await import('../src/data.js');
+  const roomRecordId = '507f1f77bcf86cd799439011';
+  const ownerId = '507f1f77bcf86cd799439012';
+  assert.deepEqual(roomGrantFilter({ docId: 'room-1', ownerId, _id: roomRecordId }), {
+    roomId: 'room-1', ownerId, roomRecordId
+  });
+  const previousGeneration = '507f1f77bcf86cd799439013';
+  assert.notDeepEqual(
+    roomGrantFilter({ docId: 'room-1', ownerId, _id: roomRecordId }),
+    { roomId: 'room-1', ownerId, roomRecordId: previousGeneration }
+  );
+});
