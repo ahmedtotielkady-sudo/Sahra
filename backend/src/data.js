@@ -32,7 +32,7 @@ const memberSchema = z.object({ userId: z.string().regex(/^[a-f0-9]{24}$/i) }).s
 const roomMessageSchema = z.object({ text: z.string().trim().min(1).max(2000) }).strict();
 
 export async function roomPermission(roomId, userId) {
-  const room = await Record.findOne({ collection: 'rooms', docId: roomId }).lean();
+  const room = await Record.findOne({ collection: 'rooms', docId: roomId, ...notExpiredFilter() }).lean();
   if (!room) return { allowed: false, room: null, owner: false };
   if (String(room.ownerId) === String(userId)) return { allowed: true, room, owner: true };
   const access = await RoomAccess.exists({ roomId, ownerId: room.ownerId, memberIds: userId });
@@ -117,7 +117,7 @@ export function mountDataRoutes(app, { requireAuth }) {
       if (!permission.allowed) return res.status(404).json({ error: 'ROOM_NOT_FOUND' });
       const limit = Math.min(Math.max(Number(req.query.limit) || 50, 1), 100);
       const rows = await Record.find({
-        collection: 'messages', ownerId: permission.room.ownerId, 'data.roomId': req.params.roomId
+        collection: 'messages', ownerId: permission.room.ownerId, 'data.roomId': req.params.roomId, ...notExpiredFilter()
       }).sort({ createdAt: -1, _id: -1 }).limit(limit).lean();
       res.json({ items: rows.reverse().map(row => ({ id: row.docId, data: row.data, createdAt: row.createdAt })) });
     } catch (e) { next(e); }
