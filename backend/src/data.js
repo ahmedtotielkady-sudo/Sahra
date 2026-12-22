@@ -148,6 +148,16 @@ export function mountDataRoutes(app, { requireAuth, User }) {
         collection, ownerId: req.claims.sub, docId, data,
         expiresAt: parsed.expiresAt ? new Date(parsed.expiresAt) : null
       });
+      // Publish a fresh, empty grant set only after the room insert succeeds.
+      // A failed duplicate-ID insert must never erase the existing room's grants.
+      // The generation ID makes the short interval before this update fail closed.
+      if (collection === 'rooms') {
+        await RoomAccess.findOneAndUpdate(
+          { roomId: docId },
+          { $set: { ownerId: req.claims.sub, roomRecordId: record._id, memberIds: [] } },
+          { upsert: true, new: true, runValidators: true }
+        );
+      }
       res.status(201).json({ id: record.docId, data: record.data, createdAt: record.createdAt });
     } catch (e) { if (e?.code === 11000) return res.status(409).json({ error: 'ID_ALREADY_EXISTS' }); next(e); }
   });
