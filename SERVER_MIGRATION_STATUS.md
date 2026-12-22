@@ -1,0 +1,62 @@
+# Sahra server migration — verified status
+
+This document records the migration boundary on `deploy/sahra-vps-api`. It is deliberately conservative: the app must not be switched to server mode until the frontend contract and backend routes match.
+
+## Verified current behavior
+
+- `frontend/src/lib/db.js` currently returns `localApiCall(action, params)` unconditionally from `apiCall` because of an `if (true)` guard. The remote transport below it is therefore unreachable in this build.
+- The legacy remote transport posts to `/api/app/${PROJECT_ID}/data` with a body shaped as `{ action, ...params }`.
+- The current backend data router exposes REST routes under `/api/data/:collection` and room-specific routes under `/api/rooms/:roomId/...`. It does not expose the legacy `/api/app/:projectId/data` action endpoint.
+- `frontend/src/lib/local-store.js` persists records in browser `localStorage`; this is device-local storage, not shared account storage.
+- `frontend/src/lib/realtime.js` implements presence with an in-memory JavaScript `Map`; it is not cross-device presence.
+- `frontend/src/lib/messaging.js` still imports the Supabase client and Supabase token/realtime helpers. Its non-local path subscribes to the Supabase `app_messages` table.
+- `frontend/.env.example` explicitly warns that legacy Whacka adapters remain and that the frontend must not be deployed until they are replaced.
+- `backend/src/wallet.js` keeps wallet balances on the server and uses MongoDB transactions. Its own comment notes that transactions require a replica set.
+
+## Do not do yet
+
+1. Do not remove `@supabase/supabase-js`, `_supabase-token.js`, or the Whacka-related helper modules while imports remain.
+2. Do not change the unconditional local-mode guard to remote mode. The existing remote URL and backend REST routes are not contract-compatible.
+3. Do not enable client writes to wallet balance, coins, roles, owner/admin flags, or other privileged fields.
+4. Do not merge PR #9 or point production users at the VPS based only on successful backend syntax checks.
+
+## Required compatibility contract before cutover
+
+### Database adapter
+
+Build a server adapter that preserves the public `db.*` method signatures used by the frontend. Inventory every action and option in `db.js` and `_call-shape.js`, including:
+
+- reads: select/selectShared, selectAll/selectAllShared, get/getShared, search/searchShared, count/countShared, sum/sumShared, avg/avgShared, groupBy/groupByShared, history;
+- writes: insert/insertShared, insertMany/insertManyShared, update/updateShared, upsert/upsertShared, delete/deleteShared, deleteMany/deleteManyShared, increment/incrementShared, batch;
+- shared-record authorization, includes/linked records, paging/cursors, ordering, filters, aggregates, and error semantics.
+
+Do not emulate shared reads by returning a user's private records. Every shared collection needs an explicit access policy and server-side authorization.
+
+### Messaging
+
+Replace the Supabase-backed messaging transport with Sahra API routes and a shared realtime transport. Direct and group conversations must enforce participant membership on every read, send, delete, and mark-read operation. Room chat must enforce room membership. Message history and live delivery must use the same server-authoritative message IDs and ordering.
+
+### Presence and room state
+
+Presence must be shared across processes/devices and expire on disconnect/heartbeat timeout. Mic occupancy, host changes, room locks, kicks, and seat state must be server-authoritative; clients may request changes but must not unilaterally write privileged state.
+
+### Wallet and agencies
+
+All balance changes must be ledger-backed, idempotent, atomic, and server-authorized. Reconcile payment callbacks, agency sales, withdrawals, commissions, and owner adjustments before exposing a client-facing balance. Never migrate balances by accepting values submitted by the browser.
+
+## Cutover checklist
+
+- [ ] Complete frontend call-site inventory for every `db.*` action and messaging API.
+- [ ] Implement and test a compatible server adapter and collection-specific authorization policies.
+- [ ] Implement server-backed direct/group messaging and cross-device realtime.
+- [ ] Implement shared presence and authoritative room/mic state.
+- [ ] Verify MongoDB deployment supports transactions (replica set or sharded cluster).
+- [ ] Add migration/export and reconciliation tooling; preserve existing users, rooms, messages, and balances.
+- [ ] Run frontend production build, backend tests, API integration tests, and multi-user cross-device tests.
+- [ ] Remove legacy SDKs/helpers only after all imports and runtime paths have been replaced.
+- [ ] Configure HTTPS/domain and production secrets on the VPS; verify health and rollback.
+- [ ] Only then enable server mode and merge the deployment PR.
+
+## Current deployment status
+
+The VPS has not been reached or deployed to by this workflow. No production data has been migrated. No legacy service has been disconnected. This document is a code-review checkpoint, not a claim of completed cutover.
