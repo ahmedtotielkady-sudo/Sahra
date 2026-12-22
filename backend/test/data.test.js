@@ -70,3 +70,45 @@ test('room grant filter binds membership to the exact room record generation', a
     { roomId: 'room-1', ownerId, roomRecordId: previousGeneration }
   );
 });
+
+
+test('room permission denies missing rooms and does not query membership', async () => {
+  const { createRoomPermission } = await import('../src/data.js');
+  let membershipLookups = 0;
+  const permission = createRoomPermission({
+    RecordModel: { findOne: () => ({ lean: async () => null }) },
+    RoomAccessModel: { exists: async () => { membershipLookups++; return true; } }
+  });
+  assert.deepEqual(await permission('missing', '507f1f77bcf86cd799439012'), {
+    allowed: false, room: null, owner: false
+  });
+  assert.equal(membershipLookups, 0);
+});
+
+test('room owner is authorized directly without a membership grant', async () => {
+  const { createRoomPermission } = await import('../src/data.js');
+  let membershipLookups = 0;
+  const room = { _id: '507f1f77bcf86cd799439011', docId: 'room-1', ownerId: '507f1f77bcf86cd799439012' };
+  const permission = createRoomPermission({
+    RecordModel: { findOne: () => ({ lean: async () => room }) },
+    RoomAccessModel: { exists: async () => { membershipLookups++; return false; } }
+  });
+  assert.deepEqual(await permission('room-1', room.ownerId), { allowed: true, room, owner: true });
+  assert.equal(membershipLookups, 0);
+});
+
+test('room member lookup is constrained to the current room generation', async () => {
+  const { createRoomPermission } = await import('../src/data.js');
+  const room = { _id: '507f1f77bcf86cd799439011', docId: 'room-1', ownerId: '507f1f77bcf86cd799439012' };
+  let observedFilter;
+  const permission = createRoomPermission({
+    RecordModel: { findOne: () => ({ lean: async () => room }) },
+    RoomAccessModel: { exists: async filter => { observedFilter = filter; return null; } }
+  });
+  const result = await permission('room-1', '507f1f77bcf86cd799439013');
+  assert.equal(result.allowed, false);
+  assert.deepEqual(observedFilter, {
+    roomId: 'room-1', ownerId: room.ownerId, roomRecordId: room._id,
+    memberIds: '507f1f77bcf86cd799439013'
+  });
+});
