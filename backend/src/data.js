@@ -61,6 +61,11 @@ export function validateData(data) {
   return JSON.parse(json);
 }
 
+function notExpiredFilter() {
+  // MongoDB TTL deletion is asynchronous; enforce expiry at read/write time too.
+  return { $or: [{ expiresAt: null }, { expiresAt: { $exists: false } }, { expiresAt: { $gt: new Date() } }] };
+}
+
 function collectionFrom(req, res) {
   const name = req.params.collection;
   if (!COLLECTIONS.has(name)) { res.status(404).json({ error: 'COLLECTION_NOT_FOUND' }); return null; }
@@ -149,7 +154,7 @@ export function mountDataRoutes(app, { requireAuth }) {
     try {
       const collection = collectionFrom(req, res); if (!collection) return;
       const limit = Math.min(Math.max(Number(req.query.limit) || 50, 1), 100);
-      const filter = { collection, ownerId: req.claims.sub, ...(req.query.id ? { docId: String(req.query.id).slice(0,160) } : {}) };
+      const filter = { collection, ownerId: req.claims.sub, ...notExpiredFilter(), ...(req.query.id ? { docId: String(req.query.id).slice(0,160) } : {}) };
       const rows = await Record.find(filter).sort({ createdAt: -1, _id: -1 }).limit(limit).lean();
       res.json({ items: rows.map(row => ({ id: row.docId, data: row.data, createdAt: row.createdAt, updatedAt: row.updatedAt })) });
     } catch (e) { next(e); }
@@ -160,7 +165,7 @@ export function mountDataRoutes(app, { requireAuth }) {
       const collection = collectionFrom(req, res); if (!collection) return;
       const body = z.object({ data: z.record(z.string(), z.unknown()) }).strict().parse(req.body);
       const patch = validateData(body.data);
-      const record = await Record.findOne({ collection, ownerId: req.claims.sub, docId: req.params.id }).lean();
+      const record = await Record.findOne({ collection, ownerId: req.claims.sub, docId: req.params.id, ...notExpiredFilter() }).lean();
       if (!record) return res.status(404).json({ error: 'NOT_FOUND' });
       const merged = validateData({ ...record.data, ...patch });
       const updated = await Record.findOneAndUpdate(
@@ -174,7 +179,7 @@ export function mountDataRoutes(app, { requireAuth }) {
   app.delete('/api/data/:collection/:id', requireAuth, async (req, res, next) => {
     try {
       const collection = collectionFrom(req, res); if (!collection) return;
-      const result = await Record.deleteOne({ collection, ownerId: req.claims.sub, docId: req.params.id });
+      const result = await Record.deleteOne({ collection, ownerId: req.claims.sub, docId: req.params.id, ...notExpiredFilter() });
       if (!result.deletedCount) return res.status(404).json({ error: 'NOT_FOUND' });
       res.json({ deleted: true });
     } catch (e) { next(e); }
