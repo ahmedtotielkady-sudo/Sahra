@@ -361,11 +361,10 @@ async function msgAction(action, params = {}) {
       }) }
     }
   }
-  const userId = getAppUserId()
-  const res = await sdkFetch(`${API_BASE}/api/app/${PROJECT_ID}/messaging`, {
+  const res = await sdkFetch(`${API_BASE}/api/messaging`, {
     method: 'POST',
     headers: getHeaders(),
-    body: JSON.stringify({ action, userId, ...params }),
+    body: JSON.stringify({ action, ...params }),
   }, { route: 'messaging' })
   absorbSessionRenewal(res)
   if (!res.ok) await throwFromResponse(res, 'Messaging action failed', 'messaging')
@@ -531,45 +530,47 @@ export const messaging = {
       })
       return unsubscribeHandle(off)
     }
+
+    // Server-backed fallback while the shared WebSocket transport is being
+    // migrated: poll the authenticated Sahra API, never the legacy Supabase
+    // app_messages table. The first read establishes a baseline and does not
+    // replay the conversation to a newly mounted screen.
     let stopped = false
-    let cleanup = null
-    const askedAt = Date.now()
-
-    const start = async (attempt) => {
-      const client = await getClient()
-      if (stopped || !client) return
-      const home = _home
-      // A cell page joins only with a token that cell trusts — never the public key,
-      // which would read as nobody and silently get no message (cells M2b) — and the
-      // client that joins holds it.
-      if (!(await holdFittingToken(client))) {
-        if (stopped) return
-        console.warn(`[messaging] no realtime token this app's cell trusts yet — ${channelId} joins later`)
-        setTimeout(() => { void start(attempt + 1) }, Math.min(300_000, 15_000 * 2 ** Math.min(attempt, 4)))
-        return
+    let running = false
+    let initialized = false
+    const seen = new Set()
+    const poll = async () => {
+      if (stopped || running) return
+      running = true
+      try {
+        const messages = await messaging.getMessages(channelId, { limit: 100 })
+        if (!initialized) {
+          for (const message of messages || []) if (message?.id) seen.add(message.id)
+          initialized = true
+          return
+        }
+        for (const message of messages || []) {
+          if (!message?.id || seen.has(message.id)) continue
+          seen.add(message.id)
+          callback(message)
+        }
+        // Bound memory for long-lived room/chat screens.
+        if (seen.size > 1000) {
+          const keep = (messages || []).map(message => message?.id).filter(Boolean)
+          seen.clear()
+          keep.forEach(id => seen.add(id))
+        }
+      } catch (error) {
+        if (!stopped) console.warn('[messaging] server message poll failed:', error?.message || error)
+      } finally {
+        running = false
       }
-      if (stopped) return
-
-      // The conversation's topic: messages:<id> where the cell takes public channels,
-      // <app>:m:<id> (its members only) where it takes private ones only.
-      const name = chatTopic(home, PROJECT_ID, channelId)
-      const listener = (msg) => callback(msg)
-      const unsubscribe = _joinSharedChannel(client, channelId, (fanout) =>
-        client.channel(name, privateChannels(home) ? { config: { private: true } } : undefined).on(
-          'postgres_changes',
-          { event: 'INSERT', schema: 'public', table: 'app_messages', filter: `channel_id=eq.${channelId}` },
-          fanout,
-        ).on('broadcast', { event: REALTIME_MOVED_EVENT }, () => notePageMoved()),
-      listener, { late: Date.now() - askedAt > LATE_JOIN_MS })
-
-      if (stopped) unsubscribe()
-      else cleanup = unsubscribe
     }
-    void start(0)
-
+    void poll()
+    const timer = setInterval(() => { void poll() }, 3000)
     return unsubscribeHandle(() => {
       stopped = true
-      if (cleanup) cleanup()
+      clearInterval(timer)
     })
-  },
+  }
 }
