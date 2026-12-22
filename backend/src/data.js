@@ -36,13 +36,16 @@ export function roomGrantFilter(room) {
   return { roomId: room.docId, ownerId: room.ownerId, roomRecordId: room._id };
 }
 
-export async function roomPermission(roomId, userId) {
-  const room = await Record.findOne({ collection: 'rooms', docId: roomId, ...notExpiredFilter() }).lean();
-  if (!room) return { allowed: false, room: null, owner: false };
-  if (String(room.ownerId) === String(userId)) return { allowed: true, room, owner: true };
-  const access = await RoomAccess.exists({ ...roomGrantFilter(room), memberIds: userId });
-  return { allowed: Boolean(access), room, owner: false };
+export function createRoomPermission({ RecordModel = Record, RoomAccessModel = RoomAccess } = {}) {
+  return async function roomPermission(roomId, userId) {
+    const room = await RecordModel.findOne({ collection: 'rooms', docId: roomId, ...notExpiredFilter() }).lean();
+    if (!room) return { allowed: false, room: null, owner: false };
+    if (String(room.ownerId) === String(userId)) return { allowed: true, room, owner: true };
+    const access = await RoomAccessModel.exists({ ...roomGrantFilter(room), memberIds: userId });
+    return { allowed: Boolean(access), room, owner: false };
+  };
 }
+const roomPermission = createRoomPermission();
 
 const writeSchema = z.object({
   id: z.string().trim().min(1).max(160).optional(),
