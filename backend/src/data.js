@@ -61,9 +61,9 @@ export function validateData(data) {
   return JSON.parse(json);
 }
 
-function notExpiredFilter() {
+export function notExpiredFilter(now = new Date()) {
   // MongoDB TTL deletion is asynchronous; enforce expiry at read/write time too.
-  return { $or: [{ expiresAt: null }, { expiresAt: { $exists: false } }, { expiresAt: { $gt: new Date() } }] };
+  return { $or: [{ expiresAt: null }, { expiresAt: { $exists: false } }, { expiresAt: { $gt: now } }] };
 }
 
 function collectionFrom(req, res) {
