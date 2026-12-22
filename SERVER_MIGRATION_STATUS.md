@@ -64,3 +64,13 @@ All balance changes must be ledger-backed, idempotent, atomic, and server-author
 - These changes are on the migration branch only. They have not been deployed; no CI run was returned for the latest messaging frontend commit. Polling behavior and API integration still require automated and multi-account testing.\n\n## Current deployment status
 
 The VPS has not been reached or deployed to by this workflow. No production data has been migrated. No legacy service has been disconnected. This document is a code-review checkpoint, not a claim of completed cutover.
+
+
+## Room membership isolation hardening (2026-12-22)
+
+- Room membership grants now include the MongoDB room-record `_id` (`roomRecordId`) as a generation identifier, in addition to the public room ID and owner ID.
+- `roomPermission` only accepts a grant tied to the exact current room record. Recreating a room with the same public ID cannot inherit an older membership list.
+- Membership add/remove and room deletion are scoped to that same room-record generation.
+- New room creation no longer deletes `RoomAccess` by public room ID before attempting the insert. This avoids a duplicate-ID request deleting the current room owner's grants before the unique-index conflict is returned.
+- Legacy membership rows without `roomRecordId` are intentionally not trusted by the new permission check; they must be re-created by the room owner.
+- Integration tests for these database-backed cases and a CI run are still required. This change has not been deployed.
