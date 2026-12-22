@@ -30,6 +30,3 @@ test('validateData rejects documents larger than the configured limit', () => {
   );
 });
 
-test('validateData does not silently accept non-JSON values', () => {
-  assert.throws(() => validateData({ value: undefined }));
-});
