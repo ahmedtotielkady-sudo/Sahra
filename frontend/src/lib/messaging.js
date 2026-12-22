@@ -361,11 +361,10 @@ async function msgAction(action, params = {}) {
       }) }
     }
   }
-  const userId = getAppUserId()
-  const res = await sdkFetch(`${API_BASE}/api/app/${PROJECT_ID}/messaging`, {
+  const res = await sdkFetch(`${API_BASE}/api/messaging`, {
     method: 'POST',
     headers: getHeaders(),
-    body: JSON.stringify({ action, userId, ...params }),
+    body: JSON.stringify({ action, ...params }),
   }, { route: 'messaging' })
   absorbSessionRenewal(res)
   if (!res.ok) await throwFromResponse(res, 'Messaging action failed', 'messaging')
