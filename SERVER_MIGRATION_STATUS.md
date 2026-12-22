@@ -9,7 +9,8 @@ This document records the migration boundary on `deploy/sahra-vps-api`. It is de
 - The current backend data router exposes REST routes under `/api/data/:collection` and room-specific routes under `/api/rooms/:roomId/...`. It does not expose the legacy `/api/app/:projectId/data` action endpoint.
 - `frontend/src/lib/local-store.js` persists records in browser `localStorage`; this is device-local storage, not shared account storage.
 - `frontend/src/lib/realtime.js` implements presence with an in-memory JavaScript `Map`; it is not cross-device presence.
-- `frontend/src/lib/messaging.js` still imports the Supabase client and Supabase token/realtime helpers. Its non-local path subscribes to the Supabase `app_messages` table.
+- `frontend/src/lib/messaging.js` now sends authenticated messaging actions to `/api/messaging`; `backend/src/messaging.js` implements direct/group channel creation, participant-checked history/send/read/hide, and catch-up reads in MongoDB.
+- `messaging.onMessage()` now polls the Sahra API every 3 seconds (initial read establishes a baseline). This is a cross-device server-backed fallback, not a WebSocket push channel. Supabase SDK/token/realtime imports and helper code still remain in the module and must not be removed until the remaining realtime/catch-up paths are replaced.
 - `frontend/.env.example` explicitly warns that legacy Whacka adapters remain and that the frontend must not be deployed until they are replaced.
 - `backend/src/wallet.js` keeps wallet balances on the server and uses MongoDB transactions. Its own comment notes that transactions require a replica set.
 
@@ -34,7 +35,7 @@ Do not emulate shared reads by returning a user's private records. Every shared 
 
 ### Messaging
 
-Replace the Supabase-backed messaging transport with Sahra API routes and a shared realtime transport. Direct and group conversations must enforce participant membership on every read, send, delete, and mark-read operation. Room chat must enforce room membership. Message history and live delivery must use the same server-authoritative message IDs and ordering.
+Direct/group messaging actions now use Sahra API routes and MongoDB, with participant checks for history, send, mark-read, and hide. The current `onMessage` delivery uses 3-second authenticated polling, not push/WebSocket. Remaining work: implement shared realtime push and room-chat integration; verify attachment metadata/file access and multi-user ordering under load.
 
 ### Presence and room state
 
@@ -57,6 +58,9 @@ All balance changes must be ledger-backed, idempotent, atomic, and server-author
 - [ ] Configure HTTPS/domain and production secrets on the VPS; verify health and rollback.
 - [ ] Only then enable server mode and merge the deployment PR.
 
-## Current deployment status
+## Latest implementation checkpoint\n\n- Added `backend/src/messaging.js` and mounted it from `backend/src/server.js`.
+- Changed the frontend messaging action endpoint from the legacy `/api/app/:projectId/messaging` path to `/api/messaging`.
+- Changed `messaging.onMessage()` to poll the Sahra API every 3 seconds instead of subscribing to the legacy Supabase `app_messages` table.
+- These changes are on the migration branch only. They have not been deployed; no CI run was returned for the latest messaging frontend commit. Polling behavior and API integration still require automated and multi-account testing.\n\n## Current deployment status
 
 The VPS has not been reached or deployed to by this workflow. No production data has been migrated. No legacy service has been disconnected. This document is a code-review checkpoint, not a claim of completed cutover.
