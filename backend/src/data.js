@@ -45,7 +45,7 @@ export function createRoomPermission({ RecordModel = Record, RoomAccessModel = R
     return { allowed: Boolean(access), room, owner: false };
   };
 }
-const roomPermission = createRoomPermission();
+export const roomPermission = createRoomPermission();
 
 const writeSchema = z.object({
   id: z.string().trim().min(1).max(160).optional(),
@@ -97,12 +97,15 @@ export function mountDataRoutes(app, { requireAuth, User }) {
       const { userId } = memberSchema.parse(req.body);
       if (userId === String(req.claims.sub)) return res.status(400).json({ error: 'OWNER_IS_ALREADY_MEMBER' });
       if (User && !(await User.exists({ _id: userId, active: true }))) return res.status(404).json({ error: 'USER_NOT_FOUND' });
+      // The room-creation path provisions this generation-scoped grant row.
+      // Do not upsert here: the unique roomId index would turn a stale-generation
+      // mismatch into a duplicate-key race, and must never replace another grant.
       const access = await RoomAccess.findOneAndUpdate(
-        { roomId: req.params.roomId, ownerId: req.claims.sub, roomRecordId: permission.room._id },
-        { $setOnInsert: { ownerId: req.claims.sub, roomRecordId: permission.room._id }, $addToSet: { memberIds: new mongoose.Types.ObjectId(userId) } },
-        { upsert: true, new: true, runValidators: true }
+        { ...roomGrantFilter(permission.room) },
+        { $addToSet: { memberIds: new mongoose.Types.ObjectId(userId) } },
+        { new: true, runValidators: true }
       ).lean();
-      if (String(access.ownerId) !== String(req.claims.sub)) return res.status(404).json({ error: 'ROOM_NOT_FOUND' });
+      if (!access) return res.status(409).json({ error: 'ROOM_ACCESS_NOT_READY' });
       res.json({ roomId: req.params.roomId, memberCount: access.memberIds.length });
     } catch (e) { next(e); }
   });
