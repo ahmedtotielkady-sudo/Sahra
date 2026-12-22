@@ -82,3 +82,10 @@ The VPS has not been reached or deployed to by this workflow. No production data
 - This resolves the stale-row/unique-index conflict when reusing a room ID after the prior room record has been removed or expired.
 - The replacement happens after Record.create succeeds, so a duplicate room creation attempt cannot clear the current room's grants. During the short interval before replacement, the generation check fails closed for old grants.
 - Added a unit test for the room grant generation filter. This is not a MongoDB-backed integration test; CI has not returned a run for the latest commit. Not deployed.
+
+
+### Room permission testability
+
+- Extracted `createRoomPermission()` with injectable record/access models while keeping the production `roomPermission` backed by the real Mongoose models.
+- Added unit tests for missing/expired-as-missing room behavior, owner authorization without a membership query, and member lookup constrained to the exact room-record generation.
+- These are isolated unit tests with fake model adapters, not MongoDB integration tests. No successful CI run has yet been observed for these commits; deployment remains blocked.
