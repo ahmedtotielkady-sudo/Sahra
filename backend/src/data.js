@@ -32,11 +32,15 @@ const RoomAccess = mongoose.models.SahraRoomAccess || mongoose.model('SahraRoomA
 const memberSchema = z.object({ userId: z.string().regex(/^[a-f0-9]{24}$/i) }).strict();
 const roomMessageSchema = z.object({ text: z.string().trim().min(1).max(2000) }).strict();
 
+export function roomGrantFilter(room) {
+  return { roomId: room.docId, ownerId: room.ownerId, roomRecordId: room._id };
+}
+
 export async function roomPermission(roomId, userId) {
   const room = await Record.findOne({ collection: 'rooms', docId: roomId, ...notExpiredFilter() }).lean();
   if (!room) return { allowed: false, room: null, owner: false };
   if (String(room.ownerId) === String(userId)) return { allowed: true, room, owner: true };
-  const access = await RoomAccess.exists({ roomId, ownerId: room.ownerId, roomRecordId: room._id, memberIds: userId });
+  const access = await RoomAccess.exists({ ...roomGrantFilter(room), memberIds: userId });
   return { allowed: Boolean(access), room, owner: false };
 }
 
