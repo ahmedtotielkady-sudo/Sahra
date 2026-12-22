@@ -112,3 +112,9 @@ test('room member lookup is constrained to the current room generation', async (
     memberIds: '507f1f77bcf86cd799439013'
   });
 });
+
+
+test('production room permission handler is exported for LiveKit route wiring', async () => {
+  const { roomPermission } = await import('../src/data.js');
+  assert.equal(typeof roomPermission, 'function');
+});
