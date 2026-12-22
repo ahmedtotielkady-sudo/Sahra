@@ -35,7 +35,14 @@ const sendSchema = z.object({
   content: z.string().max(4000).default(''),
   type: z.enum(['text', 'image', 'audio', 'file']).default('text'),
   metadata: z.record(z.string(), z.unknown()).default({})
-}).strict();
+}).strict().superRefine((value, ctx) => {
+  if (value.type === 'text' && !value.content.trim()) {
+    ctx.addIssue({ code: 'custom', path: ['content'], message: 'EMPTY_MESSAGE' });
+  }
+  if (Object.keys(value.metadata).length > 20 || Buffer.byteLength(JSON.stringify(value.metadata), 'utf8') > 16 * 1024) {
+    ctx.addIssue({ code: 'custom', path: ['metadata'], message: 'MESSAGE_METADATA_TOO_LARGE' });
+  }
+});
 
 const id = value => String(value);
 function channelView(channel, userId, otherUser = null, unreadCount = 0) {
@@ -148,11 +155,12 @@ export function mountMessagingRoutes(app, { requireAuth, User }) {
       if (action === 'catchUp') {
         const requests = z.array(z.object({ id: objectId, after: z.string().min(1).max(64) }).strict()).max(100).parse(req.body?.channels || []);
         const ids = requests.map(x => x.id);
-        const allowed = await Channel.find({ _id: { $in: ids }, participants: userId }).select('_id').lean();
+        const allowed = await Channel.find({ _id: { $in: ids }, participants: userId, hiddenBy: { $ne: userId } }).select('_id').lean();
         const allowedIds = new Set(allowed.map(x => id(x._id)));
-        const clauses = requests.filter(x => allowedIds.has(x.id)).map(x => ({
-          channelId: x.id, createdAt: { $gt: new Date(x.after) }
-        }));
+        const clauses = requests.filter(x => allowedIds.has(x.id)).flatMap(x => {
+          const after = new Date(x.after);
+          return Number.isNaN(after.getTime()) ? [] : [{ channelId: x.id, createdAt: { $gt: after } }];
+        });
         if (!clauses.length) return res.json({ messages: [] });
         const rows = await Message.find({ $or: clauses }).sort({ createdAt: 1, _id: 1 }).limit(500).lean();
         return res.json({ messages: rows.map(messageView) });
