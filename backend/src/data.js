@@ -169,9 +169,10 @@ export function mountDataRoutes(app, { requireAuth }) {
       if (!record) return res.status(404).json({ error: 'NOT_FOUND' });
       const merged = validateData({ ...record.data, ...patch });
       const updated = await Record.findOneAndUpdate(
-        { _id: record._id, collection, ownerId: req.claims.sub },
+        { _id: record._id, collection, ownerId: req.claims.sub, ...notExpiredFilter() },
         { $set: { data: merged } }, { new: true }
       ).lean();
+      if (!updated) return res.status(404).json({ error: 'NOT_FOUND' });
       res.json({ id: updated.docId, data: updated.data, updatedAt: updated.updatedAt });
     } catch (e) { next(e); }
   });
