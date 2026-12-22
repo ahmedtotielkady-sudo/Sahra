@@ -74,3 +74,11 @@ The VPS has not been reached or deployed to by this workflow. No production data
 - New room creation no longer deletes `RoomAccess` by public room ID before attempting the insert. This avoids a duplicate-ID request deleting the current room owner's grants before the unique-index conflict is returned.
 - Legacy membership rows without `roomRecordId` are intentionally not trusted by the new permission check; they must be re-created by the room owner.
 - Integration tests for these database-backed cases and a CI run are still required. This change has not been deployed.
+
+
+### Follow-up: safe room grant replacement
+
+- After a new room record is successfully inserted, the unique RoomAccess row for that public room ID is replaced with the new owner, the new room-record generation ID, and an empty member list.
+- This resolves the stale-row/unique-index conflict when reusing a room ID after the prior room record has been removed or expired.
+- The replacement happens after Record.create succeeds, so a duplicate room creation attempt cannot clear the current room's grants. During the short interval before replacement, the generation check fails closed for old grants.
+- Added a unit test for the room grant generation filter. This is not a MongoDB-backed integration test; CI has not returned a run for the latest commit. Not deployed.
