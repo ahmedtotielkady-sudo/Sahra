@@ -22,6 +22,7 @@ const Record = mongoose.models.SahraRecord || mongoose.model('SahraRecord', reco
 const roomAccessSchema = new mongoose.Schema({
   roomId: { type: String, required: true, maxlength: 160 },
   ownerId: { type: mongoose.Schema.Types.ObjectId, required: true },
+  roomRecordId: { type: mongoose.Schema.Types.ObjectId, required: true },
   memberIds: [{ type: mongoose.Schema.Types.ObjectId }]
 }, { timestamps: true, versionKey: false });
 roomAccessSchema.index({ roomId: 1 }, { unique: true });
@@ -35,7 +36,7 @@ export async function roomPermission(roomId, userId) {
   const room = await Record.findOne({ collection: 'rooms', docId: roomId, ...notExpiredFilter() }).lean();
   if (!room) return { allowed: false, room: null, owner: false };
   if (String(room.ownerId) === String(userId)) return { allowed: true, room, owner: true };
-  const access = await RoomAccess.exists({ roomId, ownerId: room.ownerId, memberIds: userId });
+  const access = await RoomAccess.exists({ roomId, ownerId: room.ownerId, roomRecordId: room._id, memberIds: userId });
   return { allowed: Boolean(access), room, owner: false };
 }
 
@@ -90,8 +91,8 @@ export function mountDataRoutes(app, { requireAuth, User }) {
       if (userId === String(req.claims.sub)) return res.status(400).json({ error: 'OWNER_IS_ALREADY_MEMBER' });
       if (User && !(await User.exists({ _id: userId, active: true }))) return res.status(404).json({ error: 'USER_NOT_FOUND' });
       const access = await RoomAccess.findOneAndUpdate(
-        { roomId: req.params.roomId, ownerId: req.claims.sub },
-        { $setOnInsert: { ownerId: req.claims.sub }, $addToSet: { memberIds: new mongoose.Types.ObjectId(userId) } },
+        { roomId: req.params.roomId, ownerId: req.claims.sub, roomRecordId: permission.room._id },
+        { $setOnInsert: { ownerId: req.claims.sub, roomRecordId: permission.room._id }, $addToSet: { memberIds: new mongoose.Types.ObjectId(userId) } },
         { upsert: true, new: true, runValidators: true }
       ).lean();
       if (String(access.ownerId) !== String(req.claims.sub)) return res.status(404).json({ error: 'ROOM_NOT_FOUND' });
@@ -105,7 +106,7 @@ export function mountDataRoutes(app, { requireAuth, User }) {
       if (!permission.room || !permission.owner) return res.status(404).json({ error: 'ROOM_NOT_FOUND' });
       const parsed = memberSchema.parse({ userId: req.params.userId });
       await RoomAccess.updateOne(
-        { roomId: req.params.roomId, ownerId: req.claims.sub },
+        { roomId: req.params.roomId, ownerId: req.claims.sub, roomRecordId: permission.room._id },
         { $pull: { memberIds: new mongoose.Types.ObjectId(parsed.userId) } }
       );
       res.json({ removed: true });
@@ -143,10 +144,6 @@ export function mountDataRoutes(app, { requireAuth, User }) {
       const parsed = writeSchema.parse(req.body);
       const data = validateData(parsed.data);
       const docId = parsed.id || new mongoose.Types.ObjectId().toString();
-      // Clear grants before publishing a new room record. Doing this after
-      // Record.create leaves a brief window where the new room could inherit
-      // the previous incarnation's membership list.
-      if (collection === 'rooms') await RoomAccess.deleteMany({ roomId: docId });
       const record = await Record.create({
         collection, ownerId: req.claims.sub, docId, data,
         expiresAt: parsed.expiresAt ? new Date(parsed.expiresAt) : null
@@ -185,9 +182,10 @@ export function mountDataRoutes(app, { requireAuth, User }) {
   app.delete('/api/data/:collection/:id', requireAuth, async (req, res, next) => {
     try {
       const collection = collectionFrom(req, res); if (!collection) return;
+      const room = collection === 'rooms' ? await Record.findOne({ collection, ownerId: req.claims.sub, docId: req.params.id, ...notExpiredFilter() }).select('_id').lean() : null;
       const result = await Record.deleteOne({ collection, ownerId: req.claims.sub, docId: req.params.id, ...notExpiredFilter() });
       if (!result.deletedCount) return res.status(404).json({ error: 'NOT_FOUND' });
-      if (collection === 'rooms') await RoomAccess.deleteOne({ roomId: req.params.id, ownerId: req.claims.sub });
+      if (room) await RoomAccess.deleteOne({ roomId: req.params.id, ownerId: req.claims.sub, roomRecordId: room._id });
       res.json({ deleted: true });
     } catch (e) { next(e); }
   });
