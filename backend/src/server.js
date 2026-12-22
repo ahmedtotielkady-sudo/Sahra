@@ -64,7 +64,7 @@ async function requireAuth(req, res, next) {
 app.get('/api/health', (_req, res) => res.json({ ok: true, service: 'sahra-api' }));
 
 mountWalletRoutes(app, { requireAuth });
-mountDataRoutes(app, { requireAuth });
+mountDataRoutes(app, { requireAuth, User });
 mountLiveKitRoutes(app, { requireAuth, roomPermission });
 mountAgencyHostRoutes(app, { requireAuth });
 mountFamilyRoutes(app, { requireAuth, User });
