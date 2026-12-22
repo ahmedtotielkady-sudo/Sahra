@@ -89,3 +89,10 @@ The VPS has not been reached or deployed to by this workflow. No production data
 - Extracted `createRoomPermission()` with injectable record/access models while keeping the production `roomPermission` backed by the real Mongoose models.
 - Added unit tests for missing/expired-as-missing room behavior, owner authorization without a membership query, and member lookup constrained to the exact room-record generation.
 - These are isolated unit tests with fake model adapters, not MongoDB integration tests. No successful CI run has yet been observed for these commits; deployment remains blocked.
+
+
+### Room grant upsert collision fix
+
+- Exported the production `roomPermission` function required by `server.js` LiveKit route wiring; the prior non-exported binding would break the backend module import.
+- Member-add now updates only the already-provisioned `{roomId, ownerId, roomRecordId}` grant row and does not upsert. This avoids a duplicate-key upsert against the unique `roomId` index when a stale generation exists, and fails closed with `ROOM_ACCESS_NOT_READY` if the expected generation row is absent.
+- Added a module-export regression test. This is not a MongoDB integration test; verify room creation/grant replacement under a real MongoDB replica set before production rollout.
