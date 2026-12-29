@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { Gamepad2, RotateCcw, Trophy, Timer, MousePointerClick, ArrowLeft, Sparkles } from 'lucide-react'
+import { useAuthUser, useMyProfile } from '../hooks/useApp'
 
 const FACES = ['🌙', '🎧', '🎼', '👑', '🔥', '🌹', '⚽', '💎']
 
@@ -18,9 +19,32 @@ function buildDeck() {
 }
 
 const BEST_KEY = 'sawti_memory_best'
+const WEEKLY_KEY = 'sahra_memory_weekly_v1'
+
+function weekKey(date = new Date()) {
+  const d = new Date(Date.UTC(date.getFullYear(), date.getMonth(), date.getDate()))
+  const day = d.getUTCDay() || 7
+  d.setUTCDate(d.getUTCDate() + 4 - day)
+  const yearStart = new Date(Date.UTC(d.getUTCFullYear(), 0, 1))
+  const week = Math.ceil((((d - yearStart) / 86400000) + 1) / 7)
+  return `${d.getUTCFullYear()}-W${String(week).padStart(2, '0')}`
+}
+
+function readWeeklyRows() {
+  try {
+    const value = JSON.parse(localStorage.getItem(WEEKLY_KEY) || '[]')
+    return Array.isArray(value) ? value : []
+  } catch { return [] }
+}
 
 export default function Games() {
   const navigate = useNavigate()
+  const user = useAuthUser()
+  const { profile } = useMyProfile()
+  const playerId = user?.id || 'local-guest'
+  const playerName = profile?.name || user?.displayName || 'لاعب'
+  const currentWeek = weekKey()
+  const [weeklyRows, setWeeklyRows] = useState(readWeeklyRows)
   const [deck, setDeck] = useState(buildDeck)
   const [picked, setPicked] = useState([])
   const [moves, setMoves] = useState(0)
@@ -47,6 +71,12 @@ export default function Games() {
     if (!won) return
     setRunning(false)
     const score = Math.max(1, 600 - moves * 8 - seconds * 2)
+    const rows = readWeeklyRows().filter(row => row.week === currentWeek && row.playerId !== playerId)
+    rows.push({ playerId, playerName, score, moves, seconds, week: currentWeek, updatedAt: Date.now() })
+    rows.sort((a, b) => b.score - a.score || a.moves - b.moves || a.seconds - b.seconds)
+    const nextRows = rows.slice(0, 20)
+    try { localStorage.setItem(WEEKLY_KEY, JSON.stringify(nextRows)) } catch { /* local storage may be full */ }
+    setWeeklyRows(nextRows)
     if (score > best) {
       setBest(score)
       try {
@@ -55,7 +85,7 @@ export default function Games() {
         /* ignore */
       }
     }
-  }, [won])
+  }, [won, currentWeek, playerId, playerName, moves, seconds])
 
   function restart() {
     setDeck(buildDeck())
@@ -170,6 +200,25 @@ export default function Games() {
             </div>
           )}
         </div>
+
+        <section className="rounded-3xl panel p-4 mt-4">
+          <div className="flex items-center justify-between mb-3">
+            <div className="flex items-center gap-2 font-bold"><Trophy size={17} className="text-amber-300" /> ترتيب الذاكرة الأسبوعي</div>
+            <span className="text-[9px] text-white/35">{currentWeek}</span>
+          </div>
+          <p className="text-[10px] text-white/40 mb-3">ترتيب محلي على هذا الجهاز فقط، وليس ترتيبًا مباشرًا بين جميع المستخدمين.</p>
+          {weeklyRows.filter(row => row.week === currentWeek).length ? (
+            <div className="space-y-2">
+              {weeklyRows.filter(row => row.week === currentWeek).slice(0, 10).map((row, index) => (
+                <div key={row.playerId} className={`flex items-center gap-3 rounded-xl px-3 py-2 ${row.playerId === playerId ? 'bg-amber-400/10 border border-amber-300/20' : 'bg-white/[0.035]'}`}>
+                  <span className="w-6 text-center text-xs font-bold text-amber-200">{index + 1}</span>
+                  <span className="flex-1 text-xs font-semibold truncate">{row.playerName}{row.playerId === playerId ? ' (أنت)' : ''}</span>
+                  <span className="text-xs tabular-nums text-amber-100">{row.score} نقطة</span>
+                </div>
+              ))}
+            </div>
+          ) : <p className="text-center text-xs text-white/35 py-4">ابدأ جولة لتظهر نتيجتك هنا.</p>}
+        </section>
 
         <p className="text-center text-[10px] text-white/25 mt-4">
           {pairsFound}/{FACES.length} أزواج مكتشفة — النتيجة تُحفظ على هذا الجهاز
