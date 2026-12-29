@@ -3,6 +3,7 @@ import { useNavigate } from 'react-router-dom'
 import { ArrowRight, Users, Send, ShieldCheck, UserPlus, UserMinus, Lock, ChevronDown, Settings2 } from 'lucide-react'
 import { auth } from '../lib/auth'
 import { db } from '../lib/db'
+import { subscribeLocal } from '../lib/local-store'
 import { useAuthUser } from '../hooks/useApp'
 
 function messageTime(value) {
@@ -40,8 +41,12 @@ export default function Family() {
     const refresh = () => db.selectShared('family_messages', { familyId: family.id }, { order: 'createdAt', limit: 250 })
       .then(rows => { if (alive) setMessages(rows || []) }).catch(() => {})
     refresh()
-    const timer = setInterval(refresh, 3000)
-    return () => { alive = false; clearInterval(timer) }
+    // Local-mode event subscription updates this screen immediately when a
+    // family message changes in this app runtime, without polling every 3s.
+    const unsubscribe = subscribeLocal('family_messages', event => {
+      if (event?.data?.familyId === family.id || event?.id) refresh()
+    })
+    return () => { alive = false; unsubscribe() }
   }, [family?.id])
 
   useEffect(() => {
