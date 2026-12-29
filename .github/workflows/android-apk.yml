@@ -6,6 +6,7 @@ on:
     branches:
       - migration/sahra-independent-backend
       - feature/sahra-fully-local
+      - design/unslop-sahra-local
     paths:
       - 'frontend/**'
       - 'backend/**'
@@ -43,11 +44,11 @@ jobs:
 
       - name: Install frontend dependencies
         working-directory: frontend
-        run: npm ci
+        run: npm install --no-audit --no-fund
 
       - name: Add Capacitor build tooling
         working-directory: frontend
-        run: npm install --no-save --package-lock=false --no-audit --no-fund @capacitor/core@^8.5.3 @capacitor/cli@^8.5.3 @capacitor/android@^8.5.3 @capacitor/app@^8.0.0 livekit-client
+        run: npm install --no-save --package-lock=false --no-audit --no-fund @capacitor/core@^7.4.3 @capacitor/cli@^7.4.3 @capacitor/android@^7.4.3 @capacitor/app@^7.1.0 livekit-client
 
       - name: Configure Capacitor
         working-directory: frontend
