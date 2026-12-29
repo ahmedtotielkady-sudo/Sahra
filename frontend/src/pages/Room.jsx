@@ -1097,13 +1097,13 @@ export default function Room() {
                 <Gift size={17} />
               </button>
               <button
-                onClick={toggleLocalMicrophone}
-                disabled={uploading || micBusy || isMuted || (room && room.chatLocked && !canManage)}
-                className={localMicOpen ? "press w-10 h-10 rounded-full border bg-rose-500/20 border-rose-400/50 text-rose-300 grid place-items-center shrink-0" : "press w-10 h-10 rounded-full border bg-violet-500/20 border-violet-300/30 text-violet-100 grid place-items-center shrink-0"}
-                aria-label={localMicOpen ? "إغلاق الميكروفون" : "فتح الميكروفون"}
-                title={localMicOpen ? "الميكروفون مفتوح — اضغط للإغلاق" : "اضغط لفتح الميكروفون"}
+                onClick={() => recording ? stopRecording(true) : startRecording()}
+                disabled={uploading || isMuted || (room && room.chatLocked && !canManage)}
+                className={recording ? "press w-10 h-10 rounded-full border bg-rose-500/20 border-rose-400/50 text-rose-300 grid place-items-center shrink-0 animate-pulse" : "press w-10 h-10 rounded-full border bg-violet-500/20 border-violet-300/30 text-violet-100 grid place-items-center shrink-0"}
+                aria-label={recording ? "إيقاف وإرسال الرسالة الصوتية" : "تسجيل رسالة صوتية"}
+                title={recording ? "اضغط لإيقاف وإرسال الرسالة الصوتية" : "تسجيل رسالة صوتية"}
               >
-                {micBusy ? <Loader2 size={17} className="animate-spin" /> : localMicOpen ? <MicOff size={17} /> : <Mic size={17} />}
+                {uploading ? <Loader2 size={17} className="animate-spin" /> : recording ? <Square size={15} /> : <Mic size={17} />}
               </button>
               <button
                 onClick={() => setShowEmoji((v) => !v)}
