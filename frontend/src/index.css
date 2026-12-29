@@ -9,9 +9,15 @@ html, body {
 }
 
 :root {
-  --color-bg: 10 6 19;
-  --color-primary: 139 92 246;
-  --color-secondary: 240 198 106;
+  color-scheme: dark;
+  --color-bg: 17 16 14;
+  --color-primary: 190 146 78;
+  --color-secondary: 220 190 139;
+  --sahra-ink: #11100e;
+  --sahra-panel: #1b1915;
+  --sahra-sand: #d8c19a;
+  --sahra-gold: #c69a5b;
+  --sahra-muted: #a69d90;
   --sat: env(safe-area-inset-top, 0px);
   --sab: env(safe-area-inset-bottom, 0px);
   --sal: env(safe-area-inset-left, 0px);
@@ -40,9 +46,8 @@ html { scrollbar-width: none; }
 /* ── surfaces ─────────────────────────────── */
 .app-bg {
   background:
-    radial-gradient(120% 70% at 50% -10%, rgba(124, 58, 237, 0.28) 0%, rgba(10, 6, 19, 0) 60%),
-    radial-gradient(90% 60% at 90% 100%, rgba(192, 38, 211, 0.12) 0%, rgba(10, 6, 19, 0) 55%),
-    #0a0613;
+    radial-gradient(ellipse at 50% 0%, rgba(198, 154, 91, 0.09), transparent 48%),
+    linear-gradient(180deg, #171512 0%, #11100e 58%, #0d0c0a 100%);
 }
 
 .glass {
@@ -53,51 +58,38 @@ html { scrollbar-width: none; }
 }
 
 .panel {
-  background: linear-gradient(180deg, rgba(30, 21, 52, 0.92) 0%, rgba(18, 13, 32, 0.94) 100%);
-  border: 1px solid rgba(255, 255, 255, 0.08);
+  background: #1b1915;
+  border: 1px solid rgba(216, 193, 154, 0.13);
 }
 
 .hairline { border-color: rgba(255, 255, 255, 0.07); }
 
 /* ── brand text / glow ────────────────────── */
-.gold-text {
-  background: linear-gradient(180deg, #fff2c9 0%, #f2c76a 45%, #c9942f 100%);
-  -webkit-background-clip: text;
-  background-clip: text;
-  color: transparent;
-  filter: drop-shadow(0 6px 18px rgba(242, 199, 106, 0.35));
-}
-
-.violet-text {
-  background: linear-gradient(180deg, #f4ecff 0%, #c4b5fd 55%, #8b5cf6 100%);
-  -webkit-background-clip: text;
-  background-clip: text;
-  color: transparent;
-}
-
-.glow-violet { box-shadow: 0 22px 60px -26px rgba(139, 92, 246, 0.95); }
-.glow-gold { box-shadow: 0 18px 50px -24px rgba(240, 198, 106, 0.85); }
+.gold-text { color: #e0c18f; }
+.violet-text { color: #d8c19a; }
+.glow-violet { box-shadow: 0 8px 24px -16px rgba(198, 154, 91, 0.35); }
+.glow-gold { box-shadow: 0 8px 24px -16px rgba(198, 154, 91, 0.28); }
 
 /* ── controls ─────────────────────────────── */
 .btn-primary {
-  background: linear-gradient(135deg, #a78bfa 0%, #7c3aed 52%, #5b21b6 100%);
-  color: #fff;
+  background: #c69a5b;
+  color: #17120b;
   font-weight: 700;
-  border-radius: 18px;
-  transition: transform 0.15s ease, filter 0.15s ease, box-shadow 0.15s ease;
-  box-shadow: 0 16px 40px -18px rgba(124, 58, 237, 0.9), inset 0 1px 0 rgba(255, 255, 255, 0.22);
+  border-radius: 14px;
+  transition: transform 0.18s cubic-bezier(0.22, 1, 0.36, 1), background-color 0.18s ease;
+  box-shadow: 0 5px 16px -10px rgba(198, 154, 91, 0.5);
 }
 .btn-primary:hover { filter: brightness(1.08); }
 .btn-primary:active { transform: scale(0.98); }
 .btn-primary:disabled { opacity: 0.55; }
 
 .btn-gold {
-  background: linear-gradient(135deg, #ffe3a3 0%, #f0c66a 45%, #c98f2b 100%);
-  color: #2a1a05;
+  background: #d8bd91;
+  color: #211a10;
   font-weight: 800;
-  border-radius: 16px;
-  transition: transform 0.15s ease, filter 0.15s ease;
-  box-shadow: 0 14px 34px -16px rgba(240, 198, 106, 0.85), inset 0 1px 0 rgba(255, 255, 255, 0.5);
+  border-radius: 14px;
+  transition: transform 0.18s cubic-bezier(0.22, 1, 0.36, 1), background-color 0.18s ease;
+  box-shadow: none;
 }
 .btn-gold:hover { filter: brightness(1.05); }
 .btn-gold:active { transform: scale(0.98); }
@@ -123,21 +115,21 @@ html { scrollbar-width: none; }
 
 .field {
   width: 100%;
-  background: rgba(255, 255, 255, 0.05);
-  border: 1px solid rgba(255, 255, 255, 0.09);
-  border-radius: 18px;
+  background: #201e19;
+  border: 1px solid rgba(216, 193, 154, 0.16);
+  border-radius: 13px;
   padding: 0.85rem 1rem;
-  color: #fff;
+  color: #f4eee4;
   font-family: inherit;
   font-size: 0.95rem;
   outline: none;
-  transition: border-color 0.18s ease, background 0.18s ease, box-shadow 0.18s ease;
+  transition: border-color 0.18s ease, background 0.18s ease;
 }
 .field::placeholder { color: rgba(255, 255, 255, 0.3); }
 .field:focus {
-  border-color: rgba(168, 139, 250, 0.8);
-  background: rgba(255, 255, 255, 0.08);
-  box-shadow: 0 0 0 4px rgba(139, 92, 246, 0.12);
+  border-color: rgba(198, 154, 91, 0.72);
+  background: #25221c;
+  box-shadow: 0 0 0 3px rgba(198, 154, 91, 0.12);
 }
 
 .press { transition: transform 0.14s ease, background 0.14s ease, border-color 0.14s ease; }
@@ -227,11 +219,11 @@ html { scrollbar-width: none; }
 
 /* Immersive Sahra voice-room scene */
 .sahra-room-scene {
-  background-color: #090611;
+  background-color: #11100e;
   background-image:
-    radial-gradient(ellipse at 50% 0%, rgba(111, 48, 190, .42), transparent 52%),
-    radial-gradient(ellipse at 95% 65%, rgba(180, 90, 42, .16), transparent 42%),
-    linear-gradient(180deg, #160b28 0%, #0a0613 54%, #090611 100%);
+    radial-gradient(ellipse at 50% 0%, rgba(198, 154, 91, .16), transparent 52%),
+    radial-gradient(ellipse at 95% 65%, rgba(118, 83, 48, .12), transparent 42%),
+    linear-gradient(180deg, #211c15 0%, #14120f 54%, #0d0c0a 100%);
   background-size: cover;
   background-position: center;
   background-repeat: no-repeat;
@@ -247,8 +239,19 @@ html { scrollbar-width: none; }
 .sahra-seat-member { box-shadow: 0 8px 22px rgba(0,0,0,.25), inset 0 1px 0 rgba(255,255,255,.14); }
 .sahra-seat-empty { box-shadow: inset 0 1px 0 rgba(255,255,255,.08); }
 .sahra-host-card {
-  background: linear-gradient(120deg, rgba(45, 28, 67, .88), rgba(17, 12, 28, .86));
-  border: 1px solid rgba(240, 198, 106, .42);
-  box-shadow: 0 12px 34px rgba(0,0,0,.26), inset 0 1px 0 rgba(255,255,255,.10);
-  backdrop-filter: blur(12px);
+  background: rgba(29, 25, 19, .94);
+  border: 1px solid rgba(216, 193, 154, .28);
+  box-shadow: 0 10px 26px rgba(0,0,0,.22);
+  backdrop-filter: blur(8px);
+}
+
+
+/* Sahra craft pass: restrained surfaces, deliberate focus, accessible motion. */
+:focus-visible { outline: 2px solid #d8bd91; outline-offset: 3px; }
+button, a, input, textarea, select { -webkit-tap-highlight-color: transparent; }
+@media (hover: hover) and (pointer: fine) {
+  .press:hover { filter: brightness(1.06); }
+}
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { animation-duration: 0.01ms !important; animation-iteration-count: 1 !important; scroll-behavior: auto !important; transition-duration: 0.01ms !important; }
 }
