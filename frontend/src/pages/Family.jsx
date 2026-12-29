@@ -44,7 +44,7 @@ export default function Family() {
     // Local-mode event subscription updates this screen immediately when a
     // family message changes in this app runtime, without polling every 3s.
     const unsubscribe = subscribeLocal('family_messages', event => {
-      if (event?.data?.familyId === family.id || event?.id) refresh()
+      if (event?.data?.familyId === family.id) refresh()
     })
     return () => { alive = false; unsubscribe() }
   }, [family?.id])
