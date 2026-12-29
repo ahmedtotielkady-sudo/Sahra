@@ -1245,7 +1245,7 @@ export default function Room() {
 
             <label className="text-[11px] text-white/40 mb-1.5 block px-1">عدد المقاعد</label>
             <div className="flex gap-2 mb-4">
-              {[4, 6, 8, 12].map((n) => (
+              {[10, 15, 20, 25].map((n) => (
                 <button
                   key={n}
                   onClick={() => setEdit({ ...edit, seats: n })}
