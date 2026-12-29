@@ -8,6 +8,7 @@ on:
       - migration/sahra-independent-backend
       - feature/sahra-fully-local
       - work/sahra-local-preserve-design
+      - feature/room-manual-mic-seat
     paths:
       - 'frontend/**'
       - 'backend/**'
