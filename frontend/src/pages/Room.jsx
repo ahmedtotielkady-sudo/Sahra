@@ -938,7 +938,7 @@ export default function Room() {
               if (m.kind === 'gift') {
                 return (
                   <div key={m.id} className="flex justify-center">
-                    <div className={`flex items-center gap-2 rounded-full border px-4 py-2 text-xs text-amber-100 animate-pulse ${Number(m.giftPrice) >= 10000 ? 'bg-fuchsia-500/20 border-fuchsia-300/50 shadow-[0_0_22px_rgba(217,70,239,0.28)]' : Number(m.giftPrice) >= 1000 ? 'bg-amber-400/20 border-amber-200/40 shadow-[0_0_16px_rgba(251,191,36,0.2)]' : 'bg-amber-400/[0.12] border-amber-300/25'}`}>
+                    <div className={`flex items-center gap-2 rounded-full border px-4 py-2 text-xs text-amber-100 ${Number(m.giftPrice) >= 100000 ? 'animate-[pulse_1s_ease-in-out_infinite] bg-gradient-to-r from-amber-400/25 via-fuchsia-500/25 to-violet-500/25 border-amber-200/60 shadow-[0_0_30px_rgba(251,191,36,0.38)]' : Number(m.giftPrice) >= 50000 ? 'animate-pulse bg-violet-500/25 border-violet-200/60 shadow-[0_0_26px_rgba(139,92,246,0.34)]' : Number(m.giftPrice) >= 10000 ? 'animate-pulse bg-fuchsia-500/20 border-fuchsia-300/50 shadow-[0_0_22px_rgba(217,70,239,0.28)]' : Number(m.giftPrice) >= 1000 ? 'animate-pulse bg-amber-400/20 border-amber-200/40 shadow-[0_0_16px_rgba(251,191,36,0.2)]' : 'bg-amber-400/[0.12] border-amber-300/25'}`}>
                       <span className="text-xl drop-shadow-[0_0_8px_rgba(251,191,36,0.65)]">{m.giftEmoji || '🎁'}</span>
                       <span className="font-semibold">{m.userName}</span>
                       <span className="opacity-70">أرسل {m.giftName || 'هدية'}</span>
