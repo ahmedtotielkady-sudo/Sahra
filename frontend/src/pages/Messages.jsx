@@ -47,6 +47,7 @@ export default function Messages() {
   const [text, setText] = useState('')
   const [sending, setSending] = useState(false)
   const scrollRef = useRef(null)
+  const autoScrollRef = useRef(true)
 
   const [showNew, setShowNew] = useState(false)
   const [query, setQuery] = useState('')
@@ -138,7 +139,7 @@ export default function Messages() {
 
   useEffect(() => {
     const el = scrollRef.current
-    if (el) el.scrollTop = el.scrollHeight
+    if (el && autoScrollRef.current) el.scrollTop = el.scrollHeight
   }, [thread.length])
 
   async function search(q) {
@@ -228,7 +229,14 @@ export default function Messages() {
           </div>
         </header>
 
-        <div ref={scrollRef} className="flex-1 min-h-0 overflow-y-auto px-3 md:px-8">
+        <div
+          ref={scrollRef}
+          onScroll={() => {
+            const el = scrollRef.current
+            if (el) autoScrollRef.current = el.scrollHeight - el.scrollTop - el.clientHeight < 96
+          }}
+          className="flex-1 min-h-0 overflow-y-auto px-3 md:px-8"
+        >
           <div className="max-w-3xl mx-auto w-full py-3 space-y-2.5">
             {threadLoading ? (
               <p className="text-center text-xs text-white/30 py-6">جارٍ التحميل…</p>
