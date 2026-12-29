@@ -129,6 +129,7 @@ export default function Room() {
   const botAvailable = isAiAvailable({ enabled: botConfig.enabled, emergencyStop: botConfig.emergencyStop })
 
   const recRef = useRef(null)
+  const recordingStartRef = useRef(false)
   const localMicRef = useRef(null)
   const [localMicOpen, setLocalMicOpen] = useState(false)
   const [seatPrompt, setSeatPrompt] = useState(false)
@@ -418,6 +419,7 @@ export default function Room() {
   }
 
   async function startRecording() {
+    if (recordingStartRef.current || recRef.current || uploading) return
     if (isMuted) {
       fail('أنت مكتوم في هذه الغرفة')
       return
@@ -430,6 +432,7 @@ export default function Room() {
       fail('الميكروفون غير مدعوم على هذا الجهاز')
       return
     }
+    recordingStartRef.current = true
     setErr('')
     try {
       const rec = await audio.record()
@@ -440,6 +443,8 @@ export default function Room() {
       fail(denied
         ? 'اسمح لتطبيق سهرة باستخدام الميكروفون من نافذة الإذن أو إعدادات الهاتف، ثم جرّب مرة أخرى.'
         : 'تعذر فتح الميكروفون. تأكد من عدم استخدامه في تطبيق آخر.')
+    } finally {
+      recordingStartRef.current = false
     }
   }
 
