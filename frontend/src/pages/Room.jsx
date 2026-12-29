@@ -113,6 +113,7 @@ export default function Room() {
   const [showTools, setShowTools] = useState(false)
   const [showEmoji, setShowEmoji] = useState(false)
   const [giftBusy, setGiftBusy] = useState('')
+  const giftSendRef = useRef(false)
   const [copied, setCopied] = useState(false)
   const [seatSheet, setSeatSheet] = useState(null)
   const [showEdit, setShowEdit] = useState(false)
@@ -466,11 +467,21 @@ export default function Room() {
 
   async function sendGift(gift) {
     if (!settings.giftEnabled) return
-    const price = Number(gift.price) || 0
+    if (giftSendRef.current) return
+    if (!gift || gift.active === false) {
+      fail('هذه الهدية غير متاحة حاليًا')
+      return
+    }
+    const price = Number(gift.price)
+    if (!Number.isFinite(price) || price <= 0) {
+      fail('سعر الهدية غير صالح')
+      return
+    }
     if (balance < price) {
       fail('رصيد العملات غير كافٍ — اشحن محفظتك')
       return
     }
+    giftSendRef.current = true
     setGiftBusy(gift.id)
     setErr('')
     try {
@@ -531,6 +542,7 @@ export default function Room() {
     } catch (e) {
       fail(e.message || 'تعذر إرسال الهدية')
     } finally {
+      giftSendRef.current = false
       setGiftBusy('')
     }
   }
