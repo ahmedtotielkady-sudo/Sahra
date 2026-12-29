@@ -27,6 +27,7 @@ export default function Family() {
   const [busy, setBusy] = useState(false)
   const [showManage, setShowManage] = useState(false)
   const scrollRef = useRef(null)
+  const sendLockRef = useRef(false)
 
   async function load() {
     const rows = await db.selectShared('families', {}, { order: '-createdAt', limit: 200 })
@@ -107,14 +108,15 @@ export default function Family() {
 
   async function send() {
     const clean = body.trim()
-    if (!clean || !role || family.closed || busy) return
+    if (!clean || clean.length > 2000 || !role || family.closed || busy || sendLockRef.current) return
+    sendLockRef.current = true
     setBusy(true)
     try {
       await db.insertShared('family_messages', { familyId: family.id, userId: user.id, userName: user.displayName || 'عضو', body: clean, kind: 'text' })
       setBody('')
       const rows = await db.selectShared('family_messages', { familyId: family.id }, { order: 'createdAt', limit: 250 })
       setMessages(rows || [])
-    } catch (e) { setNotice(e.message || 'تعذر إرسال الرسالة') } finally { setBusy(false) }
+    } catch (e) { setNotice(e.message || 'تعذر إرسال الرسالة') } finally { sendLockRef.current = false; setBusy(false) }
   }
 
   async function toggleClosed() {
