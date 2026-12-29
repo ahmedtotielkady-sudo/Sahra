@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { App as CapacitorApp } from '@capacitor/app'
 import { HashRouter, Routes, Route, NavLink, useLocation, useNavigate } from 'react-router-dom'
-import { Radio, Gamepad2, MessageSquare, Wallet, UserRound, ShieldCheck, Sparkles } from 'lucide-react'
+import { Radio, Gamepad2, MessageSquare, Wallet, UserRound, ShieldCheck, MoonStar } from 'lucide-react'
 import { AppDataProvider, useAuthUser, useSettings, useIsOwner } from './hooks/useApp'
 import Landing from './pages/Landing'
 import Home from './pages/Home'
@@ -75,12 +75,12 @@ function Shell() {
     <div className="h-full flex app-bg text-white overflow-hidden">
       <aside className="hidden md:flex md:w-64 shrink-0 flex-col border-l border-white/[0.06] bg-black/30 px-4 pb-6 pt-[calc(env(safe-area-inset-top,0px)+1.25rem)]">
         <div className="flex items-center gap-3 px-2 pb-6">
-          <div className="w-11 h-11 rounded-2xl bg-gradient-to-br from-amber-200 to-amber-600 grid place-items-center glow-gold">
-            <Sparkles size={20} className="text-amber-900" />
+          <div className="w-11 h-11 rounded-xl bg-[#c69a5b] grid place-items-center">
+            <MoonStar size={20} className="text-[#211a10]" />
           </div>
           <div className="min-w-0">
             <p className="font-logo text-xl leading-tight gold-text truncate">{settings.appName}</p>
-            <p className="text-[10px] tracking-[0.28em] text-amber-200/50">VOICE LIVE</p>
+            <p className="text-[10px] tracking-[0.16em] text-[#b9a98f]">VOICE LIVE</p>
           </div>
         </div>
 
@@ -94,7 +94,7 @@ function Shell() {
               className={({ isActive }) =>
                 `flex items-center gap-3 rounded-2xl px-3.5 py-3 text-sm font-bold transition ${
                   isActive
-                    ? 'bg-violet-500/20 text-white ring-1 ring-violet-400/40'
+                    ? 'bg-[#c69a5b]/15 text-[#ead7b8] ring-1 ring-[#c69a5b]/25'
                     : 'text-white/50 hover:bg-white/5 hover:text-white'
                 }`
               }
@@ -110,8 +110,8 @@ function Shell() {
               className={({ isActive }) =>
                 `flex items-center gap-3 rounded-2xl px-3.5 py-3 text-sm font-bold transition ${
                   isActive
-                    ? 'bg-amber-400/20 text-amber-100 ring-1 ring-amber-300/40'
-                    : 'text-amber-200/60 hover:bg-amber-400/10 hover:text-amber-100'
+                    ? 'bg-[#c69a5b]/15 text-[#ead7b8] ring-1 ring-[#c69a5b]/25'
+                    : 'text-[#c8b89e] hover:bg-white/[0.05] hover:text-[#ead7b8]'
                 }`
               }
             >
@@ -146,7 +146,7 @@ function Shell() {
       </div>
 
       <nav
-        className={`md:hidden fixed bottom-0 left-0 right-0 z-30 border-t border-white/[0.07] bg-[#0c0818]/95 backdrop-blur-xl pb-[env(safe-area-inset-bottom,0px)] ${
+        className={`md:hidden fixed bottom-0 left-0 right-0 z-30 border-t border-white/[0.07] bg-[#15130f]/96 backdrop-blur-xl pb-[env(safe-area-inset-bottom,0px)] ${
           hideBottomBar ? 'hidden' : 'block'
         }`}
         aria-label="التنقل الرئيسي"
@@ -160,7 +160,7 @@ function Shell() {
               onClick={resetScrolls}
               className={({ isActive }) =>
                 `relative flex-1 flex flex-col items-center gap-1 py-2 min-h-[58px] justify-center transition active:scale-95 ${
-                  isActive ? 'text-violet-200' : 'text-white/40'
+                  isActive ? 'text-[#e0c18f]' : 'text-white/45'
                 }`
               }
             >
@@ -168,14 +168,14 @@ function Shell() {
                 <>
                   <span
                     className={`grid place-items-center w-10 h-7 rounded-xl transition ${
-                      isActive ? 'bg-violet-500/25 ring-1 ring-violet-400/30' : ''
+                      isActive ? 'bg-[#c69a5b]/15 ring-1 ring-[#c69a5b]/25' : ''
                     }`}
                   >
                     <Icon size={19} strokeWidth={isActive ? 2.4 : 1.9} />
                   </span>
                   <span className="text-[10px] font-bold">{label}</span>
                   {isActive && (
-                    <span className="absolute top-0 w-8 h-[2.5px] rounded-full bg-gradient-to-l from-amber-300 to-violet-400" />
+                    <span className="absolute top-0 w-8 h-[2px] rounded-full bg-[#c69a5b]" />
                   )}
                 </>
               )}
@@ -242,8 +242,8 @@ function BackNavigation() {
   }, [showHint])
 
   return <>
-    {showHint && <div className="fixed top-[calc(env(safe-area-inset-top,0px)+1rem)] left-1/2 -translate-x-1/2 z-[200] rounded-full border border-violet-300/25 bg-[#211438]/95 px-4 py-2 text-xs text-white shadow-xl" role="status">اضغط رجوع مرة أخرى للخروج</div>}
-    {showExit && <div className="fixed inset-0 z-[210] bg-black/80 backdrop-blur-sm flex items-center justify-center p-5" role="dialog" aria-modal="true"><div className="w-full max-w-sm rounded-3xl border border-violet-300/25 bg-[#170e27] p-5 text-center"><h2 className="text-lg font-bold">هل تريد الخروج من تطبيق سهرة؟</h2><div className="mt-5 flex gap-2"><button onClick={() => setShowExit(false)} className="flex-1 rounded-xl border border-white/15 py-3">إلغاء</button><button onClick={() => { setShowExit(false); CapacitorApp.exitApp().catch(() => {}) }} className="flex-1 rounded-xl bg-amber-400 py-3 font-bold text-black">خروج</button></div></div></div>}
+    {showHint && <div className="fixed top-[calc(env(safe-area-inset-top,0px)+1rem)] left-1/2 -translate-x-1/2 z-[200] rounded-full border border-[#c69a5b]/25 bg-[#211c15]/95 px-4 py-2 text-xs text-white shadow-xl" role="status">اضغط رجوع مرة أخرى للخروج</div>}
+    {showExit && <div className="fixed inset-0 z-[210] bg-black/80 backdrop-blur-sm flex items-center justify-center p-5" role="dialog" aria-modal="true"><div className="w-full max-w-sm rounded-3xl border border-[#c69a5b]/25 bg-[#1b1915] p-5 text-center"><h2 className="text-lg font-bold">هل تريد الخروج من تطبيق سهرة؟</h2><div className="mt-5 flex gap-2"><button onClick={() => setShowExit(false)} className="flex-1 rounded-xl border border-white/15 py-3">إلغاء</button><button onClick={() => { setShowExit(false); CapacitorApp.exitApp().catch(() => {}) }} className="flex-1 rounded-xl bg-[#c69a5b] py-3 font-bold text-[#211a10]">خروج</button></div></div></div>}
   </>
 }
 
