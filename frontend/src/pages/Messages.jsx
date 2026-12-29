@@ -47,6 +47,7 @@ export default function Messages() {
   const [hasOlder, setHasOlder] = useState(false)
   const olderRequestRef = useRef(0)
   const [refreshingThread, setRefreshingThread] = useState(false)
+  const refreshRequestRef = useRef(0)
   const [text, setText] = useState('')
   const [sending, setSending] = useState(false)
   const scrollRef = useRef(null)
@@ -91,17 +92,18 @@ export default function Messages() {
 
   async function refreshThread(id = channelId, quiet = false) {
     if (!id) return
+    const requestId = ++refreshRequestRef.current
     if (quiet) setRefreshingThread(true)
     else setThreadLoading(true)
     setErr('')
     try {
       const list = await messaging.getMessages(id, { limit: 60 })
-      if (id === activeChannelRef.current) setThread(list || [])
+      if (requestId === refreshRequestRef.current && id === activeChannelRef.current) setThread(list || [])
       if (import.meta.env.VITE_SAHRA_LOCAL === 'true') await messaging.markRead(id)
     } catch (e) {
-      if (id === activeChannelRef.current) setErr(e.message || 'تعذر تحميل الرسائل')
+      if (requestId === refreshRequestRef.current && id === activeChannelRef.current) setErr(e.message || 'تعذر تحميل الرسائل')
     } finally {
-      if (id === activeChannelRef.current) {
+      if (requestId === refreshRequestRef.current) {
         if (quiet) setRefreshingThread(false)
         else setThreadLoading(false)
       }
@@ -109,6 +111,8 @@ export default function Messages() {
   }
 
   useEffect(() => {
+    refreshRequestRef.current += 1
+    setRefreshingThread(false)
     if (!channelId) return
     let alive = true
     olderRequestRef.current += 1
