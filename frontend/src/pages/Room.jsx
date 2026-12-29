@@ -1101,7 +1101,7 @@ export default function Room() {
               {EMOJIS.map((e) => (
                 <button
                   key={e}
-                  onClick={() => setText((t) => (t + ' ' + e).trim())}
+                  onClick={() => setText((t) => (t + ' ' + e).trim().slice(0, 2000))}
                   className="text-xl py-1.5 rounded-xl hover:bg-white/10"
                 >
                   {e}
