@@ -43,6 +43,8 @@ export default function Messages() {
 
   const [thread, setThread] = useState([])
   const [threadLoading, setThreadLoading] = useState(false)
+  const [loadingOlder, setLoadingOlder] = useState(false)
+  const [hasOlder, setHasOlder] = useState(false)
   const [refreshingThread, setRefreshingThread] = useState(false)
   const [text, setText] = useState('')
   const [sending, setSending] = useState(false)
@@ -105,6 +107,7 @@ export default function Messages() {
     if (!channelId) return
     let alive = true
     setThread([])
+    setHasOlder(false)
     setThreadLoading(true)
     ;(async () => {
       try {
@@ -112,6 +115,7 @@ export default function Messages() {
         if (alive) {
           // Merge history with messages that may have arrived through the local
           // subscription while the initial history request was still running.
+          setHasOlder((list || []).length >= 60)
           setThread((current) => {
             const byId = new Map()
             for (const message of [...(list || []), ...current]) {
@@ -151,6 +155,33 @@ export default function Messages() {
     const el = scrollRef.current
     if (el && autoScrollRef.current) el.scrollTop = el.scrollHeight
   }, [thread.length])
+
+  async function loadOlderMessages() {
+    if (loadingOlder || !hasOlder || !thread.length || !channelId) return
+    const firstMessage = thread[0]
+    if (!firstMessage?.createdAt) return
+    setLoadingOlder(true)
+    const el = scrollRef.current
+    const previousHeight = el?.scrollHeight || 0
+    try {
+      const older = await messaging.getMessages(channelId, { limit: 60, before: firstMessage.createdAt })
+      setHasOlder((older || []).length >= 60)
+      if (older?.length) {
+        setThread((current) => {
+          const known = new Set(current.map((message) => message.id))
+          return [...older.filter((message) => !known.has(message.id)), ...current]
+        })
+        requestAnimationFrame(() => {
+          const currentEl = scrollRef.current
+          if (currentEl) currentEl.scrollTop += currentEl.scrollHeight - previousHeight
+        })
+      }
+    } catch (e) {
+      setErr(e.message || 'تعذر تحميل الرسائل الأقدم')
+    } finally {
+      setLoadingOlder(false)
+    }
+  }
 
   async function search(q) {
     setQuery(q)
@@ -249,6 +280,17 @@ export default function Messages() {
           className="flex-1 min-h-0 overflow-y-auto px-3 md:px-8"
         >
           <div className="max-w-3xl mx-auto w-full py-3 space-y-2.5">
+            {!threadLoading && hasOlder && (
+              <div className="flex justify-center pb-1">
+                <button
+                  onClick={loadOlderMessages}
+                  disabled={loadingOlder}
+                  className="press rounded-full border border-white/10 bg-white/[0.05] px-4 py-2 text-[11px] text-violet-200 disabled:opacity-50"
+                >
+                  {loadingOlder ? 'جارٍ تحميل الرسائل الأقدم…' : 'عرض رسائل أقدم'}
+                </button>
+              </div>
+            )}
             {threadLoading ? (
               <p className="text-center text-xs text-white/30 py-6">جارٍ التحميل…</p>
             ) : thread.length === 0 ? (
