@@ -99,7 +99,7 @@ export default function Games() {
         <div className="flex items-center justify-between mb-5">
           <div>
             <h1 className="font-display text-2xl md:text-3xl flex items-center gap-2">
-              <Gamepad2 size={22} className="text-violet-300" />
+              <Gamepad2 size={22} className="text-stone-300" />
               الألعاب
             </h1>
             <p className="text-[11px] text-white/35 mt-0.5">لعبة الذاكرة — اعثر على كل الأزواج بأقل حركات</p>
@@ -114,7 +114,7 @@ export default function Games() {
 
         <div className="grid grid-cols-3 gap-2 mb-4">
           <div className="rounded-2xl panel px-3 py-2.5 text-center">
-            <Timer size={14} className="mx-auto text-violet-300 mb-1" />
+            <Timer size={14} className="mx-auto text-stone-300 mb-1" />
             <p className="font-display text-lg leading-none tabular-nums">
               {String(Math.floor(seconds / 60)).padStart(2, '0')}:{String(seconds % 60).padStart(2, '0')}
             </p>
@@ -144,7 +144,7 @@ export default function Games() {
                     faceUp
                       ? card.done
                         ? 'bg-emerald-500/15 border border-emerald-400/35 text-emerald-100'
-                        : 'bg-violet-500/20 border border-violet-400/45'
+                        : 'bg-stone-500/20 border border-stone-400/45'
                       : 'bg-white/[0.05] border border-white/10 hover:bg-white/[0.09]'
                   }`}
                   aria-label="بطاقة"
@@ -179,7 +179,7 @@ export default function Games() {
           onClick={() => navigate('/')}
           className="press w-full mt-5 rounded-2xl glass px-4 py-3.5 flex items-center gap-3 text-sm font-bold"
         >
-          <Gamepad2 size={16} className="text-violet-300" />
+          <Gamepad2 size={16} className="text-stone-300" />
           <span className="flex-1 text-right">ارجع للغرف والعب مع الأصدقاء</span>
           <ArrowLeft size={15} className="text-white/30" />
         </button>
