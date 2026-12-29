@@ -9,7 +9,7 @@ globalThis.localStorage = {
   removeItem(key) { memory.delete(key); delete this[key] },
   clear() { for (const key of [...memory.keys()]) this.removeItem(key) },
 }
-const { localApiCall, clearLocalData } = await import('./local-store.js')
+const { localApiCall, clearLocalData, subscribeLocal } = await import('./local-store.js')
 
 test.beforeEach(() => {
   localStorage.clear()
@@ -89,4 +89,57 @@ test('uncapped wallet ledger reads retain entries older than the newest 250', as
   })
   assert.equal(rows.length, 320)
   assert.equal(rows.reduce((sum, row) => sum + Number(row.amount || 0), 0), 1280)
+})
+
+
+test('local subscriptions receive insert, update, and delete events for their collection', async () => {
+  const events = []
+  const unsubscribe = subscribeLocal('messages', event => events.push(event))
+  try {
+    const row = await localApiCall('insert', {
+      collection: 'messages',
+      data: { body: 'hello' },
+    })
+    await localApiCall('update', {
+      collection: 'messages',
+      id: row.id,
+      data: { body: 'edited' },
+    })
+    await localApiCall('delete', {
+      collection: 'messages',
+      id: row.id,
+    })
+
+    assert.deepEqual(events.map(event => event.type), ['INSERT', 'UPDATE', 'DELETE'])
+    assert.equal(events[0].data.body, 'hello')
+    assert.equal(events[1].data.body, 'edited')
+    assert.equal(events[2].id, row.id)
+  } finally {
+    unsubscribe()
+  }
+})
+
+test('local subscriptions do not receive events from other collections', async () => {
+  const events = []
+  const unsubscribe = subscribeLocal('messages', event => events.push(event))
+  try {
+    await localApiCall('insert', {
+      collection: 'notifications',
+      data: { body: 'not a message' },
+    })
+    assert.equal(events.length, 0)
+  } finally {
+    unsubscribe()
+  }
+})
+
+test('unsubscribed local listeners stop receiving events', async () => {
+  const events = []
+  const unsubscribe = subscribeLocal('messages', event => events.push(event))
+  unsubscribe()
+  await localApiCall('insert', {
+    collection: 'messages',
+    data: { body: 'after unsubscribe' },
+  })
+  assert.equal(events.length, 0)
 })
