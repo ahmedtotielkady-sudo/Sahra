@@ -43,6 +43,7 @@ export default function Messages() {
 
   const [thread, setThread] = useState([])
   const [threadLoading, setThreadLoading] = useState(false)
+  const [refreshingThread, setRefreshingThread] = useState(false)
   const [text, setText] = useState('')
   const [sending, setSending] = useState(false)
   const scrollRef = useRef(null)
@@ -81,9 +82,27 @@ export default function Messages() {
     loadChannels()
   }, [channelId])
 
+  async function refreshThread(id = channelId, quiet = false) {
+    if (!id) return
+    if (quiet) setRefreshingThread(true)
+    else setThreadLoading(true)
+    setErr('')
+    try {
+      const list = await messaging.getMessages(id, { limit: 60 })
+      if (id === channelId) setThread(list || [])
+      if (import.meta.env.VITE_SAHRA_LOCAL === 'true') await messaging.markRead(id)
+    } catch (e) {
+      setErr(e.message || 'تعذر تحميل الرسائل')
+    } finally {
+      if (quiet) setRefreshingThread(false)
+      else setThreadLoading(false)
+    }
+  }
+
   useEffect(() => {
     if (!channelId) return
     let alive = true
+    setThread([])
     setThreadLoading(true)
     ;(async () => {
       try {
@@ -103,7 +122,6 @@ export default function Messages() {
     try {
       sub = messaging.onMessage(channelId, (msg) => {
         setThread((prev) => (prev.some((m) => m.id === msg.id) ? prev : [...prev, msg]))
-        // Messages received while the thread is open are read immediately too.
         if (import.meta.env.VITE_SAHRA_LOCAL === 'true') {
           messaging.markRead(channelId).catch(() => {})
         }
@@ -199,8 +217,8 @@ export default function Messages() {
               <p className="font-display text-[15px] truncate">{activeTitle}</p>
               <p className="text-[10px] text-white/35">محادثة خاصة · رسائل نصية</p>
             </div>
-            <button onClick={() => { setErr(''); loadChannels() }} className="press w-9 h-9 rounded-full bg-white/[0.06] border border-white/10 grid place-items-center shrink-0" aria-label="تحديث بيانات المحادثة">
-              <RefreshCw size={14} className="text-white/50" />
+            <button onClick={() => refreshThread(channelId, true)} disabled={refreshingThread} className="press w-9 h-9 rounded-full bg-white/[0.06] border border-white/10 grid place-items-center shrink-0 disabled:opacity-40" aria-label="تحديث الرسائل" title="تحديث الرسائل">
+              <RefreshCw size={14} className={refreshingThread ? 'text-violet-300 animate-spin' : 'text-white/50'} />
             </button>
           </div>
         </header>
