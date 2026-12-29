@@ -29,6 +29,8 @@ export default function Family() {
   const scrollRef = useRef(null)
   const sendLockRef = useRef(false)
   const createLockRef = useRef(false)
+  const memberLockRef = useRef(false)
+  const moderatorLockRef = useRef(false)
 
   async function load() {
     const rows = await db.selectShared('families', {}, { order: '-createdAt', limit: 200 })
@@ -73,7 +75,7 @@ export default function Family() {
 
   async function member(action) {
     const id = target.trim()
-    if (!id || !family || id === family.ownerId) return
+    if (!id || !family || id === family.ownerId || busy || memberLockRef.current || !['add', 'remove'].includes(action)) return
     const members = [...new Set(family.memberIds || [])]
     const mods = [...new Set(family.moderatorIds || [])]
     if (action === 'add') { if (!members.includes(id)) members.push(id) }
@@ -82,16 +84,17 @@ export default function Family() {
       if (mods.includes(id)) { setNotice('ألغِ إشراف العضو أولًا'); return }
       members.splice(members.indexOf(id), 1)
     }
+    memberLockRef.current = true
     setBusy(true)
     try {
       const row = await db.updateShared('families', family.id, { memberIds: members })
       setFamily(row); setTarget(''); await load(); setNotice(action === 'add' ? 'تمت إضافة العضو' : 'تم طرد العضو')
-    } catch (e) { setNotice(e.message || 'تعذر تعديل الأعضاء') } finally { setBusy(false) }
+    } catch (e) { setNotice(e.message || 'تعذر تعديل الأعضاء') } finally { memberLockRef.current = false; setBusy(false) }
   }
 
   async function moderator(action) {
     const id = target.trim()
-    if (!id || !owner) return
+    if (!id || !owner || busy || moderatorLockRef.current || !['add', 'remove'].includes(action)) return
     const mods = [...new Set(family.moderatorIds || [])]
     const members = family.memberIds || []
     if (action === 'add') {
@@ -102,11 +105,12 @@ export default function Family() {
       if (!mods.includes(id)) { setNotice('المستخدم ليس مشرفًا'); return }
       mods.splice(mods.indexOf(id), 1)
     }
+    moderatorLockRef.current = true
     setBusy(true)
     try {
       const row = await db.updateShared('families', family.id, { moderatorIds: mods })
       setFamily(row); setTarget(''); await load(); setNotice(action === 'add' ? 'تم تعيين المشرف' : 'تم إلغاء صلاحية المشرف')
-    } catch (e) { setNotice(e.message || 'تعذر تعديل المشرفين') } finally { setBusy(false) }
+    } catch (e) { setNotice(e.message || 'تعذر تعديل المشرفين') } finally { moderatorLockRef.current = false; setBusy(false) }
   }
 
   async function send() {
