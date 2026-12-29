@@ -28,6 +28,7 @@ export default function Family() {
   const [showManage, setShowManage] = useState(false)
   const scrollRef = useRef(null)
   const sendLockRef = useRef(false)
+  const createLockRef = useRef(false)
 
   async function load() {
     const rows = await db.selectShared('families', {}, { order: '-createdAt', limit: 200 })
@@ -60,12 +61,14 @@ export default function Family() {
   const manager = owner || role === 'moderator'
 
   async function create() {
-    if (!name.trim()) return
+    const cleanName = name.trim()
+    if (!cleanName || busy || createLockRef.current) return
+    createLockRef.current = true
     setBusy(true)
     try {
-      const row = await db.insertShared('families', { name: name.trim(), photoUrl: photo.trim(), ownerId: user.id, ownerName: user.displayName || 'مالك الأسرة', memberIds: [user.id], moderatorIds: [], closed: false })
+      const row = await db.insertShared('families', { name: cleanName, photoUrl: photo.trim(), ownerId: user.id, ownerName: user.displayName || 'مالك الأسرة', memberIds: [user.id], moderatorIds: [], closed: false })
       setName(''); setPhoto(''); await load(); setFamily(row); setNotice('تم إنشاء الأسرة')
-    } catch (e) { setNotice(e.message || 'تعذر إنشاء الأسرة') } finally { setBusy(false) }
+    } catch (e) { setNotice(e.message || 'تعذر إنشاء الأسرة') } finally { createLockRef.current = false; setBusy(false) }
   }
 
   async function member(action) {
