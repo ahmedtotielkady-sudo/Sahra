@@ -1175,6 +1175,7 @@ export default function Room() {
               <input
                 ref={messageInputRef}
                 value={text}
+                maxLength={2000}
                 onChange={(e) => setText(e.target.value)}
                 onKeyDown={(e) => {
                   if (e.key === 'Enter') sendText()
