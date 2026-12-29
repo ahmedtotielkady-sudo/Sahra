@@ -477,6 +477,18 @@ export default function Room() {
         reader.onerror = () => reject(new Error('تعذر قراءة التسجيل الصوتي'))
         reader.readAsDataURL(blob)
       })
+      if (isMuted) {
+        fail('تم كتمك في الغرفة؛ لم تُرسل الرسالة الصوتية')
+        return
+      }
+      if (closed && !canManage) {
+        fail('الغرفة مغلقة؛ لم تُرسل الرسالة الصوتية')
+        return
+      }
+      if (room && room.chatLocked && !canManage) {
+        fail('المضيف أغلق الكتابة العامة؛ لم تُرسل الرسالة الصوتية')
+        return
+      }
       await sendMessage({ kind: 'voice', audioUrl, text: '🎙️ رسالة صوتية' })
     } catch (e) {
       fail('تعذر حفظ الرسالة الصوتية')
