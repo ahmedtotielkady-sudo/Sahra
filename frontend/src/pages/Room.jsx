@@ -514,6 +514,7 @@ export default function Room() {
           kind: 'gift',
           giftName: gift.name || '',
           giftEmoji: gift.emoji || '🎁',
+          giftPrice: price,
           text: `${gift.emoji || '🎁'} أرسل ${gift.name || 'هدية'}`,
         },
         groupId: APP_GROUP,
@@ -937,8 +938,8 @@ export default function Room() {
               if (m.kind === 'gift') {
                 return (
                   <div key={m.id} className="flex justify-center">
-                    <div className="flex items-center gap-2 rounded-full bg-amber-400/[0.12] border border-amber-300/25 px-4 py-2 text-xs text-amber-100">
-                      <span className="text-lg">{m.giftEmoji || '🎁'}</span>
+                    <div className={`flex items-center gap-2 rounded-full border px-4 py-2 text-xs text-amber-100 animate-pulse ${Number(m.giftPrice) >= 10000 ? 'bg-fuchsia-500/20 border-fuchsia-300/50 shadow-[0_0_22px_rgba(217,70,239,0.28)]' : Number(m.giftPrice) >= 1000 ? 'bg-amber-400/20 border-amber-200/40 shadow-[0_0_16px_rgba(251,191,36,0.2)]' : 'bg-amber-400/[0.12] border-amber-300/25'}`}>
+                      <span className="text-xl drop-shadow-[0_0_8px_rgba(251,191,36,0.65)]">{m.giftEmoji || '🎁'}</span>
                       <span className="font-semibold">{m.userName}</span>
                       <span className="opacity-70">أرسل {m.giftName || 'هدية'}</span>
                       {canManage && (
