@@ -71,8 +71,14 @@ export default function Games() {
     if (!won) return
     setRunning(false)
     const score = Math.max(1, 600 - moves * 8 - seconds * 2)
-    const rows = readWeeklyRows().filter(row => row.week === currentWeek && row.playerId !== playerId)
-    rows.push({ playerId, playerName, score, moves, seconds, week: currentWeek, updatedAt: Date.now() })
+    const existingRows = readWeeklyRows().filter(row => row.week === currentWeek)
+    const previousBest = existingRows.find(row => row.playerId === playerId)
+    const rows = existingRows.filter(row => row.playerId !== playerId)
+    if (!previousBest || score > previousBest.score) {
+      rows.push({ playerId, playerName, score, moves, seconds, week: currentWeek, updatedAt: Date.now() })
+    } else {
+      rows.push({ ...previousBest, playerName })
+    }
     rows.sort((a, b) => b.score - a.score || a.moves - b.moves || a.seconds - b.seconds)
     const nextRows = rows.slice(0, 20)
     try { localStorage.setItem(WEEKLY_KEY, JSON.stringify(nextRows)) } catch { /* local storage may be full */ }
