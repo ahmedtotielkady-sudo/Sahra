@@ -78,6 +78,7 @@ export default function Games() {
     }
   })
   const lock = useRef(false)
+  const recordedWinRef = useRef(false)
 
   const won = deck.length > 0 && deck.every((c) => c.done)
 
@@ -100,7 +101,8 @@ export default function Games() {
   }, [running, won])
 
   useEffect(() => {
-    if (!won) return
+    if (!won || recordedWinRef.current) return
+    recordedWinRef.current = true
     setRunning(false)
     const score = Math.max(1, 600 - moves * 8 - seconds * 2)
     const existingRows = readWeeklyRows().filter(row => row.week === currentWeek)
@@ -140,6 +142,7 @@ export default function Games() {
   }, [won, currentWeek, playerId, playerName, moves, seconds])
 
   function restart() {
+    recordedWinRef.current = false
     setDeck(buildDeck())
     setPicked([])
     setMoves(0)
