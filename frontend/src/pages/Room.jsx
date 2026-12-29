@@ -467,6 +467,10 @@ export default function Room() {
     setUploading(true)
     try {
       const { blob } = await rec.saveLocal()
+      if (!blob || !blob.size) {
+        fail('التسجيل فارغ؛ سجّل رسالة صوتية قبل الإرسال')
+        return
+      }
       if (blob.size > 1024 * 1024) {
         fail('حجم الرسالة الصوتية أكبر من 1 ميجابايت — سجل مقطعًا أقصر')
         return
