@@ -31,6 +31,7 @@ export default function Family() {
   const createLockRef = useRef(false)
   const memberLockRef = useRef(false)
   const moderatorLockRef = useRef(false)
+  const closeLockRef = useRef(false)
 
   async function load() {
     const rows = await db.selectShared('families', {}, { order: '-createdAt', limit: 200 })
@@ -127,9 +128,18 @@ export default function Family() {
   }
 
   async function toggleClosed() {
-    if (!owner) return
-    const row = await db.updateShared('families', family.id, { closed: !family.closed })
-    setFamily(row); await load(); setNotice(row.closed ? 'تم إغلاق الأسرة' : 'تم فتح الأسرة')
+    if (!owner || !family || busy || closeLockRef.current) return
+    closeLockRef.current = true
+    setBusy(true)
+    try {
+      const row = await db.updateShared('families', family.id, { closed: !family.closed })
+      setFamily(row); await load(); setNotice(row.closed ? 'تم إغلاق الأسرة' : 'تم فتح الأسرة')
+    } catch (e) {
+      setNotice(e.message || 'تعذر تغيير حالة الأسرة')
+    } finally {
+      closeLockRef.current = false
+      setBusy(false)
+    }
   }
 
   return (
