@@ -124,7 +124,7 @@ export default function Games() {
         [todayKey]: {
           ...previous,
           checkIn: true,
-          wins: (previous.wins || 0) + 1,
+          wins: Math.min(2, (Number(previous.wins) || 0) + 1),
           bestScore: Math.max(previous.bestScore || 0, score),
         },
       }
