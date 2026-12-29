@@ -127,6 +127,40 @@ export default function Room() {
   const recRef = useRef(null)
   const localMicRef = useRef(null)
   const [localMicOpen, setLocalMicOpen] = useState(false)
+  const [isSpeaking, setIsSpeaking] = useState(false)
+  const [showBackgroundPicker, setShowBackgroundPicker] = useState(false)
+  useEffect(() => {
+    if (!localMicOpen || !localMicRef.current) { setIsSpeaking(false); return }
+    const AudioContextClass = window.AudioContext || window.webkitAudioContext
+    if (!AudioContextClass) return
+    const context = new AudioContextClass()
+    const analyser = context.createAnalyser()
+    analyser.fftSize = 512
+    const source = context.createMediaStreamSource(localMicRef.current)
+    source.connect(analyser)
+    const samples = new Uint8Array(analyser.fftSize)
+    let frame = 0
+    let active = true
+    const tick = () => {
+      if (!active) return
+      analyser.getByteTimeDomainData(samples)
+      let sum = 0
+      for (let i = 0; i < samples.length; i++) {
+        const value = (samples[i] - 128) / 128
+        sum += value * value
+      }
+      setIsSpeaking(Math.sqrt(sum / samples.length) > 0.035)
+      frame = window.requestAnimationFrame(tick)
+    }
+    tick()
+    return () => {
+      active = false
+      window.cancelAnimationFrame(frame)
+      source.disconnect()
+      context.close().catch(() => {})
+      setIsSpeaking(false)
+    }
+  }, [localMicOpen])
   useEffect(() => { setBotConfig(getRoomBotConfig(id)); setBotOpen(false) }, [id])
   const scrollRef = useRef(null)
   const autoReplyTimer = useRef(null)
@@ -835,7 +869,7 @@ export default function Room() {
                       {s.userId && mutedIds.includes(s.userId) ? (
                         <VolumeX size={10} className="text-rose-300" />
                       ) : (
-                        <Mic size={10} className={s.host ? 'text-amber-300' : 'text-emerald-300'} />
+                        <Mic size={10} className={s.host && s.userId === user?.id && localMicOpen && isSpeaking ? 'text-emerald-300 animate-pulse' : s.host ? 'text-amber-300' : 'text-emerald-300'} />
                       )}
                     </span>
                   </div>
@@ -978,11 +1012,29 @@ export default function Room() {
           <button onClick={() => setBotOpen(true)} className="press rounded-2xl border border-cyan-300/20 bg-cyan-500/10 py-2 text-center">
             <Bot size={17} className="mx-auto text-amber-200" /><span className="mt-1 block text-[9px] text-white/70">مساعد سهرة</span>
           </button>
-          <button onClick={() => setShowMenu((v) => !v)} className="press rounded-2xl border border-white/10 bg-white/[0.06] py-2 text-center">
-            <Settings2 size={17} className="mx-auto text-white/80" /><span className="mt-1 block text-[9px] text-white/70">الإعدادات</span>
+          <button onClick={() => setShowBackgroundPicker((v) => !v)} disabled={!canConfigure} className="press rounded-2xl border border-white/10 bg-white/[0.06] py-2 text-center disabled:opacity-40">
+            <Settings2 size={17} className="mx-auto text-white/80" /><span className="mt-1 block text-[9px] text-white/70">خلفية الغرفة</span>
           </button>
         </div>
       </div>
+
+      {showBackgroundPicker && canConfigure && (
+        <div className="relative z-20 mx-3 md:mx-8 mb-2 rounded-2xl border border-white/10 bg-[#100b1c]/95 p-3">
+          <div className="flex items-center justify-between mb-2">
+            <p className="text-xs font-bold">اختيار لون خلفية الغرفة</p>
+            <button onClick={() => setShowBackgroundPicker(false)} aria-label="إغلاق اختيار الخلفية"><X size={15}/></button>
+          </div>
+          <div className="grid grid-cols-4 gap-2">
+            {['#160d2b','#21113b','#101827','#2a1630'].map((color) => (
+              <button key={color} onClick={async () => {
+                const ok = await patchRoom({ backgroundColor: color, backgroundUrl: '', coverUrl: '' })
+                if (ok) setShowBackgroundPicker(false)
+              }} className="h-10 rounded-xl border border-white/20" style={{ backgroundColor: color }} aria-label={'اختيار الخلفية '+color}/>
+            ))}
+          </div>
+          <p className="text-[9px] text-white/35 mt-2">يتم حفظ اللون ضمن بيانات الغرفة ليظهر للأعضاء.</p>
+        </div>
+      )}
 
       {/* composer */}
       <div className="relative shrink-0 px-3 md:px-8 pt-2 pb-[calc(env(safe-area-inset-bottom,0px)+0.6rem)] border-t border-white/[0.06] bg-[#0a0613]/80 backdrop-blur-xl">
