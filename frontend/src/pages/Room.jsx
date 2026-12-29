@@ -129,6 +129,7 @@ export default function Room() {
   const recRef = useRef(null)
   const localMicRef = useRef(null)
   const [localMicOpen, setLocalMicOpen] = useState(false)
+  const [seatPrompt, setSeatPrompt] = useState(false)
   const [micBusy, setMicBusy] = useState(false)
   const micActionRef = useRef(false)
   const [isSpeaking, setIsSpeaking] = useState(false)
@@ -340,7 +341,7 @@ export default function Room() {
     }
   }
 
-  async function toggleLocalMicrophone() {
+  async function toggleSeat() {
     if (micActionRef.current) return
     if (isMuted) return fail('أنت مكتوم في هذه الغرفة')
     if (room && room.chatLocked && !canManage) return fail('المضيف أغلق الصوت في الغرفة')
@@ -353,24 +354,18 @@ export default function Room() {
         localMicRef.current = null
         stream.getTracks().forEach((track) => track.stop())
         setLocalMicOpen(false)
-        try { await presenceRef.current?.updateInfo({ onMicSeat: false }) } catch (e) {
-          console.warn('Could not update local mic presence:', e)
-        }
+        try { await presenceRef.current?.updateInfo({ onMicSeat: false }) } catch (e) { console.warn('Could not update local seat:', e) }
         return
       }
-      if (!navigator.mediaDevices?.getUserMedia) {
-        throw new Error('فتح الميكروفون غير مدعوم على هذا الجهاز. افتح التطبيق عبر اتصال آمن.')
-      }
-      const stream = await navigator.mediaDevices.getUserMedia({
-        audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true },
-        video: false,
-      })
+      if (!navigator.mediaDevices?.getUserMedia) throw new Error('فتح الميكروفون غير مدعوم على هذا الجهاز. افتح التطبيق عبر اتصال آمن.')
+      const stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true }, video: false })
       if (!presenceRef.current) {
         stream.getTracks().forEach((track) => track.stop())
         throw new Error('اتصال الغرفة غير جاهز. اخرج من الغرفة وادخل مرة أخرى.')
       }
       localMicRef.current = stream
       stream.getAudioTracks().forEach((track) => {
+        track.enabled = false
         track.onended = () => {
           if (localMicRef.current !== stream) return
           localMicRef.current = null
@@ -378,7 +373,7 @@ export default function Room() {
           presenceRef.current?.updateInfo({ onMicSeat: false }).catch(() => {})
         }
       })
-      setLocalMicOpen(true)
+      setLocalMicOpen(false)
       await presenceRef.current.updateInfo({ onMicSeat: true })
     } catch (e) {
       const stream = localMicRef.current
@@ -386,13 +381,22 @@ export default function Room() {
       if (stream) stream.getTracks().forEach((track) => track.stop())
       setLocalMicOpen(false)
       const denied = e?.name === 'NotAllowedError' || e?.name === 'PermissionDeniedError' || e?.name === 'SecurityError'
-      fail(denied
-        ? 'إذن الميكروفون مرفوض. اسمح لتطبيق سهرة باستخدام الميكروفون من إعدادات الهاتف ثم أعد المحاولة.'
-        : (e?.message || 'تعذر تشغيل الميكروفون. تأكد من عدم استخدامه في تطبيق آخر.'))
+      fail(denied ? 'إذن الميكروفون مرفوض. اسمح لتطبيق سهرة باستخدام الميكروفون من إعدادات الهاتف ثم أعد المحاولة.' : (e?.message || 'تعذر تشغيل الميكروفون.'))
     } finally {
       micActionRef.current = false
       setMicBusy(false)
     }
+  }
+
+  function toggleMicAudio() {
+    const stream = localMicRef.current
+    if (!stream) return fail('اجلس على مقعد المايك أولاً من المنصة بالأعلى')
+    if (isMuted) return fail('أنت مكتوم في هذه الغرفة')
+    if (room && room.chatLocked && !canManage) return fail('المضيف أغلق الصوت في الغرفة')
+    const nextOpen = !stream.getAudioTracks().every((track) => track.enabled)
+    stream.getAudioTracks().forEach((track) => { track.enabled = nextOpen })
+    setLocalMicOpen(nextOpen)
+    setErr('')
   }
 
   async function startRecording() {
@@ -847,18 +851,18 @@ export default function Room() {
           <div className="grid grid-cols-5 gap-x-1.5 gap-y-3 sahra-seat-grid">
             {seats.map((s) =>
               s.empty ? (
-                <div key={s.key} className="text-center">
+                <button key={s.key} onClick={() => setSeatPrompt(true)} className="text-center press" aria-label="طلب مايك أو الجلوس على المايك">
                   <div className="mx-auto w-[3.35rem] h-[3.35rem] rounded-full border border-white/25 bg-black/40 backdrop-blur-md grid place-items-center shadow-lg sahra-seat-empty">
                     <Armchair size={23} className="text-white/85" />
                   </div>
                   <p className="text-[10px] text-white/65 mt-1.5">No.{Number(String(s.key).replace('e','')) + 1}</p>
-                </div>
+                </button>
               ) : (
                 <button
                   key={s.key}
                   onClick={() => {
                     if (s.userId === user?.id) {
-                      toggleLocalMicrophone()
+                      toggleSeat()
                       return
                     }
                     if (canManage) setSeatSheet(s)
@@ -1097,13 +1101,13 @@ export default function Room() {
                 <Gift size={17} />
               </button>
               <button
-                onClick={() => recording ? stopRecording(true) : startRecording()}
-                disabled={uploading || isMuted || (room && room.chatLocked && !canManage)}
-                className={recording ? "press w-10 h-10 rounded-full border bg-rose-500/20 border-rose-400/50 text-rose-300 grid place-items-center shrink-0 animate-pulse" : "press w-10 h-10 rounded-full border bg-violet-500/20 border-violet-300/30 text-violet-100 grid place-items-center shrink-0"}
-                aria-label={recording ? "إيقاف وإرسال الرسالة الصوتية" : "تسجيل رسالة صوتية"}
-                title={recording ? "اضغط لإيقاف وإرسال الرسالة الصوتية" : "تسجيل رسالة صوتية"}
+                onClick={toggleMicAudio}
+                disabled={micBusy || !localMicRef.current || isMuted || (room && room.chatLocked && !canManage)}
+                className={localMicOpen ? "press w-10 h-10 rounded-full border bg-emerald-500/20 border-emerald-400/50 text-emerald-300 grid place-items-center shrink-0" : "press w-10 h-10 rounded-full border bg-violet-500/20 border-violet-300/30 text-violet-100 grid place-items-center shrink-0"}
+                aria-label={localMicOpen ? "إغلاق صوت الميكروفون" : "فتح صوت الميكروفون"}
+                title={localMicOpen ? "إغلاق صوت الميكروفون" : "فتح صوت الميكروفون"}
               >
-                {uploading ? <Loader2 size={17} className="animate-spin" /> : recording ? <Square size={15} /> : <Mic size={17} />}
+                {localMicOpen ? <Mic size={17} /> : <MicOff size={17} />}
               </button>
               <button
                 onClick={() => setShowEmoji((v) => !v)}
