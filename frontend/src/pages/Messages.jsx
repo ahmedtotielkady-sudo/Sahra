@@ -187,7 +187,8 @@ export default function Messages() {
     setErr('')
     try {
       await messaging.send(channelId, { text: body })
-      setText('')
+      // Clear only the text that was sent; keep anything typed while sending.
+      setText((current) => current === body ? '' : current)
     } catch (e) {
       setErr(e.message || 'تعذر إرسال الرسالة')
     } finally {
