@@ -49,6 +49,8 @@ export default function Messages() {
   const [text, setText] = useState('')
   const [sending, setSending] = useState(false)
   const scrollRef = useRef(null)
+  const activeChannelRef = useRef(channelId)
+  activeChannelRef.current = channelId
   const autoScrollRef = useRef(true)
 
   const [showNew, setShowNew] = useState(false)
@@ -93,13 +95,15 @@ export default function Messages() {
     setErr('')
     try {
       const list = await messaging.getMessages(id, { limit: 60 })
-      if (id === channelId) setThread(list || [])
+      if (id === activeChannelRef.current) setThread(list || [])
       if (import.meta.env.VITE_SAHRA_LOCAL === 'true') await messaging.markRead(id)
     } catch (e) {
-      setErr(e.message || 'تعذر تحميل الرسائل')
+      if (id === activeChannelRef.current) setErr(e.message || 'تعذر تحميل الرسائل')
     } finally {
-      if (quiet) setRefreshingThread(false)
-      else setThreadLoading(false)
+      if (id === activeChannelRef.current) {
+        if (quiet) setRefreshingThread(false)
+        else setThreadLoading(false)
+      }
     }
   }
 
