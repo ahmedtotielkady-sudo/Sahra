@@ -153,12 +153,12 @@ export default function WalletPage() {
       <div className="max-w-4xl mx-auto w-full">
         <h1 className="font-display text-2xl md:text-3xl mb-4">المحفظة</h1>
 
-        <div className="relative overflow-hidden rounded-3xl p-5 md:p-7 mb-6 bg-gradient-to-bl from-violet-600 via-fuchsia-600 to-amber-500 glow-violet">
+        <div className="relative overflow-hidden rounded-3xl p-5 md:p-7 mb-6 bg-gradient-to-br from-[#3a3021] via-[#272219] to-[#171511] border border-[#c69a5b]/30">
           <div className="absolute -right-8 -bottom-10 w-44 h-44 rounded-full bg-white/[0.15] blur-2xl" />
           <div className="relative">
             <p className="text-[11px] text-white/70 mb-1">رصيد العملات</p>
             <div className="flex items-end gap-2">
-              <Coins size={30} className="text-amber-200 mb-1.5" />
+              <Coins size={30} className="text-[#d8bd91]200 mb-1.5" />
               <span className="font-display text-5xl md:text-6xl leading-none">{fmt(balance)}</span>
             </div>
             <p className="text-xs text-white/70 mt-3">تُستخدم لشحن الغرف وإرسال الهدايا للوكلاء</p>
@@ -186,7 +186,7 @@ export default function WalletPage() {
             <button
               key={p.id}
               onClick={() => openSheet(p)}
-              className="press text-right rounded-3xl border border-white/10 bg-white/5 p-4 transition hover:border-violet-400/40"
+              className="press text-right rounded-3xl border border-white/10 bg-white/5 p-4 transition hover:border-[#c69a5b]/400/40"
             >
               <div className="flex items-center justify-between mb-2">
                 <Coins size={16} className="text-amber-300" />
@@ -230,7 +230,7 @@ export default function WalletPage() {
                           ? 'bg-emerald-500/[0.15] text-emerald-200'
                           : r.status === 'rejected'
                           ? 'bg-rose-500/[0.15] text-rose-200'
-                          : 'bg-amber-400/[0.15] text-amber-200'
+                          : 'bg-[#c69a5b]/400/[0.15] text-amber-200'
                       }`}
                     >
                       {r.status === 'approved' ? 'مقبول' : r.status === 'rejected' ? 'مرفوض' : 'قيد المراجعة'}
@@ -244,7 +244,7 @@ export default function WalletPage() {
                         </span>
                       )}
                       {r.receiptUrl && (
-                        <span className="text-[10px] rounded-full bg-violet-500/[0.15] text-violet-200 px-2 py-1 flex items-center gap-1">
+                        <span className="text-[10px] rounded-full bg-[#c69a5b]/500/[0.15] text-[#d8bd91]200 px-2 py-1 flex items-center gap-1">
                           <ImageIcon size={10} /> إيصال مُرفق
                         </span>
                       )}
