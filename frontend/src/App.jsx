@@ -250,8 +250,9 @@ function BackNavigation() {
         window.dispatchEvent(new Event('sahra:minimize-room'))
         return
       }
+      // HashRouter stores its navigation index on the history entry.
       const historyIndex = window.history.state?.idx
-      if (typeof historyIndex === 'number' && historyIndex > 0 && currentPath !== '/') {
+      if (currentPath !== '/' && Number.isInteger(historyIndex) && historyIndex > 0) {
         lastBackAt.current = 0
         setShowHint(false)
         setShowExit(false)
