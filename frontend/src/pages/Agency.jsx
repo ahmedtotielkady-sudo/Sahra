@@ -171,7 +171,17 @@ export default function Agency() {
   }
 
   function requestAgent() {
+    if (!user) return
     run('request', async () => {
+      // Keep one pending agent request per local account.
+      const existing = await db.selectShared('requests', {
+        filters: { type: 'agent', userId: user.id, status: 'pending' },
+        limit: 1,
+      })
+      if (existing?.length) {
+        setNotice('طلبك موجود بالفعل وقيد مراجعة الإدارة')
+        return
+      }
       await db.insertShared(
         'requests',
         {
