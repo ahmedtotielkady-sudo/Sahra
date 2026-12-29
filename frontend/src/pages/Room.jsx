@@ -48,14 +48,14 @@ function VoiceBubble({ url, mine }) {
 
   return (
     <button onClick={toggle} className="flex items-center gap-2.5 min-w-[150px]">
-      <span className={`w-9 h-9 rounded-full grid place-items-center ${mine ? 'bg-white/25' : 'bg-violet-500/30'}`}>
+      <span className={`w-9 h-9 rounded-full grid place-items-center ${mine ? 'bg-white/25' : 'bg-stone-500/30'}`}>
         {playing ? <Pause size={15} /> : <Play size={15} />}
       </span>
       <span className="flex items-end gap-0.5 h-6">
         {[5, 12, 8, 16, 9, 14, 6, 11, 7].map((h, i) => (
           <span
             key={i}
-            className={`w-1 rounded-full ${mine ? 'bg-white/70' : 'bg-violet-300/80'} ${playing ? 'eq-bar' : ''}`}
+            className={`w-1 rounded-full ${mine ? 'bg-white/70' : 'bg-stone-300/80'} ${playing ? 'eq-bar' : ''}`}
             style={{ height: h + 'px', animationDelay: `${i * 90}ms` }}
           />
         ))}
@@ -584,8 +584,8 @@ export default function Room() {
     return (
       <div className="flex-1 min-h-0 grid place-items-center px-6">
         <div className="text-center max-w-sm">
-          <div className="w-16 h-16 mx-auto rounded-full bg-violet-500/15 grid place-items-center mb-4">
-            <Radio size={26} className="text-violet-300" />
+          <div className="w-16 h-16 mx-auto rounded-full bg-stone-500/15 grid place-items-center mb-4">
+            <Radio size={26} className="text-stone-300" />
           </div>
           <p className="font-display text-xl mb-1">الغرفة غير موجودة</p>
           <p className="text-sm text-white/40 mb-5">ربما أُغلقت أو حُذفت من الإدارة.</p>
@@ -644,7 +644,7 @@ export default function Room() {
           </div>
 
           <div className="rounded-3xl panel px-3 py-2.5 flex items-center gap-2.5">
-            <span className="w-8 h-8 rounded-full bg-violet-500/25 grid place-items-center shrink-0 text-base">
+            <span className="w-8 h-8 rounded-full bg-stone-500/25 grid place-items-center shrink-0 text-base">
               {(room && room.emoji) || '🎙️'}
             </span>
             <div className="min-w-0 flex-1">
@@ -755,9 +755,9 @@ export default function Room() {
               </div>
             ) : null}
             {room.chatLocked && (
-              <div className="rounded-2xl bg-violet-500/[0.12] border border-violet-400/25 px-3 py-1.5 flex items-center gap-2">
-                <VolumeX size={12} className="text-violet-200 shrink-0" />
-                <p className="text-[10.5px] text-violet-100 flex-1">
+              <div className="rounded-2xl bg-stone-500/[0.12] border border-stone-400/25 px-3 py-1.5 flex items-center gap-2">
+                <VolumeX size={12} className="text-stone-200 shrink-0" />
+                <p className="text-[10.5px] text-stone-100 flex-1">
                   الكتابة مقفلة — المضيف وحده يتحدث الآن
                 </p>
               </div>
@@ -768,7 +768,7 @@ export default function Room() {
 
       {/* Room activity ticker */}
       <div className="relative shrink-0 px-3 md:px-8 pb-2">
-        <div className="max-w-4xl mx-auto w-full overflow-hidden rounded-full border border-fuchsia-300/20 bg-gradient-to-l from-violet-950/95 via-[#241044] to-fuchsia-950/90 shadow-lg">
+        <div className="max-w-4xl mx-auto w-full overflow-hidden rounded-full border border-amber-300/20 bg-gradient-to-l from-stone-950/95 via-[#241044] to-amber-950/90 shadow-lg">
           <div className="flex items-center gap-2 px-3 py-2">
             <span className="shrink-0 rounded-full bg-amber-300/15 px-2 py-1 text-[9px] font-bold text-amber-200">مباشر</span>
             <div className="min-w-0 flex-1 overflow-hidden">
@@ -778,7 +778,7 @@ export default function Room() {
                 ))}
               </div>
             </div>
-            <Megaphone size={13} className="shrink-0 text-fuchsia-200" />
+            <Megaphone size={13} className="shrink-0 text-amber-200" />
           </div>
         </div>
       </div>
@@ -788,7 +788,7 @@ export default function Room() {
         <div className="max-w-4xl mx-auto w-full">
           <div className="flex items-center justify-between mb-1.5">
             <span className="text-[10px] text-white/35 flex items-center gap-1">
-              <Mic size={11} className="text-violet-300" /> المنصة الصوتية
+              <Mic size={11} className="text-stone-300" /> المنصة الصوتية
             </span>
             {canManage && (
               <span className="text-[9.5px] text-amber-200/70 flex items-center gap-1">
@@ -853,7 +853,7 @@ export default function Room() {
             <Crown size={21} className="text-amber-200" />
           </div>
           <div className="min-w-0 flex-1 text-right">
-            <p className="text-[10px] text-cyan-200/90 mb-0.5">مضيف الغرفة</p>
+            <p className="text-[10px] text-amber-200/90 mb-0.5">مضيف الغرفة</p>
             <p className="font-display text-sm font-bold truncate">{room.hostName || 'مضيف سهرة'}</p>
             <p className="text-[10px] text-white/55 truncate">{room.topic || room.notice || 'نورتوا غرفة سهرة 🌙'}</p>
           </div>
@@ -866,8 +866,8 @@ export default function Room() {
 
       {/* automatic room bot status */}
       <div className="relative z-10 shrink-0 px-3 md:px-8 pb-1">
-        <div className="max-w-4xl mx-auto w-full flex items-center gap-2 rounded-xl bg-violet-500/[.07] border border-violet-300/15 px-3 py-2">
-          <Bot size={14} className="text-violet-200"/>
+        <div className="max-w-4xl mx-auto w-full flex items-center gap-2 rounded-xl bg-stone-500/[.07] border border-stone-300/15 px-3 py-2">
+          <Bot size={14} className="text-stone-200"/>
           <span className="flex-1 text-[10px] text-white/55">{botAvailable && botConfig.features.autoReply ? 'روبوت سهرة يرد تلقائيًا عند تأخر رد الأعضاء' : 'الرد التلقائي متوقف'}</span>
           <button onClick={() => { try { const next = setRoomBotConfig(id, { features: { ...botConfig.features, autoReply: !botConfig.features.autoReply } }); setBotConfig(next) } catch (e) { setErr(e.message || 'تعذر تحديث إعداد الروبوت') } }} className="text-[10px] rounded-full px-2.5 py-1 bg-white/10 border border-white/10">
             {botConfig.features.autoReply ? 'إيقاف' : 'تشغيل'}
@@ -882,8 +882,8 @@ export default function Room() {
             <p className="text-center text-xs text-white/30 py-6">جارٍ تحميل الرسائل…</p>
           ) : messages.length === 0 ? (
             <div className="text-center py-10">
-              <div className="w-14 h-14 mx-auto rounded-full bg-violet-500/[0.15] grid place-items-center mb-3">
-                <Radio size={22} className="text-violet-300" />
+              <div className="w-14 h-14 mx-auto rounded-full bg-stone-500/[0.15] grid place-items-center mb-3">
+                <Radio size={22} className="text-stone-300" />
               </div>
               <p className="text-sm text-white/50">لا رسائل بعد — كن أول من يتكلم</p>
             </div>
@@ -915,8 +915,8 @@ export default function Room() {
               }
               return (
                 <div key={m.id} className={`flex gap-2 ${mine ? 'justify-start' : 'justify-end'}`}>
-                  <div className="w-8 h-8 rounded-full overflow-hidden bg-violet-500/30 grid place-items-center text-[11px] font-bold shrink-0 self-start mt-4">
-                    {m.isBot ? <Bot size={16} className="text-violet-200" /> : m.avatarUrl ? (
+                  <div className="w-8 h-8 rounded-full overflow-hidden bg-stone-500/30 grid place-items-center text-[11px] font-bold shrink-0 self-start mt-4">
+                    {m.isBot ? <Bot size={16} className="text-stone-200" /> : m.avatarUrl ? (
                       <img src={m.avatarUrl} alt="" className="w-full h-full object-cover" />
                     ) : (
                       initialsOf(m.userName)
@@ -926,10 +926,10 @@ export default function Room() {
                     <div className="flex items-center gap-1.5 mb-1 px-1">
                       <span className="text-[10px] text-white/45">{m.userName}</span>
                       {m.role === 'agent' && (
-                        <span className="text-[8.5px] rounded-full bg-violet-500/25 text-violet-200 px-1.5">وكيل</span>
+                        <span className="text-[8.5px] rounded-full bg-stone-500/25 text-stone-200 px-1.5">وكيل</span>
                       )}
                       {m.isBot && (
-                        <span className="text-[8.5px] rounded-full bg-violet-500/25 text-violet-200 px-1.5">روبوت سهرة</span>
+                        <span className="text-[8.5px] rounded-full bg-stone-500/25 text-stone-200 px-1.5">روبوت سهرة</span>
                       )}
                       {m.role === 'owner' && (
                         <span className="text-[8.5px] rounded-full bg-amber-400/20 text-amber-200 px-1.5">المالك</span>
@@ -938,8 +938,8 @@ export default function Room() {
                     </div>
                     <div
                       className={`rounded-3xl px-3.5 py-2.5 text-[13.5px] leading-relaxed ${
-                        m.isBot ? 'bg-violet-500/15 border border-violet-300/20 rounded-tl-sm text-violet-50' : mine
-                          ? 'bg-gradient-to-br from-violet-500/85 to-fuchsia-600/70 rounded-tr-sm text-white'
+                        m.isBot ? 'bg-stone-500/15 border border-stone-300/20 rounded-tl-sm text-stone-50' : mine
+                          ? 'bg-gradient-to-br from-stone-500/85 to-amber-600/70 rounded-tr-sm text-white'
                           : 'bg-white/[0.07] border border-white/[0.06] rounded-tl-sm text-white/90'
                       }`}
                     >
@@ -971,11 +971,11 @@ export default function Room() {
           <button onClick={() => setShowGifts(true)} disabled={!settings.giftEnabled} className="press rounded-2xl border border-amber-300/20 bg-amber-400/10 py-2 text-center disabled:opacity-40">
             <Gift size={17} className="mx-auto text-amber-200" /><span className="mt-1 block text-[9px] text-white/70">الهدايا</span>
           </button>
-          <button onClick={() => setShowMembers(true)} className="press rounded-2xl border border-violet-300/20 bg-violet-500/10 py-2 text-center">
-            <Users size={17} className="mx-auto text-violet-200" /><span className="mt-1 block text-[9px] text-white/70">الأعضاء</span>
+          <button onClick={() => setShowMembers(true)} className="press rounded-2xl border border-stone-300/20 bg-stone-500/10 py-2 text-center">
+            <Users size={17} className="mx-auto text-stone-200" /><span className="mt-1 block text-[9px] text-white/70">الأعضاء</span>
           </button>
           <button onClick={() => setBotOpen(true)} className="press rounded-2xl border border-cyan-300/20 bg-cyan-500/10 py-2 text-center">
-            <Bot size={17} className="mx-auto text-cyan-200" /><span className="mt-1 block text-[9px] text-white/70">مساعد سهرة</span>
+            <Bot size={17} className="mx-auto text-amber-200" /><span className="mt-1 block text-[9px] text-white/70">مساعد سهرة</span>
           </button>
           <button onClick={() => setShowMenu((v) => !v)} className="press rounded-2xl border border-white/10 bg-white/[0.06] py-2 text-center">
             <Settings2 size={17} className="mx-auto text-white/80" /><span className="mt-1 block text-[9px] text-white/70">الإعدادات</span>
@@ -1030,9 +1030,9 @@ export default function Room() {
               الغرفة مغلقة حالياً — لا يمكن إرسال رسائل
             </div>
           ) : room && room.chatLocked && !canManage ? (
-            <div className="flex items-center gap-2 rounded-2xl bg-violet-500/[0.12] border border-violet-400/25 px-3.5 py-3">
-              <VolumeX size={15} className="text-violet-200 shrink-0" />
-              <p className="text-[11.5px] text-violet-100 flex-1">
+            <div className="flex items-center gap-2 rounded-2xl bg-stone-500/[0.12] border border-stone-400/25 px-3.5 py-3">
+              <VolumeX size={15} className="text-stone-200 shrink-0" />
+              <p className="text-[11.5px] text-stone-100 flex-1">
                 المضيف أغلق الكتابة العامة — يمكنك الاستماع فقط حتى يفتحها.
               </p>
             </div>
@@ -1087,7 +1087,7 @@ export default function Room() {
                 <button
                   onClick={toggleLocalMicrophone}
                   disabled={uploading}
-                  className="press w-10 h-10 rounded-full bg-gradient-to-br from-violet-400 to-fuchsia-600 grid place-items-center shrink-0 glow-violet"
+                  className="press w-10 h-10 rounded-full bg-gradient-to-br from-stone-400 to-amber-600 grid place-items-center shrink-0 glow-stone"
                   aria-label="فتح الميكروفون"
                   title="اضغط لطلب إذن الميكروفون وفتحه، واضغط مرة أخرى لإغلاقه"
                 >
@@ -1110,7 +1110,7 @@ export default function Room() {
             <div className="space-y-2">
               {listeners.map((member, index) => (
                 <button key={member.id || member.userId || index} onClick={() => { setShowMembers(false); if (canManage && member.userId !== user.id) setSeatSheet({ ...member, name: member.name || 'عضو', avatar: member.avatar || '', host: member.userId === room.hostId }) }} className="w-full flex items-center gap-3 rounded-2xl bg-white/[0.05] border border-white/10 p-3 text-right">
-                  <span className="w-9 h-9 rounded-full overflow-hidden bg-violet-500/25 grid place-items-center">{member.avatar ? <img src={member.avatar} alt="" className="w-full h-full object-cover"/> : initialsOf(member.name || 'عضو')}</span>
+                  <span className="w-9 h-9 rounded-full overflow-hidden bg-stone-500/25 grid place-items-center">{member.avatar ? <img src={member.avatar} alt="" className="w-full h-full object-cover"/> : initialsOf(member.name || 'عضو')}</span>
                   <span className="flex-1 text-sm">{member.name || 'عضو'}</span>
                   {member.userId === room.hostId && <Crown size={14} className="text-amber-300"/>}
                 </button>
@@ -1133,7 +1133,7 @@ export default function Room() {
             onClick={(e) => e.stopPropagation()}
           >
             <div className="flex items-center gap-3 mb-4">
-              <span className="w-11 h-11 rounded-full overflow-hidden bg-violet-500/30 grid place-items-center font-bold shrink-0">
+              <span className="w-11 h-11 rounded-full overflow-hidden bg-stone-500/30 grid place-items-center font-bold shrink-0">
                 {seatSheet.avatar ? (
                   <img src={seatSheet.avatar} alt="" className="w-full h-full object-cover" />
                 ) : (
@@ -1225,7 +1225,7 @@ export default function Room() {
                   key={e}
                   onClick={() => setEdit({ ...edit, emoji: e })}
                   className={`w-11 h-11 rounded-2xl text-xl grid place-items-center border transition ${
-                    edit.emoji === e ? 'bg-violet-500/25 border-violet-400/60' : 'bg-white/5 border-white/10'
+                    edit.emoji === e ? 'bg-stone-500/25 border-stone-400/60' : 'bg-white/5 border-white/10'
                   }`}
                 >
                   {e}
@@ -1250,7 +1250,7 @@ export default function Room() {
                   onClick={() => setEdit({ ...edit, seats: n })}
                   className={`press flex-1 rounded-2xl py-2.5 text-[13px] font-bold border transition ${
                     Number(edit.seats) === n
-                      ? 'bg-violet-500/25 border-violet-400/60 text-white'
+                      ? 'bg-stone-500/25 border-stone-400/60 text-white'
                       : 'bg-white/5 border-white/10 text-white/55'
                   }`}
                 >
