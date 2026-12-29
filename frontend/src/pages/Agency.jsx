@@ -187,7 +187,8 @@ export default function Agency() {
     })
   }
 
-  const status = agency ? STATUS_META[agency.status || 'pending'] : null
+  // Unknown or legacy status values should never break the agency screen.
+  const status = agency ? (STATUS_META[agency.status] || STATUS_META.pending) : null
 
   return (
     <div className="flex-1 min-h-0 overflow-y-auto px-4 md:px-8 pt-[calc(env(safe-area-inset-top,0px)+0.9rem)] pb-28 md:pb-10">
