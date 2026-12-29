@@ -57,6 +57,20 @@ function Shell() {
   const { pathname } = useLocation()
   const navigate = useNavigate()
   const lastPath = useRef(pathname)
+  const [roomMinimized, setRoomMinimized] = useState(false)
+  const [bubblePosition, setBubblePosition] = useState({ x: 16, y: 150 })
+  const dragRef = useRef(null)
+
+  useEffect(() => {
+    const minimize = () => setRoomMinimized(true)
+    window.addEventListener('sahra:minimize-room', minimize)
+    return () => window.removeEventListener('sahra:minimize-room', minimize)
+  }, [])
+
+  // Leaving the room restores the normal page layout and removes its bubble.
+  useEffect(() => {
+    if (!pathname.startsWith('/room')) setRoomMinimized(false)
+  }, [pathname])
 
   // full-screen pages own their whole viewport: no bottom bar, no sidebar chrome
   const isRoom = pathname.startsWith('/room')
@@ -129,7 +143,7 @@ function Shell() {
       </aside>
 
       {/* every page owns its own bounded scroller, so no scroll position leaks between routes */}
-      <div className="flex-1 min-w-0 min-h-0 flex flex-col relative">
+      <div className={`flex-1 min-w-0 min-h-0 flex flex-col relative ${roomMinimized && isRoom ? 'invisible pointer-events-none' : ''}`}>
         <Routes>
           <Route path="/" element={<Home />} />
           <Route path="/room/:id" element={<Room />} />
@@ -144,6 +158,32 @@ function Shell() {
           <Route path="*" element={<Home />} />
         </Routes>
       </div>
+
+      {roomMinimized && isRoom && (
+        <button
+          type="button"
+          aria-label="العودة إلى الغرفة"
+          onPointerDown={(event) => {
+            event.currentTarget.setPointerCapture(event.pointerId)
+            dragRef.current = { pointerId: event.pointerId, startX: event.clientX, startY: event.clientY, x: bubblePosition.x, y: bubblePosition.y, moved: false }
+          }}
+          onPointerMove={(event) => {
+            const drag = dragRef.current
+            if (!drag || drag.pointerId !== event.pointerId) return
+            const dx = event.clientX - drag.startX
+            const dy = event.clientY - drag.startY
+            if (Math.abs(dx) + Math.abs(dy) > 4) drag.moved = true
+            if (drag.moved) setBubblePosition({ x: Math.max(8, Math.min(window.innerWidth - 104, drag.x + dx)), y: Math.max(80, Math.min(window.innerHeight - 110, drag.y + dy)) })
+          }}
+          onPointerUp={() => { dragRef.current = null }}
+          onClick={() => { if (!dragRef.current?.moved) setRoomMinimized(false) }}
+          style={{ left: bubblePosition.x, top: bubblePosition.y, touchAction: 'none' }}
+          className="fixed z-[180] w-24 h-16 rounded-2xl border border-amber-300/50 bg-[#211438]/95 shadow-2xl flex flex-col items-center justify-center gap-1 cursor-grab active:cursor-grabbing"
+        >
+          <Radio size={20} className="text-amber-200" />
+          <span className="text-[10px] font-bold text-white">سهرة · العودة</span>
+        </button>
+      )}
 
       <nav
         className={`md:hidden fixed bottom-0 left-0 right-0 z-30 border-t border-white/[0.07] bg-[#0c0818]/95 backdrop-blur-xl pb-[env(safe-area-inset-bottom,0px)] ${
@@ -202,13 +242,12 @@ function BackNavigation() {
     let listener
     const handleBack = () => {
       const currentPath = pathnameRef.current
-      // A room's hardware-back action must always return to the rooms list first.
-      // Do not let a stale/native history entry close the app from inside a room.
+      // Keep the room mounted and minimize it into a draggable in-app bubble.
       if (currentPath.startsWith('/room')) {
         lastBackAt.current = 0
         setShowHint(false)
         setShowExit(false)
-        navigate('/', { replace: true })
+        window.dispatchEvent(new Event('sahra:minimize-room'))
         return
       }
       const historyIndex = window.history.state?.idx
