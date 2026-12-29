@@ -22,6 +22,14 @@ const BEST_KEY = 'sawti_memory_best'
 const WEEKLY_KEY = 'sahra_memory_weekly_v1'
 
 const DAILY_KEY = 'sahra_daily_missions_v1'
+const ACHIEVEMENTS_KEY = 'sahra_game_achievements_v1'
+
+function readAchievements() {
+  try {
+    const value = JSON.parse(localStorage.getItem(ACHIEVEMENTS_KEY) || '{}')
+    return value && typeof value === 'object' ? value : {}
+  } catch { return {} }
+}
 
 function localDayKey(date = new Date()) {
   const y = date.getFullYear()
@@ -62,6 +70,7 @@ export default function Games() {
   const currentWeek = weekKey()
   const [weeklyRows, setWeeklyRows] = useState(readWeeklyRows)
   const [dailyState, setDailyState] = useState(readDailyState)
+  const [achievements, setAchievements] = useState(readAchievements)
   const todayKey = localDayKey()
   const today = dailyState[todayKey] || { checkIn: false, wins: 0, bestScore: 0 }
   const dailyPoints = (today.checkIn ? 10 : 0) + Math.min(2, today.wins) * 25
@@ -105,6 +114,18 @@ export default function Games() {
     recordedWinRef.current = true
     setRunning(false)
     const score = Math.max(1, 600 - moves * 8 - seconds * 2)
+    setAchievements((current) => {
+      const wins = (Number(current.totalWins) || 0) + 1
+      const bestScore = Math.max(Number(current.bestScore) || 0, score)
+      const unlocked = { ...(current.unlocked || {}) }
+      if (wins >= 1) unlocked.first_win = true
+      if (wins >= 5) unlocked.five_wins = true
+      if (wins >= 10) unlocked.ten_wins = true
+      if (bestScore >= 500) unlocked.score_500 = true
+      const next = { totalWins: wins, bestScore, unlocked }
+      try { localStorage.setItem(ACHIEVEMENTS_KEY, JSON.stringify(next)) } catch { /* local storage may be full */ }
+      return next
+    })
     const existingRows = readWeeklyRows().filter(row => row.week === currentWeek)
     const previousBest = existingRows.find(row => row.playerId === playerId)
     const rows = existingRows.filter(row => row.playerId !== playerId)
@@ -272,6 +293,31 @@ export default function Games() {
             </div>
             <p className="text-[10px] text-white/35">تُحفظ المهام والنقاط على هذا الجهاز فقط. هذه نقاط إنجاز شكلية وليست عملات ولا يمكن سحبها أو تحويلها.</p>
           </div>
+        </section>
+
+        <section className="rounded-3xl panel p-4 mt-4">
+          <div className="flex items-center justify-between gap-3 mb-3">
+            <div className="flex items-center gap-2 font-bold"><Trophy size={17} className="text-violet-300" /> إنجازاتك</div>
+            <span className="text-[10px] text-white/40">{Object.values(achievements.unlocked || {}).filter(Boolean).length}/4 مفتوحة</span>
+          </div>
+          <div className="grid grid-cols-2 gap-2">
+            {[
+              ['first_win', '🏅', 'أول انتصار', 'أكمل أول جولة'],
+              ['five_wins', '⭐', 'لاعب مثابر', 'أكمل 5 جولات'],
+              ['ten_wins', '🏆', 'خبير الذاكرة', 'أكمل 10 جولات'],
+              ['score_500', '💎', 'تركيز ذهبي', 'حقق 500 نقطة في جولة'],
+            ].map(([id, icon, title, description]) => {
+              const unlocked = Boolean(achievements.unlocked?.[id])
+              return (
+                <div key={id} className={`rounded-xl px-3 py-3 border ${unlocked ? 'bg-amber-400/10 border-amber-300/25' : 'bg-white/[0.035] border-white/[0.06] opacity-60'}`}>
+                  <div className="flex items-center gap-2 mb-1"><span>{icon}</span><span className="text-xs font-bold">{title}</span></div>
+                  <p className="text-[9px] text-white/40">{description}</p>
+                  <p className={`text-[9px] mt-1 ${unlocked ? 'text-emerald-300' : 'text-white/30'}`}>{unlocked ? '✓ تم فتح الإنجاز' : 'غير مفتوح بعد'}</p>
+                </div>
+              )
+            })}
+          </div>
+          <p className="text-[10px] text-white/35 mt-3">إجمالي الجولات المكتملة: {Number(achievements.totalWins) || 0} · أفضل نتيجة: {Number(achievements.bestScore) || 0}. الإنجازات محفوظة محليًا على هذا الجهاز.</p>
         </section>
 
         <section className="rounded-3xl panel p-4 mt-4">
