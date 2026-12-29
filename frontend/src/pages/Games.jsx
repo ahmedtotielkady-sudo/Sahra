@@ -21,6 +21,22 @@ function buildDeck() {
 const BEST_KEY = 'sawti_memory_best'
 const WEEKLY_KEY = 'sahra_memory_weekly_v1'
 
+const DAILY_KEY = 'sahra_daily_missions_v1'
+
+function localDayKey(date = new Date()) {
+  const y = date.getFullYear()
+  const m = String(date.getMonth() + 1).padStart(2, '0')
+  const d = String(date.getDate()).padStart(2, '0')
+  return `${y}-${m}-${d}`
+}
+
+function readDailyState() {
+  try {
+    const value = JSON.parse(localStorage.getItem(DAILY_KEY) || '{}')
+    return value && typeof value === 'object' ? value : {}
+  } catch { return {} }
+}
+
 function weekKey(date = new Date()) {
   const d = new Date(Date.UTC(date.getFullYear(), date.getMonth(), date.getDate()))
   const day = d.getUTCDay() || 7
@@ -45,6 +61,10 @@ export default function Games() {
   const playerName = profile?.name || user?.displayName || 'لاعب'
   const currentWeek = weekKey()
   const [weeklyRows, setWeeklyRows] = useState(readWeeklyRows)
+  const [dailyState, setDailyState] = useState(readDailyState)
+  const todayKey = localDayKey()
+  const today = dailyState[todayKey] || { checkIn: false, wins: 0, bestScore: 0 }
+  const dailyPoints = (today.checkIn ? 10 : 0) + Math.min(2, today.wins) * 25
   const [deck, setDeck] = useState(buildDeck)
   const [picked, setPicked] = useState([])
   const [moves, setMoves] = useState(0)
@@ -60,6 +80,18 @@ export default function Games() {
   const lock = useRef(false)
 
   const won = deck.length > 0 && deck.every((c) => c.done)
+
+  useEffect(() => {
+    // Visiting the games page records one local daily check-in. It awards
+    // cosmetic mission points only; it never changes wallet coins.
+    setDailyState((current) => {
+      const previous = current[todayKey] || { checkIn: false, wins: 0, bestScore: 0 }
+      if (previous.checkIn) return current
+      const next = { ...current, [todayKey]: { ...previous, checkIn: true } }
+      try { localStorage.setItem(DAILY_KEY, JSON.stringify(next)) } catch { /* local storage may be full */ }
+      return next
+    })
+  }, [todayKey])
 
   useEffect(() => {
     if (!running || won) return
@@ -83,6 +115,20 @@ export default function Games() {
     const nextRows = rows.slice(0, 20)
     try { localStorage.setItem(WEEKLY_KEY, JSON.stringify(nextRows)) } catch { /* local storage may be full */ }
     setWeeklyRows(nextRows)
+    setDailyState((current) => {
+      const previous = current[todayKey] || { checkIn: true, wins: 0, bestScore: 0 }
+      const next = {
+        ...current,
+        [todayKey]: {
+          ...previous,
+          checkIn: true,
+          wins: (previous.wins || 0) + 1,
+          bestScore: Math.max(previous.bestScore || 0, score),
+        },
+      }
+      try { localStorage.setItem(DAILY_KEY, JSON.stringify(next)) } catch { /* local storage may be full */ }
+      return next
+    })
     if (score > best) {
       setBest(score)
       try {
@@ -206,6 +252,24 @@ export default function Games() {
             </div>
           )}
         </div>
+
+        <section className="rounded-3xl panel p-4 mt-4">
+          <div className="flex items-center justify-between gap-3 mb-3">
+            <div className="flex items-center gap-2 font-bold"><Sparkles size={17} className="text-amber-300" /> مهامك اليومية</div>
+            <span className="text-[10px] text-amber-200 tabular-nums">{dailyPoints} نقطة تجميلية</span>
+          </div>
+          <div className="space-y-2">
+            <div className="flex items-center justify-between rounded-xl bg-white/[0.04] px-3 py-2.5">
+              <span className="text-xs">تسجيل دخول الألعاب اليوم</span>
+              <span className="text-[11px] text-emerald-300">{today.checkIn ? '✓ مكتملة · 10 نقاط' : 'لم تكتمل'}</span>
+            </div>
+            <div className="flex items-center justify-between rounded-xl bg-white/[0.04] px-3 py-2.5">
+              <span className="text-xs">أكمل جولة ذاكرة</span>
+              <span className="text-[11px] text-amber-200">{Math.min(2, today.wins || 0)}/2 · 25 نقطة لكل جولة</span>
+            </div>
+            <p className="text-[10px] text-white/35">تُحفظ المهام والنقاط على هذا الجهاز فقط. هذه نقاط إنجاز شكلية وليست عملات ولا يمكن سحبها أو تحويلها.</p>
+          </div>
+        </section>
 
         <section className="rounded-3xl panel p-4 mt-4">
           <div className="flex items-center justify-between mb-3">
