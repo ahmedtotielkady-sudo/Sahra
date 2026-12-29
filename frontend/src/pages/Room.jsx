@@ -114,7 +114,7 @@ export default function Room() {
   const [copied, setCopied] = useState(false)
   const [seatSheet, setSeatSheet] = useState(null)
   const [showEdit, setShowEdit] = useState(false)
-  const [edit, setEdit] = useState({ name: '', topic: '', emoji: '🌙' })
+  const [edit, setEdit] = useState({ name: '', topic: '', emoji: '🌙', seats: 10, notice: '' })
   const [saving, setSaving] = useState(false)
   const [botOpen, setBotOpen] = useState(false)
   const [botQuestion, setBotQuestion] = useState('')
@@ -211,7 +211,8 @@ export default function Room() {
   }, [messages, botAvailable, botConfig.features.autoReply, botConfig.displayName, isHost, room && room.id, room && room.chatLocked, closed, id])
 
 
-  const capacity = Number(room && room.seats) || 8
+  const capacity = Number(room && room.seats) || 10
+  const compactSeats = capacity > 12
 
   const seats = useMemo(() => {
     const out = []
@@ -532,7 +533,7 @@ export default function Room() {
       topic: room.topic || '',
       emoji: room.emoji || '🌙',
       notice: room.notice || '',
-      seats: Number(room.seats) || 8,
+      seats: Number(room.seats) || 10,
     })
     setShowMenu(false)
     setShowEdit(true)
@@ -548,7 +549,7 @@ export default function Room() {
       topic: edit.topic.trim(),
       emoji: edit.emoji,
       notice: (edit.notice || '').trim(),
-      seats: Number(edit.seats) || 8,
+      seats: [10, 15, 20, 25].includes(Number(edit.seats)) ? Number(edit.seats) : 10,
     })
     if (ok) setShowEdit(false)
   }
@@ -624,7 +625,7 @@ export default function Room() {
   return (
     <div
       className="sahra-room-scene flex-1 min-h-0 flex flex-col relative overflow-hidden"
-      style={room && (room.backgroundUrl || room.coverUrl) ? { backgroundImage: `linear-gradient(180deg, rgba(8,5,16,.58), rgba(8,5,16,.88)), url("${room.backgroundUrl || room.coverUrl}")` } : undefined}
+      style={room && (room.backgroundUrl || room.coverUrl || room.backgroundColor) ? { backgroundColor: room.backgroundColor || undefined, backgroundImage: room.backgroundUrl || room.coverUrl ? `linear-gradient(180deg, rgba(8,5,16,.58), rgba(8,5,16,.88)), url("${room.backgroundUrl || room.coverUrl}")` : undefined } : undefined}
     >
       <div className="pointer-events-none absolute inset-0 sahra-room-vignette" />
 
@@ -784,7 +785,7 @@ export default function Room() {
       </div>
 
       {/* mic seats */}
-      <div className="relative shrink-0 px-3 md:px-8 pb-2">
+      <div className="relative z-10 shrink-0 max-h-[46%] min-h-0 overflow-y-auto overscroll-contain px-3 md:px-8 pb-2">
         <div className="max-w-4xl mx-auto w-full">
           <div className="flex items-center justify-between mb-1.5">
             <span className="text-[10px] text-white/35 flex items-center gap-1">
@@ -796,7 +797,7 @@ export default function Room() {
               </span>
             )}
           </div>
-          <div className="grid grid-cols-4 gap-x-2 gap-y-4 sahra-seat-grid">
+          <div className={`grid ${compactSeats ? "grid-cols-5 gap-x-1.5 gap-y-3" : "grid-cols-4 gap-x-2 gap-y-4"} sahra-seat-grid`}>
             {seats.map((s) =>
               s.empty ? (
                 <div key={s.key} className="text-center">
