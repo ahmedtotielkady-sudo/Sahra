@@ -397,10 +397,19 @@ export default function Room() {
   function toggleMicAudio() {
     const stream = localMicRef.current
     if (!stream) return fail('اجلس على مقعد المايك أولاً من المنصة بالأعلى')
+    const tracks = stream.getAudioTracks()
+    const liveTracks = tracks.filter((track) => track.readyState === 'live')
+    if (!liveTracks.length) {
+      localMicRef.current = null
+      tracks.forEach((track) => track.stop())
+      setLocalMicOpen(false)
+      presenceRef.current?.updateInfo({ onMicSeat: false }).catch(() => {})
+      return fail('انقطع اتصال الميكروفون. اصعد إلى المايك مرة أخرى.')
+    }
     if (isMuted) return fail('أنت مكتوم في هذه الغرفة')
     if (room && room.chatLocked && !canManage) return fail('المضيف أغلق الصوت في الغرفة')
-    const nextOpen = !stream.getAudioTracks().every((track) => track.enabled)
-    stream.getAudioTracks().forEach((track) => { track.enabled = nextOpen })
+    const nextOpen = !liveTracks.every((track) => track.enabled)
+    liveTracks.forEach((track) => { track.enabled = nextOpen })
     setLocalMicOpen(nextOpen)
     setErr('')
   }
