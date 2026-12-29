@@ -13,6 +13,7 @@ import Profile from './pages/Profile'
 import OwnerPanel from './pages/OwnerPanel'
 import Agency from './pages/Agency'
 import Family from './pages/Family'
+import Salary from './pages/Salary'
 
 function RtlSetup() {
   useEffect(() => {
@@ -137,6 +138,7 @@ function Shell() {
           <Route path="/messages" element={<Messages />} />
           <Route path="/messages/:channelId" element={<Messages />} />
           <Route path="/wallet" element={<WalletPage />} />
+          <Route path="/salary" element={<Salary />} />
           <Route path="/profile" element={<Profile />} />
           <Route path="/agency" element={<Agency />} />
           <Route path="/family" element={<Family />} />
