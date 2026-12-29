@@ -100,6 +100,7 @@ export default function Room() {
   const gifts = (giftRows || []).filter((g) => g.active !== false)
 
   const [listeners, setListeners] = useState([])
+  const presenceRef = useRef(null)
   const [text, setText] = useState('')
   const messageInputRef = useRef(null)
   const [sending, setSending] = useState(false)
@@ -174,6 +175,7 @@ export default function Room() {
     const stream = localMicRef.current
     localMicRef.current = null
     if (stream) stream.getTracks().forEach((track) => track.stop())
+    presenceRef.current?.updateInfo({ onMicSeat: false }).catch(() => {})
     const active = recRef.current
     recRef.current = null
     if (active) {
@@ -189,13 +191,16 @@ export default function Room() {
         name: myName,
         avatar: profile?.avatarUrl || '',
         userId: user.id,
+        onMicSeat: false,
       })
+      presenceRef.current = live
       live.onSync((users) => setListeners(users || []))
     } catch (e) {
       /* presence unavailable */
     }
     return () => {
       if (live) live.leave()
+      if (presenceRef.current === live) presenceRef.current = null
     }
   }, [id, myName, profile && profile.avatarUrl, user && user.id])
 
@@ -251,26 +256,20 @@ export default function Room() {
   const compactSeats = capacity > 12
 
   const seats = useMemo(() => {
-    const out = []
-    if (room) {
-      const hostLive = listeners.find((l) => l.userId === room.hostId)
-      out.push({
-        key: 'host',
-        name: room.hostName || (hostLive && hostLive.name) || 'المضيف',
-        avatar: (hostLive && hostLive.avatar) || '',
-        userId: room.hostId,
-        host: true,
-      })
-    }
-    listeners.forEach((l, i) => {
-      if (!l || !l.name) return
-      if (room && l.userId === room.hostId) return
-      out.push({ key: 'l' + i, name: l.name, avatar: l.avatar || '', userId: l.userId, host: false })
-    })
+    // Room presence is not a microphone seat: only users who explicitly press
+    // the mic button are rendered on the voice platform.
+    const seated = listeners.filter((l) => l && l.name && l.onMicSeat)
+    const out = seated.map((l) => ({
+      key: l.userId === room?.hostId ? 'host' : 'l' + l.userId,
+      name: l.userId === room?.hostId ? (room.hostName || l.name || 'المضيف') : l.name,
+      avatar: l.avatar || '',
+      userId: l.userId,
+      host: !!room && l.userId === room.hostId,
+    }))
     const filled = out.slice(0, capacity)
     while (filled.length < capacity) filled.push({ key: 'e' + filled.length, empty: true })
     return filled
-  }, [room && room.id, room && room.hostName, listeners, capacity])
+  }, [room && room.id, room && room.hostId, room && room.hostName, listeners, capacity])
 
   function fail(msg) {
     setErr(msg)
@@ -352,6 +351,7 @@ export default function Room() {
       localMicRef.current.getTracks().forEach((track) => track.stop())
       localMicRef.current = null
       setLocalMicOpen(false)
+      await presenceRef.current?.updateInfo({ onMicSeat: false })
       return
     }
     if (!navigator.mediaDevices?.getUserMedia) {
@@ -362,6 +362,7 @@ export default function Room() {
       const stream = await navigator.mediaDevices.getUserMedia({ audio: true })
       localMicRef.current = stream
       setLocalMicOpen(true)
+      await presenceRef.current?.updateInfo({ onMicSeat: true })
       setErr('')
     } catch (e) {
       const denied = e?.name === 'NotAllowedError' || e?.name === 'PermissionDeniedError' || e?.name === 'SecurityError'
