@@ -83,6 +83,24 @@ export default function Profile() {
   // a brand-new account has no country yet — ask once, right on the profile
   const [firstCountry, setFirstCountry] = useState('')
   const [savingCountry, setSavingCountry] = useState(false)
+  const [frameBusy, setFrameBusy] = useState(false)
+  const avatarFrame = ['gold', 'violet', 'emerald'].includes(profile?.avatarFrame) ? profile.avatarFrame : 'gold'
+  const avatarFrameClasses = { gold: 'ring-4 ring-amber-300 shadow-[0_0_20px_rgba(251,191,36,0.35)]', violet: 'ring-4 ring-violet-400 shadow-[0_0_20px_rgba(167,139,250,0.35)]', emerald: 'ring-4 ring-emerald-400 shadow-[0_0_20px_rgba(52,211,153,0.3)]' }
+
+  async function chooseAvatarFrame(frame) {
+    if (!['gold', 'violet', 'emerald'].includes(frame) || frameBusy) return
+    setFrameBusy(true)
+    setErr('')
+    try {
+      await db.updateShared('profiles', (profile && profile.id) || 'u_' + user.id, { avatarFrame: frame })
+      setMsg('تم تغيير إطار الصورة')
+      setTimeout(() => setMsg(''), 2500)
+    } catch (e) {
+      setErr(e.message || 'تعذر تغيير الإطار')
+    } finally {
+      setFrameBusy(false)
+    }
+  }
 
   // Profile tools: personal tasks are private to the signed-in account.
   const [toolPanel, setToolPanel] = useState('')
@@ -246,7 +264,7 @@ export default function Profile() {
           <div className="flex items-center gap-4">
             <button
               onClick={openEdit}
-              className="relative w-20 h-20 rounded-full overflow-hidden bg-gradient-to-br from-violet-600 to-amber-500 grid place-items-center text-2xl font-bold shrink-0 text-white shadow-md"
+              className={`relative w-20 h-20 rounded-full overflow-hidden bg-gradient-to-br from-violet-600 to-amber-500 grid place-items-center text-2xl font-bold shrink-0 text-white ${avatarFrameClasses[avatarFrame]}`}
               aria-label="تغيير الصورة"
             >
               {profile?.avatarUrl ? (
@@ -285,6 +303,16 @@ export default function Profile() {
             <button onClick={openEdit} className="press w-9 h-9 rounded-full bg-white/[0.08] grid place-items-center shrink-0" aria-label="تعديل">
               <Pencil size={15} />
             </button>
+          </div>
+
+          <div className="mt-4 flex items-center gap-2">
+            <span className="text-[10px] text-white/45 shrink-0">إطار الصورة</span>
+            <div className="flex items-center gap-2 flex-1">
+              <button type="button" disabled={frameBusy} onClick={() => chooseAvatarFrame('gold')} aria-label="الإطار الذهبي" className={`w-8 h-8 rounded-full border-2 border-amber-300 bg-amber-400/15 ${avatarFrame === 'gold' ? 'ring-2 ring-amber-200 ring-offset-2 ring-offset-[#171326]' : ''}`} />
+              <button type="button" disabled={frameBusy} onClick={() => chooseAvatarFrame('violet')} aria-label="الإطار البنفسجي" className={`w-8 h-8 rounded-full border-2 border-violet-400 bg-violet-400/15 ${avatarFrame === 'violet' ? 'ring-2 ring-violet-200 ring-offset-2 ring-offset-[#171326]' : ''}`} />
+              <button type="button" disabled={frameBusy} onClick={() => chooseAvatarFrame('emerald')} aria-label="الإطار الأخضر" className={`w-8 h-8 rounded-full border-2 border-emerald-400 bg-emerald-400/15 ${avatarFrame === 'emerald' ? 'ring-2 ring-emerald-200 ring-offset-2 ring-offset-[#171326]' : ''}`} />
+              <span className="text-[10px] text-white/35">{frameBusy ? 'جارٍ الحفظ…' : 'اختر إطارك'}</span>
+            </div>
           </div>
 
           <div className="grid grid-cols-3 gap-2 mt-5">
