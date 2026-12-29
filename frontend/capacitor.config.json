@@ -1,0 +1,8 @@
+{
+  "appId": "com.sahra.voice",
+  "appName": "Sahra",
+  "webDir": "dist",
+  "server": {
+    "androidScheme": "https"
+  }
+}
