@@ -45,6 +45,7 @@ export default function Messages() {
   const [threadLoading, setThreadLoading] = useState(false)
   const [loadingOlder, setLoadingOlder] = useState(false)
   const [hasOlder, setHasOlder] = useState(false)
+  const olderRequestRef = useRef(0)
   const [refreshingThread, setRefreshingThread] = useState(false)
   const [text, setText] = useState('')
   const [sending, setSending] = useState(false)
@@ -110,6 +111,7 @@ export default function Messages() {
   useEffect(() => {
     if (!channelId) return
     let alive = true
+    olderRequestRef.current += 1
     setThread([])
     setHasOlder(false)
     setThreadLoading(true)
@@ -164,11 +166,14 @@ export default function Messages() {
     if (loadingOlder || !hasOlder || !thread.length || !channelId) return
     const firstMessage = thread[0]
     if (!firstMessage?.createdAt) return
+    const requestId = ++olderRequestRef.current
+    const requestedChannelId = channelId
     setLoadingOlder(true)
     const el = scrollRef.current
     const previousHeight = el?.scrollHeight || 0
     try {
-      const older = await messaging.getMessages(channelId, { limit: 60, before: firstMessage.createdAt })
+      const older = await messaging.getMessages(requestedChannelId, { limit: 60, before: firstMessage.createdAt })
+      if (requestId !== olderRequestRef.current || requestedChannelId !== activeChannelRef.current) return
       setHasOlder((older || []).length >= 60)
       if (older?.length) {
         setThread((current) => {
@@ -176,14 +181,17 @@ export default function Messages() {
           return [...older.filter((message) => !known.has(message.id)), ...current]
         })
         requestAnimationFrame(() => {
+          if (requestId !== olderRequestRef.current || requestedChannelId !== activeChannelRef.current) return
           const currentEl = scrollRef.current
           if (currentEl) currentEl.scrollTop += currentEl.scrollHeight - previousHeight
         })
       }
     } catch (e) {
-      setErr(e.message || 'تعذر تحميل الرسائل الأقدم')
+      if (requestId === olderRequestRef.current && requestedChannelId === activeChannelRef.current) {
+        setErr(e.message || 'تعذر تحميل الرسائل الأقدم')
+      }
     } finally {
-      setLoadingOlder(false)
+      if (requestId === olderRequestRef.current) setLoadingOlder(false)
     }
   }
 
