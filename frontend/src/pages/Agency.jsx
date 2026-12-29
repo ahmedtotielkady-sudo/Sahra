@@ -122,6 +122,16 @@ export default function Agency() {
       return
     }
     run('create', async () => {
+      // Recheck persisted local data before creating, in case the live list
+      // has not refreshed yet or the button was tapped twice quickly.
+      const existing = await db.selectShared('agencies', {
+        filters: { ownerId: user.id },
+        limit: 1,
+      })
+      if (existing?.length) {
+        setNotice('لديك وكالة مسجلة بالفعل')
+        return
+      }
       await db.insertShared(
         'agencies',
         {
