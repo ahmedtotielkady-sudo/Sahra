@@ -175,8 +175,8 @@ function Shell() {
             if (Math.abs(dx) + Math.abs(dy) > 4) drag.moved = true
             if (drag.moved) setBubblePosition({ x: Math.max(8, Math.min(window.innerWidth - 104, drag.x + dx)), y: Math.max(80, Math.min(window.innerHeight - 110, drag.y + dy)) })
           }}
-          onPointerUp={() => { dragRef.current = null }}
-          onClick={() => { if (!dragRef.current?.moved) setRoomMinimized(false) }}
+          onPointerUp={() => { if (dragRef.current) dragRef.current.pointerId = null }}
+          onClick={() => { const wasDragged = !!dragRef.current?.moved; dragRef.current = null; if (!wasDragged) setRoomMinimized(false) }}
           style={{ left: bubblePosition.x, top: bubblePosition.y, touchAction: 'none' }}
           className="fixed z-[180] w-24 h-16 rounded-2xl border border-amber-300/50 bg-[#211438]/95 shadow-2xl flex flex-col items-center justify-center gap-1 cursor-grab active:cursor-grabbing"
         >
