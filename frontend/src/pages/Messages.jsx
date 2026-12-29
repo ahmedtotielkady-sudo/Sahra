@@ -53,6 +53,7 @@ export default function Messages() {
   const [results, setResults] = useState([])
   const [searching, setSearching] = useState(false)
   const [opening, setOpening] = useState('')
+  const searchRequestRef = useRef(0)
 
   async function loadChannels() {
     setLoading(true)
@@ -142,19 +143,23 @@ export default function Messages() {
 
   async function search(q) {
     setQuery(q)
+    const requestId = ++searchRequestRef.current
     const clean = q.trim()
     if (clean.length < 2) {
       setResults([])
+      setSearching(false)
       return
     }
     setSearching(true)
     try {
       const list = await social.searchUsers(clean)
-      setResults((list || []).filter((u) => u.id !== user?.id).slice(0, 12))
+      if (requestId === searchRequestRef.current) {
+        setResults((list || []).filter((u) => u.id !== user?.id).slice(0, 12))
+      }
     } catch (e) {
-      setResults([])
+      if (requestId === searchRequestRef.current) setResults([])
     } finally {
-      setSearching(false)
+      if (requestId === searchRequestRef.current) setSearching(false)
     }
   }
 
