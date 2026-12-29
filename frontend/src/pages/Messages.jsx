@@ -7,6 +7,16 @@ import { messaging } from '../lib/messaging'
 import { social } from '../lib/social'
 import { useAuthUser, initialsOf, clockOf, timeAgo } from '../hooks/useApp'
 
+function safeMediaUrl(value) {
+  if (typeof value !== 'string' || !value.trim()) return ''
+  try {
+    const url = new URL(value, window.location.origin)
+    return url.protocol === 'https:' || url.protocol === 'http:' ? url.href : ''
+  } catch {
+    return ''
+  }
+}
+
 function ChannelRow({ ch, onClick, onDelete }) {
   const title = ch.type === 'direct' ? ch.otherUser?.displayName || 'محادثة' : ch.name || 'مجموعة'
   const avatar = ch.otherUser?.avatarUrl || ''
@@ -329,7 +339,19 @@ export default function Messages() {
                             : 'bg-white/[0.07] border border-white/[0.06] rounded-tl-sm text-white/90'
                         }`}
                       >
-                        <p className="whitespace-pre-wrap break-words">{m.content}</p>
+                        {m.type === 'image' && safeMediaUrl(m.metadata?.imageUrl) ? (
+                          <a href={safeMediaUrl(m.metadata.imageUrl)} target="_blank" rel="noopener noreferrer" className="block">
+                            <img src={safeMediaUrl(m.metadata.imageUrl)} alt="صورة مرسلة" loading="lazy" className="max-h-64 max-w-full rounded-2xl object-contain" />
+                          </a>
+                        ) : m.type === 'audio' && safeMediaUrl(m.metadata?.audioUrl) ? (
+                          <audio controls preload="none" src={safeMediaUrl(m.metadata.audioUrl)} className="max-w-full" />
+                        ) : m.type === 'file' && safeMediaUrl(m.metadata?.fileUrl) ? (
+                          <a href={safeMediaUrl(m.metadata.fileUrl)} target="_blank" rel="noopener noreferrer" className="underline break-all">
+                            {m.metadata?.fileName || 'فتح الملف'}
+                          </a>
+                        ) : (
+                          <p className="whitespace-pre-wrap break-words">{m.content}</p>
+                        )}
                       </div>
                       <span className="text-[9px] text-white/25 mt-1 px-1">{clockOf(m.createdAt)}</span>
                     </div>
