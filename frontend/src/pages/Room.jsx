@@ -1164,6 +1164,31 @@ export default function Room() {
         </div>
       )}
 
+      {/* local microphone seat prompt */}
+      {seatPrompt && (
+        <div className="fixed inset-0 z-50 bg-black/75 backdrop-blur-sm flex items-end md:items-center justify-center" style={{ height: 'var(--visual-height, 100dvh)' }} onClick={() => setSeatPrompt(false)}>
+          <div className="w-full md:max-w-sm panel rounded-t-3xl md:rounded-3xl p-5" onClick={(e) => e.stopPropagation()}>
+            <div className="flex items-center gap-3 mb-3">
+              <span className="w-11 h-11 rounded-full bg-violet-500/20 grid place-items-center"><Armchair size={21} className="text-violet-200" /></span>
+              <div className="flex-1">
+                <p className="font-bold">مقعد المنصة الصوتية</p>
+                <p className="text-[10px] text-white/45">اختيار المقعد لا يفتح الصوت تلقائيًا</p>
+              </div>
+              <button onClick={() => setSeatPrompt(false)} className="w-9 h-9 rounded-full bg-white/[0.08] grid place-items-center"><X size={16} /></button>
+            </div>
+            {canManage ? (
+              <button onClick={() => { setSeatPrompt(false); toggleSeat() }} disabled={micBusy} className="btn-primary w-full py-3 flex items-center justify-center gap-2">
+                <Armchair size={16} /> جلوس على المايك
+              </button>
+            ) : (
+              <button onClick={() => { setSeatPrompt(false); setErr('تم تسجيل طلب المايك محليًا على هذا الجهاز فقط؛ إرسال الطلب للمضيف يحتاج اتصالًا بين الأجهزة.') }} className="btn-primary w-full py-3 flex items-center justify-center gap-2">
+                <Mic size={16} /> طلب مايك
+              </button>
+            )}
+          </div>
+        </div>
+      )}
+
       {/* seat moderation sheet */}
       {seatSheet && (
         <div
