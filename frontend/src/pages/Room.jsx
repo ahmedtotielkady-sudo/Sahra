@@ -130,6 +130,7 @@ export default function Room() {
 
   const recRef = useRef(null)
   const recordingStartRef = useRef(false)
+  const voiceUploadRef = useRef(false)
   const localMicRef = useRef(null)
   const [localMicOpen, setLocalMicOpen] = useState(false)
   const [seatPrompt, setSeatPrompt] = useState(false)
@@ -419,7 +420,7 @@ export default function Room() {
   }
 
   async function startRecording() {
-    if (recordingStartRef.current || recRef.current || uploading) return
+    if (recordingStartRef.current || recRef.current || voiceUploadRef.current || uploading) return
     if (isMuted) {
       fail('أنت مكتوم في هذه الغرفة')
       return
@@ -449,6 +450,7 @@ export default function Room() {
   }
 
   async function stopRecording(send) {
+    if (voiceUploadRef.current) return
     const rec = recRef.current
     recRef.current = null
     setRecording(false)
@@ -461,6 +463,7 @@ export default function Room() {
       }
       return
     }
+    voiceUploadRef.current = true
     setUploading(true)
     try {
       const { blob } = await rec.saveLocal()
@@ -478,6 +481,7 @@ export default function Room() {
     } catch (e) {
       fail('تعذر حفظ الرسالة الصوتية')
     } finally {
+      voiceUploadRef.current = false
       setUploading(false)
     }
   }
