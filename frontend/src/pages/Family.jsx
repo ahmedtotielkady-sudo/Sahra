@@ -154,7 +154,7 @@ export default function Family() {
             </header>
             <section className="rounded-3xl glass p-4 mb-4">
               <h2 className="font-bold mb-3">إنشاء عائلة</h2>
-              <input className="field w-full mb-2" value={name} onChange={e => setName(e.target.value)} placeholder="اسم العائلة"/>
+              <input className="field w-full mb-2" value={name} maxLength={40} onChange={e => setName(e.target.value)} placeholder="اسم العائلة"/>
               <input className="field w-full mb-3" value={photo} onChange={e => setPhoto(e.target.value)} placeholder="رابط صورة العائلة (اختياري)"/>
               <button disabled={busy || !name.trim()} onClick={create} className="btn-primary w-full py-3">إنشاء العائلة</button>
             </section>
@@ -215,7 +215,7 @@ export default function Family() {
               <footer className="shrink-0 border-t border-white/[0.07] bg-[#100a1b]/95 px-3 pt-2 pb-[calc(env(safe-area-inset-bottom,0px)+0.65rem)]">
                 {family.closed ? <p className="text-center text-xs text-rose-200 py-2">العائلة مغلقة — الإرسال متوقف</p> : (
                   <div className="max-w-3xl mx-auto flex items-end gap-2">
-                    <input value={body} onChange={e => setBody(e.target.value)} onKeyDown={e => e.key === 'Enter' && send()} placeholder="اكتب رسالة للعائلة…" className="field flex-1 min-w-0 !rounded-full !py-3 text-[13px]" />
+                    <input value={body} maxLength={2000} onChange={e => setBody(e.target.value)} onKeyDown={e => e.key === 'Enter' && send()} placeholder="اكتب رسالة للعائلة…" className="field flex-1 min-w-0 !rounded-full !py-3 text-[13px]" />
                     <button onClick={send} disabled={!body.trim() || busy} className="btn-primary w-11 h-11 rounded-full grid place-items-center shrink-0 disabled:opacity-40" aria-label="إرسال رسالة"><Send size={17}/></button>
                   </div>
                 )}
