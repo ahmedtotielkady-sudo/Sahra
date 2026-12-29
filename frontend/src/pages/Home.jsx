@@ -23,7 +23,7 @@ function Thumb({ room, className = '' }) {
   const [failed, setFailed] = useState(false)
   if (failed) {
     return (
-      <div className={`${className} bg-gradient-to-br from-violet-600/50 via-fuchsia-700/40 to-[#150d26] grid place-items-center`}>
+      <div className={`${className} bg-gradient-to-br from-[#514331] via-[#29241b] to-[#15130f] grid place-items-center`}>
         <span className="text-2xl">{room?.emoji || '🎙️'}</span>
       </div>
     )
@@ -200,12 +200,12 @@ export default function Home() {
             <h1 className="font-logo text-3xl md:text-4xl leading-tight gold-text">
               {settings.appName}
             </h1>
-            <p className="text-[10px] tracking-[0.32em] text-amber-200/50">VOICE LIVE</p>
+            <p className="text-[10px] tracking-[0.32em] text-[#d8bd91]200/50">VOICE LIVE</p>
           </div>
           {isOwner && (
             <button
               onClick={() => navigate('/owner')}
-              className="press shrink-0 flex items-center gap-1.5 rounded-full border border-amber-300/35 bg-amber-400/10 px-3 py-2 text-[11px] font-bold text-amber-200"
+              className="press shrink-0 flex items-center gap-1.5 rounded-full border border-[#c69a5b]/300/35 bg-[#c69a5b]/400/10 px-3 py-2 text-[11px] font-bold text-amber-200"
             >
               <ShieldCheck size={13} /> تحكم المالك
               {pending > 0 && (
@@ -264,7 +264,7 @@ export default function Home() {
 
         <div className="flex items-center justify-between mb-2.5">
           <h2 className="text-[12px] font-bold text-white/45 flex items-center gap-1.5">
-            <Radio size={13} className="text-violet-300" />
+            <Radio size={13} className="text-[#d8bd91]300" />
             غرف مباشرة · {fmt(visible.length)}
           </h2>
           {canCreate ? (
@@ -289,7 +289,7 @@ export default function Home() {
           </div>
         ) : visible.length === 0 ? (
           <div className="rounded-3xl panel p-10 text-center">
-            <div className="w-16 h-16 mx-auto rounded-full bg-violet-500/[0.15] grid place-items-center mb-4">
+            <div className="w-16 h-16 mx-auto rounded-full bg-[#c69a5b]/500/[0.15] grid place-items-center mb-4">
               <Mic2 size={26} className="text-violet-300" />
             </div>
             <p className="font-display text-lg mb-1">
@@ -313,7 +313,7 @@ export default function Home() {
             {visible.map((room, i) => (
               <div
                 key={room.id}
-                className="press group relative flex items-center gap-3 rounded-3xl panel p-2.5 hover:border-violet-400/35 animate-fade-up"
+                className="press group relative flex items-center gap-3 rounded-3xl panel p-2.5 hover:border-[#c69a5b]/400/35 animate-fade-up"
                 style={{ animationDelay: `${i * 45}ms` }}
               >
                 <Link to={'/room/' + room.id} className="flex items-center gap-3 min-w-0 flex-1">
