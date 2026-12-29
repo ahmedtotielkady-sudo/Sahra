@@ -104,6 +104,7 @@ export default function Room() {
   const [text, setText] = useState('')
   const messageInputRef = useRef(null)
   const [sending, setSending] = useState(false)
+  const textSendRef = useRef(false)
   const [recording, setRecording] = useState(false)
   const [uploading, setUploading] = useState(false)
   const [err, setErr] = useState('')
@@ -316,7 +317,7 @@ export default function Room() {
 
   async function sendText() {
     const body = text.trim()
-    if (!body || sending) return
+    if (!body || sending || textSendRef.current) return
     if (isMuted) {
       fail('أنت مكتوم في هذه الغرفة — لا يمكنك إرسال رسائل')
       return
@@ -329,6 +330,7 @@ export default function Room() {
       fail('المضيف أغلق الكتابة العامة — المضيف وحده يتحدث الآن')
       return
     }
+    textSendRef.current = true
     setSending(true)
     setErr('')
     try {
@@ -338,6 +340,7 @@ export default function Room() {
     } catch (e) {
       fail(e.message || 'تعذر إرسال الرسالة')
     } finally {
+      textSendRef.current = false
       setSending(false)
     }
   }
