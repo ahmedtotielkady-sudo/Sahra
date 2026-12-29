@@ -110,7 +110,17 @@ export default function Messages() {
       try {
         const list = await messaging.getMessages(channelId, { limit: 60 })
         if (alive) {
-          setThread(list || [])
+          // Merge history with messages that may have arrived through the local
+          // subscription while the initial history request was still running.
+          setThread((current) => {
+            const byId = new Map()
+            for (const message of [...(list || []), ...current]) {
+              if (message?.id) byId.set(message.id, message)
+            }
+            return [...byId.values()].sort((a, b) =>
+              String(a.createdAt || '').localeCompare(String(b.createdAt || ''))
+            )
+          })
           if (import.meta.env.VITE_SAHRA_LOCAL === 'true') await messaging.markRead(channelId)
         }
       } catch (e) {
