@@ -343,12 +343,12 @@ export default function Room() {
 
   async function toggleSeat() {
     if (micActionRef.current) return
-    if (isMuted) return fail('أنت مكتوم في هذه الغرفة')
-    if (room && room.chatLocked && !canManage) return fail('المضيف أغلق الصوت في الغرفة')
     micActionRef.current = true
     setMicBusy(true)
     setErr('')
     try {
+      // Leaving the seat must remain possible even if the user was muted
+      // or the host locked the room after they joined.
       if (localMicRef.current) {
         const stream = localMicRef.current
         localMicRef.current = null
@@ -357,6 +357,11 @@ export default function Room() {
         try { await presenceRef.current?.updateInfo({ onMicSeat: false }) } catch (e) { console.warn('Could not update local seat:', e) }
         return
       }
+      if (isMuted) return fail('أنت مكتوم في هذه الغرفة')
+      if (closed && !canManage) return fail('الغرفة مغلقة — لا يمكنك الصعود إلى المايك')
+      if (room && room.chatLocked && !canManage) return fail('المضيف أغلق الصوت في الغرفة')
+      const occupiedSeats = listeners.filter((listener) => listener?.onMicSeat).length
+      if (occupiedSeats >= capacity) return fail('مقاعد المايك مكتملة حاليًا')
       if (!navigator.mediaDevices?.getUserMedia) throw new Error('فتح الميكروفون غير مدعوم على هذا الجهاز. افتح التطبيق عبر اتصال آمن.')
       const stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true }, video: false })
       if (!presenceRef.current) {
