@@ -12,20 +12,20 @@ function ChannelRow({ ch, onClick, onDelete }) {
   const avatar = ch.otherUser?.avatarUrl || ''
   const preview = ch.lastMessage?.content || 'لا رسائل بعد'
   return (
-    <button onClick={onClick} className="press w-full flex items-center gap-3 rounded-3xl panel p-3 text-right hover:border-violet-400/35">
-      <span className="w-11 h-11 rounded-full overflow-hidden bg-gradient-to-br from-violet-500 to-fuchsia-700 grid place-items-center text-sm font-bold shrink-0">
+    <button onClick={onClick} className="press w-full flex items-center gap-3 rounded-3xl panel p-3 text-right hover:border-stone-400/35">
+      <span className="w-11 h-11 rounded-full overflow-hidden bg-gradient-to-br from-stone-500 to-amber-700 grid place-items-center text-sm font-bold shrink-0">
         {avatar ? <img src={avatar} alt="" className="w-full h-full object-cover" /> : initialsOf(title)}
       </span>
       <span className="min-w-0 flex-1">
         <span className="flex items-center gap-1.5">
           <span className="text-[13.5px] font-bold truncate">{title}</span>
-          {ch.type !== 'direct' && <Users size={11} className="text-violet-300 shrink-0" />}
+          {ch.type !== 'direct' && <Users size={11} className="text-stone-300 shrink-0" />}
         </span>
         <span className="block text-[11px] text-white/35 truncate mt-0.5">{preview}</span>
       </span>
       <span className="flex flex-col items-end gap-1 shrink-0">
         <span className="text-[9.5px] text-white/25">{timeAgo(ch.lastMessage?.createdAt || ch.createdAt)}</span>
-        {ch.unreadCount > 0 && <span className="min-w-5 h-5 px-1 rounded-full bg-violet-500 text-white text-[10px] font-bold grid place-items-center">{ch.unreadCount > 99 ? '99+' : ch.unreadCount}</span>}
+        {ch.unreadCount > 0 && <span className="min-w-5 h-5 px-1 rounded-full bg-stone-500 text-white text-[10px] font-bold grid place-items-center">{ch.unreadCount > 99 ? '99+' : ch.unreadCount}</span>}
       </span>
       {onDelete && <span role="button" tabIndex={0} onClick={(e) => { e.stopPropagation(); onDelete() }} onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.stopPropagation(); onDelete() } }} className="w-8 h-8 rounded-full bg-rose-500/10 text-rose-300 grid place-items-center text-xs" aria-label="إخفاء المحادثة">×</span>}
     </button>
@@ -203,8 +203,8 @@ export default function Messages() {
               <p className="text-center text-xs text-white/30 py-6">جارٍ التحميل…</p>
             ) : thread.length === 0 ? (
               <div className="text-center py-10">
-                <div className="w-14 h-14 mx-auto rounded-full bg-violet-500/15 grid place-items-center mb-3">
-                  <MessageSquare size={22} className="text-violet-300" />
+                <div className="w-14 h-14 mx-auto rounded-full bg-stone-500/15 grid place-items-center mb-3">
+                  <MessageSquare size={22} className="text-stone-300" />
                 </div>
                 <p className="text-sm text-white/45">ابدأ المحادثة بأول رسالة</p>
               </div>
@@ -217,7 +217,7 @@ export default function Messages() {
                       <div
                         className={`rounded-3xl px-3.5 py-2.5 text-[13.5px] leading-relaxed ${
                           mine
-                            ? 'bg-gradient-to-br from-violet-500/85 to-fuchsia-600/70 rounded-tr-sm'
+                            ? 'bg-gradient-to-br from-stone-500/85 to-amber-600/70 rounded-tr-sm'
                             : 'bg-white/[0.07] border border-white/[0.06] rounded-tl-sm text-white/90'
                         }`}
                       >
@@ -273,7 +273,7 @@ export default function Messages() {
         <div className="flex items-center justify-between mb-4">
           <div>
             <h1 className="font-display text-2xl md:text-3xl flex items-center gap-2">
-              <MessageSquare size={21} className="text-violet-300" />
+              <MessageSquare size={21} className="text-stone-300" />
               الرسائل
             </h1>
             <p className="text-[11px] text-white/35 mt-0.5">محادثات خاصة بين المستخدمين والوكلاء</p>
@@ -309,8 +309,8 @@ export default function Messages() {
           </div>
         ) : channels.length === 0 ? (
           <div className="rounded-3xl panel p-10 text-center">
-            <div className="w-16 h-16 mx-auto rounded-full bg-violet-500/[0.15] grid place-items-center mb-4">
-              <MessageSquare size={26} className="text-violet-300" />
+            <div className="w-16 h-16 mx-auto rounded-full bg-stone-500/[0.15] grid place-items-center mb-4">
+              <MessageSquare size={26} className="text-stone-300" />
             </div>
             <p className="font-display text-lg mb-1">لا محادثات بعد</p>
             <p className="text-sm text-white/40 mb-4">ابدأ محادثة خاصة مع أي مستخدم أو وكيل في التطبيق.</p>
@@ -382,7 +382,7 @@ export default function Messages() {
                     disabled={!!opening}
                     className="press w-full flex items-center gap-3 rounded-2xl bg-white/[0.04] border border-white/10 p-2.5 text-right"
                   >
-                    <span className="w-9 h-9 rounded-full overflow-hidden bg-violet-500/30 grid place-items-center text-[12px] font-bold shrink-0">
+                    <span className="w-9 h-9 rounded-full overflow-hidden bg-stone-500/30 grid place-items-center text-[12px] font-bold shrink-0">
                       {u.avatarUrl ? (
                         <img src={u.avatarUrl} alt="" className="w-full h-full object-cover" />
                       ) : (
@@ -393,7 +393,7 @@ export default function Messages() {
                       <span className="block text-[13px] font-bold truncate">{u.displayName || 'مستخدم'}</span>
                     </span>
                     {opening === u.id ? (
-                      <Loader2 size={15} className="animate-spin text-violet-300" />
+                      <Loader2 size={15} className="animate-spin text-stone-300" />
                     ) : (
                       <MessageSquare size={15} className="text-white/25" />
                     )}
