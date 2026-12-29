@@ -190,10 +190,18 @@ export default function Messages() {
             >
               <ArrowRight size={17} />
             </button>
+            <span className="w-10 h-10 rounded-full overflow-hidden bg-gradient-to-br from-violet-500 to-fuchsia-700 grid place-items-center text-xs font-bold shrink-0">
+              {activeChannel?.otherUser?.avatarUrl
+                ? <img src={activeChannel.otherUser.avatarUrl} alt="" className="w-full h-full object-cover" />
+                : initialsOf(activeTitle)}
+            </span>
             <div className="min-w-0 flex-1">
               <p className="font-display text-[15px] truncate">{activeTitle}</p>
-              <p className="text-[10px] text-white/35">محادثة خاصة</p>
+              <p className="text-[10px] text-white/35">محادثة خاصة · رسائل نصية</p>
             </div>
+            <button onClick={() => { setErr(''); loadChannels() }} className="press w-9 h-9 rounded-full bg-white/[0.06] border border-white/10 grid place-items-center shrink-0" aria-label="تحديث بيانات المحادثة">
+              <RefreshCw size={14} className="text-white/50" />
+            </button>
           </div>
         </header>
 
