@@ -138,7 +138,7 @@ export default function Home() {
   }, [list, tab, favs, activity, query])
 
   const [showCreate, setShowCreate] = useState(false)
-  const [form, setForm] = useState({ name: '', topic: '', emoji: '🌙' })
+  const [form, setForm] = useState({ name: '', topic: '', emoji: '🌙', seats: 10 })
   const [saving, setSaving] = useState(false)
   const [err, setErr] = useState('')
 
@@ -159,7 +159,7 @@ export default function Home() {
           topic: form.topic.trim() || 'غرفة صوتية مفتوحة',
           emoji: form.emoji,
           code: String(100 + Math.floor(Math.random() * 900)),
-          seats: 8,
+          seats: Number(form.seats) || 10,
           hostId: user.id,
           hostName: displayName,
           isActive: true,
@@ -173,7 +173,7 @@ export default function Home() {
         ? res.id || (res.record && res.record.id)
         : res
       setShowCreate(false)
-      setForm({ name: '', topic: '', emoji: '🌙' })
+      setForm({ name: '', topic: '', emoji: '🌙', seats: 10 })
       if (newId && typeof newId === 'string') navigate('/room/' + newId)
     } catch (e) {
       setErr(e.message || 'تعذر إنشاء الغرفة')
@@ -425,6 +425,15 @@ export default function Home() {
               ))}
             </div>
 
+            <label className="text-[11px] text-white/40 mb-2 block px-1">عدد مقاعد الميكروفون</label>
+            <div className="grid grid-cols-4 gap-2 mb-4">
+              {[10, 15, 20, 25].map((count) => (
+                <button key={count} type="button" onClick={() => setForm({ ...form, seats: count })}
+                  className={form.seats === count ? 'rounded-xl border border-violet-300/60 bg-violet-500/25 py-2.5 text-sm font-bold' : 'rounded-xl border border-white/10 bg-white/[0.04] py-2.5 text-sm font-bold'}>
+                  {count}
+                </button>
+              ))}
+            </div>
             {err && <p className="text-xs text-rose-300 mb-3">{err}</p>}
 
             <button
