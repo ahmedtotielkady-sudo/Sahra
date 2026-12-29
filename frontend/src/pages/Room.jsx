@@ -832,8 +832,15 @@ export default function Room() {
               ) : (
                 <button
                   key={s.key}
-                  onClick={() => canManage && s.userId !== user.id && setSeatSheet(s)}
-                  className={`text-center sahra-seat ${canManage && s.userId !== user.id ? 'press' : 'cursor-default'}`}
+                  onClick={() => {
+                    if (s.userId === user?.id) {
+                      toggleLocalMicrophone()
+                      return
+                    }
+                    if (canManage) setSeatSheet(s)
+                  }}
+                  className={`text-center sahra-seat ${s.userId === user?.id || canManage ? 'press' : 'cursor-default'}`}
+                  aria-label={s.userId === user?.id ? (localMicOpen ? 'النزول من المايك' : 'الجلوس على المايك') : s.name}
                 >
                   <div className="relative mx-auto w-[3.35rem] h-[3.35rem]">
                     <div
@@ -860,11 +867,16 @@ export default function Room() {
                       ) : s.userId === user?.id ? (
                         localMicOpen ? <Mic size={10} className={isSpeaking ? 'text-emerald-300' : 'text-amber-300'} /> : <MicOff size={10} className="text-rose-400" />
                       ) : (
-                        <Mic size={10} className={s.host ? 'text-amber-300' : 'text-emerald-300'} />
+                        <MicOff size={10} className="text-white/45" />
                       )}
                     </span>
                   </div>
                   <p className="text-[9px] text-white/80 truncate mt-1 px-0.5 font-semibold">{s.name}</p>
+                  {s.userId === user?.id && (
+                    <p className={`text-[8px] mt-0.5 ${localMicOpen ? 'text-emerald-300' : 'text-white/40'}`}>
+                      {localMicOpen ? 'على المايك · اضغط للنزول' : 'اضغط للجلوس على المايك'}
+                    </p>
+                  )}
                 </button>
               )
             )}
