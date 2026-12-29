@@ -41,6 +41,16 @@ export default function Profile() {
   const { data: reqRows } = useLiveShared('requests', { order: '-createdAt', limit: 20 })
   const agentReq = (reqRows || []).find((r) => r.type === 'agent' && r.userId === user?.id)
 
+  const { data: membershipRows } = useLiveShared('__memberships', { order: '-startedAt', limit: 100 })
+  const { data: tierRows } = useLiveShared('__tiers', { order: 'name', limit: 100 })
+  const activeMembership = (membershipRows || [])
+    .filter((row) => row.userId === user?.id && row.status === 'active')
+    .filter((row) => !row.expiresAt || new Date(row.expiresAt).getTime() > Date.now())
+    .sort((a, b) => new Date(b.startedAt || 0).getTime() - new Date(a.startedAt || 0).getTime())[0]
+  const activeTier = activeMembership
+    ? (tierRows || []).find((tier) => tier.id === activeMembership.tierId)
+    : null
+
   // message / voice counts come from server aggregates — never from pulling rows
   const [myStats, setMyStats] = useState({ messages: 0, voice: 0 })
   useEffect(() => {
@@ -348,6 +358,25 @@ export default function Profile() {
               <div><p className="font-bold text-violet-100">سجل العملات</p><p className="text-xs text-white/55 mt-1">الشحن والسحب والحركات</p></div><Coins size={32} className="text-violet-300"/>
             </button>
           </div>
+        </section>
+        <section className="rounded-3xl glass p-4 mb-4">
+          <div className="flex items-center gap-2 mb-2">
+            <Crown size={18} className="text-amber-300" />
+            <h2 className="font-bold">عضوية VIP</h2>
+          </div>
+          {activeMembership ? (
+            <>
+              <p className="text-sm font-bold text-amber-200">{activeTier?.name || activeMembership.tierId || 'VIP'}</p>
+              <p className="text-[11px] text-white/45 mt-1">
+                {activeMembership.expiresAt
+                  ? 'تنتهي في ' + new Date(activeMembership.expiresAt).toLocaleDateString('ar-EG')
+                  : 'عضوية فعالة — دون تاريخ انتهاء مسجل'}
+              </p>
+            </>
+          ) : (
+            <p className="text-xs text-white/45">لا توجد عضوية VIP فعالة على هذا الحساب حاليًا.</p>
+          )}
+          <button onClick={() => navigate('/wallet')} className="mt-3 text-xs text-violet-200">عرض العضويات والباقات</button>
         </section>
         <PayrollStatus />
 
