@@ -73,10 +73,10 @@ function Stat({ label, value, icon: Icon }) {
 }
 function Empty({ text }) { return <p className="py-8 text-center text-sm text-white/40">{text || 'لا توجد سجلات في هذا القسم على هذا الجهاز.'}</p> }
 function SearchBox({ value, onChange, placeholder }) {
-  return <div className="flex items-center gap-2 rounded-xl bg-white/[.06] px-3"><Search size={17} className="text-white/40"/><input className="w-full bg-transparent py-3 text-sm outline-none" value={value} onChange={e => onChange(e.target.value)} placeholder={placeholder || 'بحث...'}/></div>
+  return <div className="flex items-center gap-2 rounded-xl bg-white/[.06] px-3"><Search size={17} className="text-white/40"/><input className="w-full bg-transparent py-3 text-sm outline-none" value={value} maxLength={120} onChange={e => onChange(e.target.value)} placeholder={placeholder || 'بحث...'}/></div>
 }
-function Field({ label, value, onChange, placeholder, type }) {
-  return <label className="block space-y-1.5"><span className="text-xs text-white/55">{label}</span><input className={INPUT} type={type || 'text'} value={value} onChange={e => onChange(e.target.value)} placeholder={placeholder || ''}/></label>
+function Field({ label, value, onChange, placeholder, type, maxLength = 200 }) {
+  return <label className="block space-y-1.5"><span className="text-xs text-white/55">{label}</span><input className={INPUT} type={type || 'text'} value={value} maxLength={maxLength} onChange={e => onChange(e.target.value)} placeholder={placeholder || ''}/></label>
 }
 function SelectField({ label, value, onChange, children }) {
   return <label className="block space-y-1.5"><span className="text-xs text-white/55">{label}</span><select className={INPUT} value={value} onChange={e => onChange(e.target.value)}>{children}</select></label>
