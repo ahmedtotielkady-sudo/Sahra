@@ -511,19 +511,24 @@ export default function OwnerPanel() {
     log(status === 'approved' ? 'اعتماد عضوية' : 'رفض عضوية', row, why); refresh(); message('تم تحديث طلب العضوية.')
   }
   async function addGift() {
-    if (!giftForm.name.trim() || Number(giftForm.price) <= 0) { message('أدخل اسم الهدية وسعرًا صحيحًا.'); return }
-    const row = { id: uid('gift_'), name: giftForm.name.trim(), emoji: giftForm.emoji || '🎁', price: Number(giftForm.price), active: true, createdAt: new Date().toISOString() }
+    const price = Number(giftForm.price)
+    if (!giftForm.name.trim() || !Number.isSafeInteger(price) || price <= 0) { message('أدخل اسم الهدية وسعرًا صحيحًا.'); return }
+    const row = { id: uid('gift_'), name: giftForm.name.trim().slice(0, 80), emoji: (giftForm.emoji || '🎁').slice(0, 12), price, active: true, createdAt: new Date().toISOString() }
     await saveRow('gifts', row, row.id); setGiftForm({ name: '', emoji: '🎁', price: '' }); log('إضافة هدية', row, 'إضافة من لوحة المالك'); message('تمت إضافة الهدية.')
   }
   async function addPackage() {
-    if (!packageForm.name.trim() || Number(packageForm.coins) <= 0 || Number(packageForm.price) < 0) { message('أدخل اسم الباقة وعدد العملات والسعر.'); return }
-    const row = { id: uid('package_'), name: packageForm.name.trim(), coins: Number(packageForm.coins), price: Number(packageForm.price), active: true, sortOrder: packages.length + 1, createdAt: new Date().toISOString() }
+    const coins = Number(packageForm.coins)
+    const price = Number(packageForm.price)
+    if (!packageForm.name.trim() || !Number.isSafeInteger(coins) || coins <= 0 || !Number.isFinite(price) || price < 0) { message('أدخل اسم الباقة وعدد العملات والسعر.'); return }
+    const row = { id: uid('package_'), name: packageForm.name.trim().slice(0, 80), coins, price, active: true, sortOrder: packages.length + 1, createdAt: new Date().toISOString() }
     await saveRow('packages', row, row.id); setPackageForm({ name: '', coins: '', price: '' }); log('إضافة باقة عملات', row, 'إضافة من لوحة المالك'); message('تمت إضافة الباقة.')
   }
   async function addTier() {
-    if (!tierForm.id.trim() || !tierForm.name.trim() || Number(tierForm.price) < 0) { message('أدخل معرف VIP والاسم والسعر.'); return }
-    const id = tierForm.id.trim().replace(/\s+/g, '_')
-    const row = { id, name: tierForm.name.trim(), price: Number(tierForm.price), currency: tierForm.currency || 'EGP', period: tierForm.period, quotas: {}, perks: [] }
+    const price = Number(tierForm.price)
+    if (!tierForm.id.trim() || !tierForm.name.trim() || !Number.isFinite(price) || price < 0) { message('أدخل معرف VIP والاسم والسعر.'); return }
+    const id = tierForm.id.trim().replace(/\s+/g, '_').slice(0, 48)
+    if (tiers.some(tier => tier.id === id)) { message('معرف مستوى VIP مستخدم بالفعل.'); return }
+    const row = { id, name: tierForm.name.trim().slice(0, 80), price, currency: tierForm.currency || 'EGP', period: tierForm.period, quotas: {}, perks: [] }
     await saveRow('__tiers', row, id); setTierForm({ id: '', name: '', price: '', period: 'month', currency: 'EGP' }); log('إضافة مستوى VIP', row, 'إضافة من لوحة المالك'); message('تمت إضافة مستوى VIP.')
   }
   async function saveSettings() {
