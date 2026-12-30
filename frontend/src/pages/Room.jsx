@@ -179,18 +179,20 @@ export default function Room() {
 
   // Release room-scoped microphone and recorder resources whenever the room
   // changes or this screen unmounts; never carry an active mic into another room.
-  useEffect(() => () => {
-    const stream = localMicRef.current
-    localMicRef.current = null
-    if (stream) stream.getTracks().forEach((track) => track.stop())
-    presenceRef.current?.updateInfo({ onMicSeat: false }).catch(() => {})
-    const active = recRef.current
-    recRef.current = null
-    if (active) {
-      try { active.cancel() } catch {}
-    }
+  useEffect(() => {
     setLocalMicOpen(false)
     setRecording(false)
+    return () => {
+      const stream = localMicRef.current
+      localMicRef.current = null
+      if (stream) stream.getTracks().forEach((track) => track.stop())
+      presenceRef.current?.updateInfo({ onMicSeat: false }).catch(() => {})
+      const active = recRef.current
+      recRef.current = null
+      if (active) {
+        try { active.cancel() } catch {}
+      }
+    }
   }, [id])
 
   useEffect(() => {
