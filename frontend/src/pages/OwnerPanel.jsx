@@ -420,8 +420,8 @@ export default function OwnerPanel() {
   }
   async function adjustWallet() {
     const account = accountFor(walletUserId)
-    const amount = Math.abs(Number(walletAmount))
-    if (!account || !Number.isFinite(amount) || amount <= 0 || !walletReason.trim()) { message('حدد المستخدم والكمية واكتب السبب.'); return }
+    const amount = Number(walletAmount)
+    if (!account || !Number.isSafeInteger(amount) || amount <= 0 || !['add', 'deduct'].includes(walletMode) || !walletReason.trim()) { message('حدد المستخدم وأدخل كمية عملات صحيحة موجبة واكتب السبب.'); return }
     const balance = balanceFor(account.id)
     if (walletMode === 'deduct' && amount > balance) { message('الرصيد الحالي لا يكفي للخصم.'); return }
     const signed = walletMode === 'deduct' ? -amount : amount
@@ -432,8 +432,8 @@ export default function OwnerPanel() {
   }
   async function rechargeUser() {
     const account = accountFor(walletUserId)
-    const amount = Math.abs(Number(walletAmount))
-    if (!account || !Number.isFinite(amount) || amount <= 0 || !walletReason.trim()) {
+    const amount = Number(walletAmount)
+    if (!account || !Number.isSafeInteger(amount) || amount <= 0 || !walletReason.trim()) {
       message('اختر المستخدم واكتب كمية صحيحة وسبب الشحن.'); return
     }
     const row = {
@@ -449,8 +449,8 @@ export default function OwnerPanel() {
   }
   async function adjustAgencyWallet() {
     const agency = agencies.find(a => a.id === agencyWalletId)
-    const amount = Math.abs(Number(agencyWalletAmount))
-    if (!agency || !Number.isFinite(amount) || amount <= 0 || !agencyWalletReason.trim()) {
+    const amount = Number(agencyWalletAmount)
+    if (!agency || !Number.isSafeInteger(amount) || amount <= 0 || !['add', 'deduct'].includes(agencyWalletMode) || !agencyWalletReason.trim()) {
       message('اختر الوكالة واكتب كمية صحيحة وسبب العملية.'); return
     }
     const balance = agencyBalanceFor(agency.id)
