@@ -306,6 +306,10 @@ export default function Room() {
   function askLocalBot() {
     const question = botQuestion.trim()
     if (!question) return
+    if (question.length > 1000) {
+      setErr('السؤال أطول من الحد المسموح (1000 حرف)')
+      return
+    }
     const answer = answerAppQuestion(question)
     setBotAnswer(answer)
     setBotQuestion('')
