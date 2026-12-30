@@ -43,8 +43,14 @@ export default function Family() {
   useEffect(() => {
     if (!family) { setMessages([]); return }
     let alive = true
-    const refresh = () => db.selectShared('family_messages', { familyId: family.id }, { order: 'createdAt', limit: 250 })
-      .then(rows => { if (alive) setMessages(rows || []) }).catch(() => {})
+    let refreshVersion = 0
+    const refresh = () => {
+      const version = ++refreshVersion
+      return db.selectShared('family_messages', { familyId: family.id }, { order: 'createdAt', limit: 250 })
+        .then(rows => {
+          if (alive && version === refreshVersion) setMessages(rows || [])
+        }).catch(() => {})
+    }
     refresh()
     // Local-mode event subscription updates this screen immediately when a
     // family message changes in this app runtime, without polling every 3s.
