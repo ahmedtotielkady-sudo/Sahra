@@ -249,7 +249,7 @@ export default function Messages() {
 
   async function send() {
     const body = text.trim()
-    if (!body || sending) return
+    if (!body || body.length > 2000 || sending) return
     setSending(true)
     setErr('')
     try {
@@ -375,6 +375,7 @@ export default function Messages() {
             <div className="flex items-center gap-2">
               <input
                 value={text}
+                maxLength={2000}
                 onChange={(e) => setText(e.target.value)}
                 onKeyDown={(e) => {
                   if (e.key === 'Enter') send()
