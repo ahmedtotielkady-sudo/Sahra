@@ -24,15 +24,28 @@ function VoiceBubble({ url, mine }) {
   const [playing, setPlaying] = useState(false)
 
   function toggle() {
+    if (!url || typeof url !== 'string') return
     if (!ref.current) {
       ref.current = new Audio(url)
+      ref.current.preload = 'none'
       ref.current.onended = () => setPlaying(false)
+      ref.current.onerror = () => {
+        setPlaying(false)
+        ref.current = null
+      }
     }
     if (playing) {
       ref.current.pause()
+      ref.current.currentTime = 0
       setPlaying(false)
     } else {
-      ref.current.play().then(() => setPlaying(true)).catch(() => setPlaying(false))
+      ref.current.play().then(() => setPlaying(true)).catch(() => {
+        setPlaying(false)
+        if (ref.current) {
+          ref.current.pause()
+          ref.current = null
+        }
+      })
     }
   }
 
