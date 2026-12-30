@@ -325,6 +325,10 @@ export default function Room() {
   async function sendText() {
     const body = text.trim()
     if (!body || sending || textSendRef.current) return
+    if (body.length > 2000) {
+      fail('الرسالة أطول من الحد المسموح (2000 حرف)')
+      return
+    }
     if (isMuted) {
       fail('أنت مكتوم في هذه الغرفة — لا يمكنك إرسال رسائل')
       return
