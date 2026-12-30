@@ -28,8 +28,12 @@ function VoiceBubble({ url, mine }) {
     if (!ref.current) {
       ref.current = new Audio(url)
       ref.current.preload = 'none'
-      ref.current.onended = () => setPlaying(false)
-      ref.current.onerror = () => {
+      const player = ref.current
+      player.onended = () => {
+        if (ref.current === player) setPlaying(false)
+      }
+      player.onerror = () => {
+        if (ref.current !== player) return
         setPlaying(false)
         ref.current = null
       }
