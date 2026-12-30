@@ -39,12 +39,14 @@ function VoiceBubble({ url, mine }) {
       ref.current.currentTime = 0
       setPlaying(false)
     } else {
-      ref.current.play().then(() => setPlaying(true)).catch(() => {
+      const player = ref.current
+      player.play().then(() => {
+        if (ref.current === player) setPlaying(true)
+        else player.pause()
+      }).catch(() => {
+        if (ref.current === player) ref.current = null
+        player.pause()
         setPlaying(false)
-        if (ref.current) {
-          ref.current.pause()
-          ref.current = null
-        }
       })
     }
   }
