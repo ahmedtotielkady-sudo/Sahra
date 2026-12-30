@@ -6,6 +6,16 @@ import { db } from '../lib/db'
 import { subscribeLocal } from '../lib/local-store'
 import { useAuthUser } from '../hooks/useApp'
 
+function safeFamilyPhoto(value) {
+  if (typeof value !== 'string' || !value.trim() || value.length > 500) return ''
+  try {
+    const url = new URL(value.trim())
+    return url.protocol === 'https:' || url.protocol === 'http:' ? url.href : ''
+  } catch {
+    return ''
+  }
+}
+
 function messageTime(value) {
   if (!value) return ''
   const date = new Date(value)
@@ -77,7 +87,7 @@ export default function Family() {
     createLockRef.current = true
     setBusy(true)
     try {
-      const row = await db.insertShared('families', { name: cleanName, photoUrl: photo.trim(), ownerId: user.id, ownerName: user.displayName || 'مالك الأسرة', memberIds: [user.id], moderatorIds: [], closed: false })
+      const row = await db.insertShared('families', { name: cleanName, photoUrl: safeFamilyPhoto(photo), ownerId: user.id, ownerName: user.displayName || 'مالك الأسرة', memberIds: [user.id], moderatorIds: [], closed: false })
       setName(''); setPhoto(''); await load(); setFamily(row); setNotice('تم إنشاء الأسرة')
     } catch (e) { setNotice(e.message || 'تعذر إنشاء الأسرة') } finally { createLockRef.current = false; setBusy(false) }
   }
@@ -163,13 +173,13 @@ export default function Family() {
             <section className="rounded-3xl glass p-4 mb-4">
               <h2 className="font-bold mb-3">إنشاء عائلة</h2>
               <input className="field w-full mb-2" value={name} maxLength={40} onChange={e => setName(e.target.value)} placeholder="اسم العائلة"/>
-              <input className="field w-full mb-3" value={photo} onChange={e => setPhoto(e.target.value)} placeholder="رابط صورة العائلة (اختياري)"/>
+              <input className="field w-full mb-3" value={photo} maxLength={500} onChange={e => setPhoto(e.target.value)} placeholder="رابط صورة العائلة (اختياري)"/>
               <button disabled={busy || !name.trim()} onClick={create} className="btn-primary w-full py-3">إنشاء العائلة</button>
             </section>
             <div className="space-y-2">
               {visibleFamilies.map(f => (
                 <button key={f.id} onClick={() => setFamily(f)} className="w-full rounded-2xl glass p-3 flex items-center gap-3 text-right">
-                  <span className="w-12 h-12 rounded-full overflow-hidden bg-gradient-to-br from-violet-500 to-fuchsia-700 grid place-items-center shrink-0">{f.photoUrl ? <img src={f.photoUrl} alt="" className="w-full h-full object-cover"/> : <Users size={20}/>}</span>
+                  <span className="w-12 h-12 rounded-full overflow-hidden bg-gradient-to-br from-violet-500 to-fuchsia-700 grid place-items-center shrink-0">{safeFamilyPhoto(f.photoUrl) ? <img src={safeFamilyPhoto(f.photoUrl)} alt="" className="w-full h-full object-cover"/> : <Users size={20}/>}</span>
                   <span className="flex-1 min-w-0"><b className="block truncate">{f.name}</b><small className="block text-white/45 mt-1">{(f.memberIds || []).length} أعضاء · {f.closed ? 'مغلقة' : 'نشطة'}</small></span>
                   <ArrowRight size={16} className="text-white/30"/>
                 </button>
@@ -183,7 +193,7 @@ export default function Family() {
           <header className="shrink-0 px-3 pt-[calc(env(safe-area-inset-top,0px)+0.55rem)] pb-3 border-b border-white/[0.07] bg-[#120b20]/95">
             <div className="flex items-center gap-2.5">
               <button onClick={() => setFamily(null)} className="w-9 h-9 rounded-full bg-white/[0.07] grid place-items-center"><ArrowRight size={18}/></button>
-              <span className="w-10 h-10 rounded-full overflow-hidden bg-gradient-to-br from-violet-500 to-fuchsia-700 grid place-items-center shrink-0">{family.photoUrl ? <img src={family.photoUrl} alt="" className="w-full h-full object-cover"/> : <Users size={19}/>}</span>
+              <span className="w-10 h-10 rounded-full overflow-hidden bg-gradient-to-br from-violet-500 to-fuchsia-700 grid place-items-center shrink-0">{safeFamilyPhoto(family.photoUrl) ? <img src={safeFamilyPhoto(family.photoUrl)} alt="" className="w-full h-full object-cover"/> : <Users size={19}/>}</span>
               <div className="flex-1 min-w-0"><h1 className="font-bold text-sm truncate">{family.name}</h1><p className="text-[10px] text-white/45 truncate">{(family.memberIds || []).length} أعضاء · {role === 'owner' || role === 'app_owner' ? 'المالك' : role === 'moderator' ? 'مشرف' : 'عضو'}</p></div>
               {manager && <button onClick={() => setShowManage(v => !v)} className="w-9 h-9 rounded-full bg-white/[0.07] grid place-items-center" aria-label="إدارة العائلة"><Settings2 size={17}/></button>}
             </div>
