@@ -471,7 +471,14 @@ export default function OwnerPanel() {
     message(agencyWalletMode === 'deduct' ? 'تم خصم رصيد الوكالة وتسجيل الحركة.' : 'تم شحن رصيد الوكالة وتسجيل الحركة.')
   }
   async function decideRequest(row, status) {
-    if (row.status !== 'pending') return
+    if (!row || row.status !== 'pending' || !['approved', 'rejected'].includes(status)) return
+    if (status === 'approved' && row.type === 'topup') {
+      const coins = Number(row.coins)
+      if (!accountFor(row.userId) || !Number.isSafeInteger(coins) || coins <= 0) {
+        message('تعذر اعتماد الطلب: المستخدم أو كمية العملات غير صحيحة.')
+        return
+      }
+    }
     const why = askReason(status === 'approved' ? 'اعتماد الطلب' : 'رفض الطلب')
     if (!why) return
     if (status === 'approved' && row.type === 'topup') {
@@ -479,7 +486,7 @@ export default function OwnerPanel() {
       const exists = walletRows.some(w => w.id === entryId)
       if (!exists) {
         await saveRow('wallet', {
-          id: entryId, userId: row.userId, publicId: accountFor(row.userId)?.publicId || '', amount: Number(row.coins) || 0,
+          id: entryId, userId: row.userId, publicId: accountFor(row.userId)?.publicId || '', amount: Number(row.coins),
           kind: 'topup', note: 'اعتماد طلب شحن ' + (row.packageName || ''),
           requestId: row.id, actorId: user?.id, createdAt: new Date().toISOString(),
         }, entryId)
