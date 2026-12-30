@@ -503,7 +503,14 @@ export default function OwnerPanel() {
     refresh(); message(status === 'approved' ? 'تم اعتماد الطلب.' : 'تم رفض الطلب.')
   }
   async function decideMembership(row, status) {
-    if (row.status !== 'pending') return
+    if (!row || row.status !== 'pending' || !['approved', 'rejected'].includes(status)) return
+    if (status === 'approved') {
+      const tier = tiers.find(t => t.id === row.tierId)
+      if (!accountFor(row.userId) || !tier || !['day', 'week', 'month', 'quarter', 'half_year', 'year', 'lifetime'].includes(tier.period || 'month')) {
+        message('تعذر اعتماد العضوية: بيانات المستخدم أو مستوى VIP غير صحيحة.')
+        return
+      }
+    }
     const why = askReason(status === 'approved' ? 'اعتماد العضوية' : 'رفض العضوية')
     if (!why) return
     const now = new Date()
