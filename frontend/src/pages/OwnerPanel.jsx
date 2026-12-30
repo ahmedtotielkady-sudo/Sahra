@@ -352,6 +352,7 @@ export default function OwnerPanel() {
     if (!agencyForm.name.trim() || !agencyForm.ownerId) { message('اكتب اسم الوكالة وأدخل ID مالكها.'); return }
     const owner = accountFor(agencyForm.ownerId.trim())
     if (!owner) { message('لم يتم العثور على مستخدم بهذا الـ ID.'); return }
+    if (agencies.some(agency => agency.ownerId === owner.id)) { message('هذا المستخدم يمتلك وكالة بالفعل.'); return }
     const row = {
       id: uid('agency_'), ownerId: owner.id, ownerName: nameFor(owner.id),
       name: agencyForm.name.trim(), about: agencyForm.about.trim(), city: agencyForm.city.trim(),
@@ -379,6 +380,15 @@ export default function OwnerPanel() {
   async function addAgent() {
     const account = accountFor(agentUserId), agency = agencies.find(a => a.id === agentAgencyId)
     if (!account || !agency) { message('حدد المستخدم والوكالة.'); return }
+    const existingProfile = profileFor(account.id)
+    if (existingProfile?.role === 'agent' && existingProfile?.agencyId === agency.id && existingProfile?.agentActive !== false) {
+      message('المستخدم مرتبط بهذه الوكالة بالفعل.')
+      return
+    }
+    if (existingProfile?.role === 'agent' && existingProfile?.agencyId && existingProfile.agencyId !== agency.id) {
+      message('المستخدم مرتبط بوكالة أخرى. افصل ارتباطه أولًا.')
+      return
+    }
     await assignProfile(account, { role: 'agent', agencyId: agency.id, agencyName: agency.name, agentActive: true }, 'إضافة مندوب وكالة')
     setAgentUserId('')
   }
