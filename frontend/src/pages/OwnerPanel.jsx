@@ -373,7 +373,7 @@ export default function OwnerPanel() {
   async function deleteAgency(agency) {
     if (!window.confirm('حذف وكالة ' + agency.name + ' نهائيًا؟ سيتم فك ربط أفرادها فقط.')) return
     const members = profiles.filter(p => p.agencyId === agency.id)
-    for (const p of members) await localApiCall('updateShared', { collection: 'profiles', id: p.id, data: { agencyId: '', agencyName: '', role: p.isHost ? 'user' : 'user' } })
+    for (const p of members) await localApiCall('updateShared', { collection: 'profiles', id: p.id, data: { agencyId: '', agencyName: '', role: p.isHost ? 'host' : 'user', agentActive: false } })
     await removeRow('agencies', agency.id)
     log('حذف وكالة', agency, 'حذف نهائي من لوحة المالك'); message('تم حذف الوكالة وفك ربط أفرادها.')
   }
@@ -421,8 +421,12 @@ export default function OwnerPanel() {
     message('تم تحديث ربط المضيف بالوكالة.')
   }
   async function assignRoomHost(room, hostId) {
-    const host = accountFor(hostId)
+    const host = hostId ? accountFor(hostId) : null
     const profile = host && profileFor(host.id)
+    if (hostId && (!host || !profile?.isHost || profile.hostEnabled === false)) {
+      message('لا يمكن تعيين هذا المستخدم: الحساب ليس مضيفًا مفعّلًا.')
+      return
+    }
     const why = askReason('تعيين مضيف للغرفة')
     if (!why) return
     await saveRow('rooms', { ...room, hostId: host ? host.id : '', hostPublicId: host?.publicId || '', hostName: host ? (profile?.name || host.displayName) : '' }, room.id)
