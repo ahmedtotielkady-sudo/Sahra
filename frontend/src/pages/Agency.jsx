@@ -141,11 +141,11 @@ export default function Agency() {
         {
           ownerId: user.id,
           ownerName: (profile && profile.name) || user.displayName || 'وكيل',
-          name: ag.name.trim(),
-          about: ag.about.trim(),
-          city: ag.city.trim(),
-          contactPhone: ag.contactPhone.trim() || phone.trim(),
-          logoUrl: ag.logoUrl.trim(),
+          name: ag.name.trim().slice(0, 40),
+          about: ag.about.trim().slice(0, 500),
+          city: ag.city.trim().slice(0, 60),
+          contactPhone: (ag.contactPhone.trim() || phone.trim()).slice(0, 30),
+          logoUrl: ag.logoUrl.trim().slice(0, 500),
           code: newCode(),
           status: 'pending',
           createdAt: new Date().toISOString(),
@@ -165,11 +165,11 @@ export default function Agency() {
     }
     run('save', async () => {
       await db.updateShared('agencies', agency.id, {
-        name: ag.name.trim(),
-        about: ag.about.trim(),
-        city: ag.city.trim(),
-        contactPhone: ag.contactPhone.trim(),
-        logoUrl: ag.logoUrl.trim(),
+        name: ag.name.trim().slice(0, 40),
+        about: ag.about.trim().slice(0, 500),
+        city: ag.city.trim().slice(0, 60),
+        contactPhone: ag.contactPhone.trim().slice(0, 30),
+        logoUrl: ag.logoUrl.trim().slice(0, 500),
       })
       setNotice('تم تحديث بيانات الوكالة')
     })
@@ -396,6 +396,7 @@ export default function Agency() {
                       value={ag.name}
                       onChange={(e) => setAg({ ...ag, name: e.target.value })}
                       placeholder="اسم الوكالة"
+                      maxLength={40}
                     />
                   </div>
                   <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
@@ -408,6 +409,7 @@ export default function Agency() {
                         value={ag.city}
                         onChange={(e) => setAg({ ...ag, city: e.target.value })}
                         placeholder="المدينة"
+                        maxLength={60}
                       />
                     </div>
                     <div>
@@ -432,6 +434,7 @@ export default function Agency() {
                       value={ag.logoUrl}
                       onChange={(e) => setAg({ ...ag, logoUrl: e.target.value })}
                       placeholder="https://…"
+                      maxLength={500}
                     />
                   </div>
                   <div>
@@ -441,6 +444,7 @@ export default function Agency() {
                       value={ag.about}
                       onChange={(e) => setAg({ ...ag, about: e.target.value })}
                       placeholder="مجال الوكالة، عدد الوكلاء، نشاطها…"
+                      maxLength={500}
                     />
                   </div>
                 </div>
