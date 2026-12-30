@@ -177,7 +177,8 @@ export default function Room() {
   const lastAutoReplyId = useRef(null)
   const autoReplyInitialized = useRef(false)
 
-  // Release both the local microphone stream and any voice-message recorder on exit.
+  // Release room-scoped microphone and recorder resources whenever the room
+  // changes or this screen unmounts; never carry an active mic into another room.
   useEffect(() => () => {
     const stream = localMicRef.current
     localMicRef.current = null
@@ -188,7 +189,9 @@ export default function Room() {
     if (active) {
       try { active.cancel() } catch {}
     }
-  }, [])
+    setLocalMicOpen(false)
+    setRecording(false)
+  }, [id])
 
   useEffect(() => {
     if (!user || !id) return
