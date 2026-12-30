@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import {
   ArrowRight, BadgeCheck, Building2, Loader2, Save, Check, X, Phone, Wallet,
@@ -82,6 +82,7 @@ export default function Agency() {
   }, [agency && agency.id, agency && agency.name, agency && agency.about, agency && agency.city, agency && agency.contactPhone, agency && agency.logoUrl])
 
   const [busy, setBusy] = useState('')
+  const busyRef = useRef(false)
   const [notice, setNotice] = useState('')
   const [err, setErr] = useState('')
 
@@ -92,6 +93,8 @@ export default function Agency() {
   }, [notice])
 
   async function run(key, fn) {
+    if (busyRef.current) return
+    busyRef.current = true
     setBusy(key)
     setErr('')
     try {
@@ -99,6 +102,7 @@ export default function Agency() {
     } catch (e) {
       setErr(e.message || 'تعذر تنفيذ العملية')
     } finally {
+      busyRef.current = false
       setBusy('')
     }
   }
