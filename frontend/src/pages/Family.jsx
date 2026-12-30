@@ -35,8 +35,9 @@ export default function Family() {
 
   async function load() {
     const rows = await db.selectShared('families', {}, { order: '-createdAt', limit: 200 })
-    setFamilies(rows || [])
-    if (family) setFamily((rows || []).find(x => x.id === family.id) || null)
+    const nextFamilies = rows || []
+    setFamilies(nextFamilies)
+    setFamily(current => current ? nextFamilies.find(x => x.id === current.id) || null : current)
   }
 
   useEffect(() => { load().catch(e => setNotice(e.message)) }, [])
@@ -68,6 +69,7 @@ export default function Family() {
   const role = family ? (appOwner ? 'app_owner' : family.ownerId === user?.id ? 'owner' : (family.moderatorIds || []).includes(user?.id) ? 'moderator' : (family.memberIds || []).includes(user?.id) ? 'member' : '') : ''
   const owner = role === 'owner' || role === 'app_owner'
   const manager = owner || role === 'moderator'
+  const visibleFamilies = families.filter(f => appOwner || f.ownerId === user?.id || (f.memberIds || []).includes(user?.id))
 
   async function create() {
     const cleanName = name.trim()
@@ -165,14 +167,14 @@ export default function Family() {
               <button disabled={busy || !name.trim()} onClick={create} className="btn-primary w-full py-3">إنشاء العائلة</button>
             </section>
             <div className="space-y-2">
-              {families.filter(f => appOwner || f.ownerId === user?.id || (f.memberIds || []).includes(user?.id)).map(f => (
+              {visibleFamilies.map(f => (
                 <button key={f.id} onClick={() => setFamily(f)} className="w-full rounded-2xl glass p-3 flex items-center gap-3 text-right">
                   <span className="w-12 h-12 rounded-full overflow-hidden bg-gradient-to-br from-violet-500 to-fuchsia-700 grid place-items-center shrink-0">{f.photoUrl ? <img src={f.photoUrl} alt="" className="w-full h-full object-cover"/> : <Users size={20}/>}</span>
                   <span className="flex-1 min-w-0"><b className="block truncate">{f.name}</b><small className="block text-white/45 mt-1">{(f.memberIds || []).length} أعضاء · {f.closed ? 'مغلقة' : 'نشطة'}</small></span>
                   <ArrowRight size={16} className="text-white/30"/>
                 </button>
               ))}
-              {families.length === 0 && <p className="text-center text-sm text-white/40 py-8">لا توجد عائلات بعد. أنشئ عائلتك وابدأ المحادثة.</p>}
+              {visibleFamilies.length === 0 && <p className="text-center text-sm text-white/40 py-8">لا توجد عائلات متاحة لك بعد. أنشئ عائلتك وابدأ المحادثة.</p>}
             </div>
           </div>
         </div>
