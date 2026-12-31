@@ -13,6 +13,7 @@ function localPresence(channelName, userInfo = {}) {
   const listeners = { onSync: new Set(), onJoin: new Set(), onLeave: new Set() }
   let left = false
   const notify = () => {
+    if (left) return
     const peers = [...(rooms.get(channelName)?.values() || [])]
     listeners.onSync.forEach((fn) => { try { fn(peers) } catch (e) { console.error(e) } })
   }
@@ -21,7 +22,11 @@ function localPresence(channelName, userInfo = {}) {
   listeners.onJoin.forEach((fn) => { try { fn(me) } catch (e) { console.error(e) } })
   notify()
   const subscribe = (kind, fn) => {
+    if (left) return () => {}
     listeners[kind].add(fn)
+    if (kind === 'onSync') {
+      try { fn([...((rooms.get(channelName)?.values()) || [])]) } catch (e) { console.error(e) }
+    }
     return () => listeners[kind].delete(fn)
   }
   return {
@@ -30,7 +35,9 @@ function localPresence(channelName, userInfo = {}) {
       left = true
       rooms.get(channelName)?.delete(id)
       listeners.onLeave.forEach((fn) => { try { fn(me) } catch (e) { console.error(e) } })
-      notify()
+      listeners.onSync.clear()
+      listeners.onJoin.clear()
+      listeners.onLeave.clear()
     },
     onSync: (fn) => subscribe('onSync', fn),
     onJoin: (fn) => subscribe('onJoin', fn),
