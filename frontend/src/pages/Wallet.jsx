@@ -45,6 +45,7 @@ export default function WalletPage() {
   const [err, setErr] = useState('')
   const [copied, setCopied] = useState(false)
   const fileRef = useRef(null)
+  const submitLockRef = useRef(false)
 
   const pkgs = (packages || []).filter((p) => p.active !== false)
   const payWallet = String(settings.payWallet || '').trim()
@@ -102,12 +103,13 @@ export default function WalletPage() {
   }
 
   async function submitRequest() {
-    if (!selected) return
+    if (!selected || submitLockRef.current) return
     const payer = payerNumber.trim()
     if (payer.replace(/\D/g, '').length < 4) {
       setErr('اكتب رقم المحفظة الذي حوّلت منه')
       return
     }
+    submitLockRef.current = true
     setBusy(true)
     setErr('')
     setMsg('')
@@ -144,6 +146,7 @@ export default function WalletPage() {
     } catch (e) {
       setErr(e.message || 'تعذر إرسال الطلب')
     } finally {
+      submitLockRef.current = false
       setBusy(false)
     }
   }
