@@ -219,6 +219,7 @@ export default function Room() {
   useEffect(() => {
     if (!user || !id) return
     let live
+    let unsubscribeSync
     try {
       live = realtime.presence('sawti-room-' + id, {
         name: myName,
@@ -227,11 +228,12 @@ export default function Room() {
         onMicSeat: false,
       })
       presenceRef.current = live
-      live.onSync((users) => setListeners(users || []))
+      unsubscribeSync = live.onSync((users) => setListeners(users || []))
     } catch (e) {
       /* presence unavailable */
     }
     return () => {
+      unsubscribeSync?.()
       if (live) live.leave()
       if (presenceRef.current === live) presenceRef.current = null
     }
