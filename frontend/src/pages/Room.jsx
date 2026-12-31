@@ -424,10 +424,13 @@ export default function Room() {
       // or the host locked the room after they joined.
       if (localMicRef.current) {
         const stream = localMicRef.current
+        const seatPresence = presenceRef.current
         localMicRef.current = null
         stream.getTracks().forEach((track) => track.stop())
         setLocalMicOpen(false)
-        try { await presenceRef.current?.updateInfo({ onMicSeat: false }) } catch (e) { console.warn('Could not update local seat:', e) }
+        if (seatPresence && presenceRef.current === seatPresence) {
+          try { await seatPresence.updateInfo({ onMicSeat: false }) } catch (e) { console.warn('Could not update local seat:', e) }
+        }
         return
       }
       if (isMuted) return fail('أنت مكتوم في هذه الغرفة')
@@ -505,10 +508,13 @@ export default function Room() {
     const tracks = stream.getAudioTracks()
     const liveTracks = tracks.filter((track) => track.readyState === 'live')
     if (!liveTracks.length) {
+      const seatPresence = presenceRef.current
       localMicRef.current = null
       tracks.forEach((track) => track.stop())
       setLocalMicOpen(false)
-      presenceRef.current?.updateInfo({ onMicSeat: false }).catch(() => {})
+      if (seatPresence && presenceRef.current === seatPresence) {
+        seatPresence.updateInfo({ onMicSeat: false }).catch(() => {})
+      }
       return fail('انقطع اتصال الميكروفون. اصعد إلى المايك مرة أخرى.')
     }
     if (isMuted) return fail('أنت مكتوم في هذه الغرفة')
