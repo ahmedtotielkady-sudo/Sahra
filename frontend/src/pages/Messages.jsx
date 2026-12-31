@@ -60,6 +60,7 @@ export default function Messages() {
   const refreshRequestRef = useRef(0)
   const [text, setText] = useState('')
   const [sending, setSending] = useState(false)
+  const sendLockRef = useRef(false)
   const scrollRef = useRef(null)
   const activeChannelRef = useRef(channelId)
   activeChannelRef.current = channelId
@@ -249,7 +250,8 @@ export default function Messages() {
 
   async function send() {
     const body = text.trim()
-    if (!body || body.length > 2000 || sending) return
+    if (!body || body.length > 2000 || sending || sendLockRef.current) return
+    sendLockRef.current = true
     setSending(true)
     setErr('')
     try {
@@ -259,6 +261,7 @@ export default function Messages() {
     } catch (e) {
       setErr(e.message || 'تعذر إرسال الرسالة')
     } finally {
+      sendLockRef.current = false
       setSending(false)
     }
   }
