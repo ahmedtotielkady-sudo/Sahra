@@ -325,6 +325,15 @@ export default function Room() {
     return filled
   }, [room && room.id, room && room.hostId, room && room.hostName, seatedListeners, capacity])
 
+  // Re-read seat capacity and occupancy after the permission dialog resolves;
+  // the room may have changed while the browser was waiting for the user.
+  const micSeatStateRef = useRef(null)
+  micSeatStateRef.current = {
+    capacity,
+    occupied: seatedListeners.length,
+    alreadySeated: !!user && seatedListeners.some((listener) => listener.userId === user.id),
+  }
+
   function fail(msg) {
     setErr(msg)
   }
@@ -441,6 +450,15 @@ export default function Room() {
           (latestAccess?.chatLocked && !latestAccess?.canManage)) {
         stream.getTracks().forEach((track) => track.stop())
         throw new Error('تغيّرت صلاحيات الغرفة أثناء طلب إذن الميكروفون. لم يتم حجز المقعد.')
+      }
+      const latestSeatState = micSeatStateRef.current
+      if (latestSeatState?.alreadySeated) {
+        stream.getTracks().forEach((track) => track.stop())
+        throw new Error('أنت جالس بالفعل على مقعد مايك في هذه الغرفة.')
+      }
+      if (!latestSeatState || latestSeatState.occupied >= latestSeatState.capacity) {
+        stream.getTracks().forEach((track) => track.stop())
+        throw new Error('اكتملت مقاعد المايك أثناء طلب الإذن. حاول مرة أخرى.')
       }
       localMicRef.current = stream
       stream.getAudioTracks().forEach((track) => {
