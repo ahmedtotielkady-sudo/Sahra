@@ -416,6 +416,7 @@ export default function Room() {
         return
       }
       if (isMuted) return fail('أنت مكتوم في هذه الغرفة')
+      if (isKicked) return fail('تم إخراجك من الغرفة — لا يمكنك الصعود إلى المايك')
       if (closed && !canManage) return fail('الغرفة مغلقة — لا يمكنك الصعود إلى المايك')
       if (room && room.chatLocked && !canManage) return fail('المضيف أغلق الصوت في الغرفة')
       const occupiedSeats = seatedListeners.length
@@ -464,6 +465,8 @@ export default function Room() {
       return fail('انقطع اتصال الميكروفون. اصعد إلى المايك مرة أخرى.')
     }
     if (isMuted) return fail('أنت مكتوم في هذه الغرفة')
+    if (isKicked) return fail('تم إخراجك من الغرفة — لا يمكنك فتح المايك')
+    if (closed && !canManage) return fail('الغرفة مغلقة — لا يمكنك فتح المايك')
     if (room && room.chatLocked && !canManage) return fail('المضيف أغلق الصوت في الغرفة')
     const nextOpen = !liveTracks.every((track) => track.enabled)
     liveTracks.forEach((track) => { track.enabled = nextOpen })
@@ -1209,7 +1212,7 @@ export default function Room() {
               </button>
               <button
                 onClick={toggleMicAudio}
-                disabled={micBusy || !localMicRef.current || isMuted || (room && room.chatLocked && !canManage)}
+                disabled={micBusy || !localMicRef.current || isMuted || isKicked || (closed && !canManage) || (room && room.chatLocked && !canManage)}
                 className={localMicOpen ? "press w-10 h-10 rounded-full border bg-emerald-500/20 border-emerald-400/50 text-emerald-300 grid place-items-center shrink-0" : "press w-10 h-10 rounded-full border bg-violet-500/20 border-violet-300/30 text-violet-100 grid place-items-center shrink-0"}
                 aria-label={localMicOpen ? "إغلاق صوت الميكروفون" : "فتح صوت الميكروفون"}
                 title={localMicOpen ? "إغلاق صوت الميكروفون" : "فتح صوت الميكروفون"}
