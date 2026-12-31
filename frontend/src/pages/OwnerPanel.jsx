@@ -397,7 +397,7 @@ export default function OwnerPanel() {
     const account = accountFor(profile.userId)
     const why = askReason('إزالة مندوب من الوكالة')
     if (!why) return
-    await saveRow('profiles', { ...profile, role: 'user', agencyId: '', agencyName: '', agentActive: false }, profile.id)
+    await saveRow('profiles', { ...profile, role: profile.isHost ? 'host' : 'user', agencyId: '', agencyName: '', agentActive: false }, profile.id)
     log('إزالة مندوب وكالة', account || profile, why); message('تم فك ربط المندوب.')
   }
   async function addHost() {
