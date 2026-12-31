@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import {
   ShieldCheck, Users, Activity, RefreshCw, Search, Ban, CheckCircle2, Crown, Lock,
@@ -92,6 +92,7 @@ export default function OwnerPanel() {
   const [query, setQuery] = useState('')
   const [notice, setNotice] = useState('')
   const [busy, setBusy] = useState('')
+  const actionLocks = useRef(new Set())
   const [revision, setRevision] = useState(0)
   const [aiControl, setAiControl] = useState(() => getAiControl())
   const [selectedUserId, setSelectedUserId] = useState('')
@@ -485,58 +486,94 @@ export default function OwnerPanel() {
     message(agencyWalletMode === 'deduct' ? 'تم خصم رصيد الوكالة وتسجيل الحركة.' : 'تم شحن رصيد الوكالة وتسجيل الحركة.')
   }
   async function decideRequest(row, status) {
-    if (!row || row.status !== 'pending' || !['approved', 'rejected'].includes(status)) return
-    if (status === 'approved' && row.type === 'topup') {
-      const coins = Number(row.coins)
-      if (!accountFor(row.userId) || !Number.isSafeInteger(coins) || coins <= 0) {
-        message('تعذر اعتماد الطلب: المستخدم أو كمية العملات غير صحيحة.')
+    if (!row || !['approved', 'rejected'].includes(status)) return
+    const collection = row.collectionName || 'requests'
+    const lockKey = collection + ':' + row.id
+    if (actionLocks.current.has(lockKey)) return
+    actionLocks.current.add(lockKey)
+    try {
+      const current = readCollection(collection).find(item => item.id === row.id)
+      if (!current || current.status !== 'pending') {
+        message('تم تحديث حالة الطلب بالفعل. حدّث القائمة قبل أي إجراء آخر.')
+        refresh()
         return
       }
-    }
-    const why = askReason(status === 'approved' ? 'اعتماد الطلب' : 'رفض الطلب')
-    if (!why) return
-    if (status === 'approved' && row.type === 'topup') {
-      const entryId = row.walletEntryId || ('topup_' + row.id)
-      const exists = walletRows.some(w => w.id === entryId)
-      if (!exists) {
-        await saveRow('wallet', {
-          id: entryId, userId: row.userId, publicId: accountFor(row.userId)?.publicId || '', amount: Number(row.coins),
-          kind: 'topup', note: 'اعتماد طلب شحن ' + (row.packageName || ''),
-          requestId: row.id, actorId: user?.id, createdAt: new Date().toISOString(),
-        }, entryId)
+      row = current
+      if (status === 'approved' && row.type === 'topup') {
+        const coins = Number(row.coins)
+        if (!accountFor(row.userId) || !Number.isSafeInteger(coins) || coins <= 0) {
+          message('تعذر اعتماد الطلب: المستخدم أو كمية العملات غير صحيحة.')
+          return
+        }
       }
-      await saveRow('requests', { ...row, status, walletEntryId: entryId, decidedAt: new Date().toISOString(), decidedBy: user?.id, decisionReason: why }, row.id)
-    } else {
-      await saveRow(row.collectionName || 'requests', { ...row, status, decidedAt: new Date().toISOString(), decidedBy: user?.id, decisionReason: why }, row.id)
-      if (status === 'approved' && row.type === 'agent') {
-        const account = accountFor(row.userId)
-        if (account) await assignProfile(account, { role: 'agent', agentActive: true }, 'اعتماد طلب مندوب')
+      const why = askReason(status === 'approved' ? 'اعتماد الطلب' : 'رفض الطلب')
+      if (!why) return
+      if (status === 'approved' && row.type === 'topup') {
+        const entryId = 'topup_' + row.id
+        const existingEntry = readCollection('wallet').find(w => w.id === entryId)
+        if (existingEntry && (existingEntry.kind !== 'topup' || existingEntry.requestId !== row.id || existingEntry.userId !== row.userId || Number(existingEntry.amount) !== Number(row.coins))) {
+          message('تعذر اعتماد الطلب: يوجد تعارض في سجل حركة المحفظة. لم يتم تغيير حالة الطلب.')
+          return
+        }
+        if (!existingEntry) {
+          await saveRow('wallet', {
+            id: entryId, userId: row.userId, publicId: accountFor(row.userId)?.publicId || '', amount: Number(row.coins),
+            kind: 'topup', note: 'اعتماد طلب شحن ' + (row.packageName || ''),
+            requestId: row.id, actorId: user?.id, createdAt: new Date().toISOString(),
+          }, entryId)
+        }
+        await saveRow(collection, { ...row, status, walletEntryId: entryId, decidedAt: new Date().toISOString(), decidedBy: user?.id, decisionReason: why }, row.id)
+      } else {
+        await saveRow(collection, { ...row, status, decidedAt: new Date().toISOString(), decidedBy: user?.id, decisionReason: why }, row.id)
+        if (status === 'approved' && row.type === 'agent') {
+          const account = accountFor(row.userId)
+          if (account) await assignProfile(account, { role: 'agent', agentActive: true }, 'اعتماد طلب مندوب')
+        }
       }
+      log(status === 'approved' ? 'اعتماد طلب' : 'رفض طلب', row, why)
+      refresh(); message(status === 'approved' ? 'تم اعتماد الطلب.' : 'تم رفض الطلب.')
+    } catch (error) {
+      message(error?.message || 'تعذر تحديث الطلب. لم يتم تأكيد نجاح العملية.')
+      refresh()
+    } finally {
+      actionLocks.current.delete(lockKey)
     }
-    log(status === 'approved' ? 'اعتماد طلب' : 'رفض طلب', row, why)
-    refresh(); message(status === 'approved' ? 'تم اعتماد الطلب.' : 'تم رفض الطلب.')
   }
   async function decideMembership(row, status) {
-    if (!row || row.status !== 'pending' || !['approved', 'rejected'].includes(status)) return
-    if (status === 'approved') {
+    if (!row || !['approved', 'rejected'].includes(status)) return
+    const lockKey = '__pending_payments:' + row.id
+    if (actionLocks.current.has(lockKey)) return
+    actionLocks.current.add(lockKey)
+    try {
+      const current = readCollection('__pending_payments').find(item => item.id === row.id)
+      if (!current || current.status !== 'pending') {
+        message('تم تحديث حالة طلب العضوية بالفعل. حدّث القائمة قبل أي إجراء آخر.')
+        refresh()
+        return
+      }
+      row = current
       const tier = tiers.find(t => t.id === row.tierId)
-      if (!accountFor(row.userId) || !tier || !['day', 'week', 'month', 'quarter', 'half_year', 'year', 'lifetime'].includes(tier.period || 'month')) {
+      if (status === 'approved' && (!accountFor(row.userId) || !tier || !['day', 'week', 'month', 'quarter', 'half_year', 'year', 'lifetime'].includes(tier.period || 'month'))) {
         message('تعذر اعتماد العضوية: بيانات المستخدم أو مستوى VIP غير صحيحة.')
         return
       }
+      const why = askReason(status === 'approved' ? 'اعتماد العضوية' : 'رفض العضوية')
+      if (!why) return
+      const now = new Date()
+      await saveRow('__pending_payments', { ...row, status, decidedAt: now.toISOString(), decidedBy: user?.id, reason: why }, row.id)
+      if (status === 'approved') {
+        const periodHours = ({ day: 24, week: 168, month: 720, quarter: 2160, half_year: 4368, year: 8760 })[tier?.period || 'month']
+        const expiresAt = tier?.period === 'lifetime' ? null : new Date(now.getTime() + (periodHours || 720) * 3600000).toISOString()
+        const memId = 'mem_' + row.userId
+        await saveRow('__memberships', { id: memId, userId: row.userId, tierId: row.tierId, status: 'active', startedAt: now.toISOString(), expiresAt, quotas: { ...(tier?.quotas || {}) } }, memId)
+      }
+      log(status === 'approved' ? 'اعتماد عضوية' : 'رفض عضوية', row, why); refresh(); message('تم تحديث طلب العضوية.')
+    } catch (error) {
+      message(error?.message || 'تعذر تحديث طلب العضوية. لم يتم تأكيد نجاح العملية.')
+      refresh()
+    } finally {
+      actionLocks.current.delete(lockKey)
     }
-    const why = askReason(status === 'approved' ? 'اعتماد العضوية' : 'رفض العضوية')
-    if (!why) return
-    const now = new Date()
-    await saveRow('__pending_payments', { ...row, status, decidedAt: now.toISOString(), decidedBy: user?.id, reason: why }, row.id)
-    if (status === 'approved') {
-      const tier = tiers.find(t => t.id === row.tierId)
-      const periodHours = ({ day: 24, week: 168, month: 720, quarter: 2160, half_year: 4368, year: 8760 })[tier?.period || 'month']
-      const expiresAt = tier?.period === 'lifetime' ? null : new Date(now.getTime() + (periodHours || 720) * 3600000).toISOString()
-      const memId = 'mem_' + row.userId
-      await saveRow('__memberships', { id: memId, userId: row.userId, tierId: row.tierId, status: 'active', startedAt: now.toISOString(), expiresAt, quotas: { ...(tier?.quotas || {}) } }, memId)
-    }
-    log(status === 'approved' ? 'اعتماد عضوية' : 'رفض عضوية', row, why); refresh(); message('تم تحديث طلب العضوية.')
   }
   async function addGift() {
     const price = Number(giftForm.price)
