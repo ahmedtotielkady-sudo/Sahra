@@ -6,6 +6,7 @@
 // Local-only edition: cross-device presence requires a shared realtime service.
 // Keep the same API so the UI remains functional without contacting Supabase.
 const rooms = new Map()
+const channelSyncListeners = new Map()
 
 function localPresence(channelName, userInfo = {}) {
   const id = globalThis.crypto?.randomUUID?.() || ('presence_' + Date.now() + '_' + Math.random().toString(36).slice(2))
@@ -15,7 +16,9 @@ function localPresence(channelName, userInfo = {}) {
   const notify = () => {
     if (left) return
     const peers = [...(rooms.get(channelName)?.values() || [])]
-    listeners.onSync.forEach((fn) => { try { fn(peers) } catch (e) { console.error(e) } })
+    channelSyncListeners.get(channelName)?.forEach((fn) => {
+      try { fn(peers) } catch (e) { console.error(e) }
+    })
   }
   if (!rooms.has(channelName)) rooms.set(channelName, new Map())
   rooms.get(channelName).set(id, me)
@@ -25,9 +28,18 @@ function localPresence(channelName, userInfo = {}) {
     if (left) return () => {}
     listeners[kind].add(fn)
     if (kind === 'onSync') {
+      if (!channelSyncListeners.has(channelName)) channelSyncListeners.set(channelName, new Set())
+      channelSyncListeners.get(channelName).add(fn)
       try { fn([...((rooms.get(channelName)?.values()) || [])]) } catch (e) { console.error(e) }
     }
-    return () => listeners[kind].delete(fn)
+    return () => {
+      listeners[kind].delete(fn)
+      if (kind === 'onSync') {
+        const subscribers = channelSyncListeners.get(channelName)
+        subscribers?.delete(fn)
+        if (subscribers?.size === 0) channelSyncListeners.delete(channelName)
+      }
+    }
   }
   return {
     leave() {
@@ -35,6 +47,12 @@ function localPresence(channelName, userInfo = {}) {
       left = true
       rooms.get(channelName)?.delete(id)
       listeners.onLeave.forEach((fn) => { try { fn(me) } catch (e) { console.error(e) } })
+      const peers = [...(rooms.get(channelName)?.values() || [])]
+      channelSyncListeners.get(channelName)?.forEach((fn) => {
+        try { fn(peers) } catch (e) { console.error(e) }
+      })
+      listeners.onSync.forEach((fn) => channelSyncListeners.get(channelName)?.delete(fn))
+      if (channelSyncListeners.get(channelName)?.size === 0) channelSyncListeners.delete(channelName)
       listeners.onSync.clear()
       listeners.onJoin.clear()
       listeners.onLeave.clear()
