@@ -422,16 +422,23 @@ export default function OwnerPanel() {
     message('تم تحديث ربط المضيف بالوكالة.')
   }
   async function assignRoomHost(room, hostId) {
-    const host = hostId ? accountFor(hostId) : null
+    const normalizedId = String(hostId || '').trim()
+    const host = normalizedId ? accountFor(normalizedId) : null
     const profile = host && profileFor(host.id)
-    if (hostId && (!host || !profile?.isHost || profile.hostEnabled === false)) {
-      message('لا يمكن تعيين هذا المستخدم: الحساب ليس مضيفًا مفعّلًا.')
+    if (normalizedId && (!host || host.role === 'owner' || host.active === false || isBanned(host) || !profile?.isHost || profile.hostEnabled === false)) {
+      message('لا يمكن تعيين هذا المستخدم: الحساب غير موجود أو غير نشط أو ليس مضيفًا مفعّلًا.')
       return
     }
     const why = askReason('تعيين مضيف للغرفة')
     if (!why) return
-    await saveRow('rooms', { ...room, hostId: host ? host.id : '', hostPublicId: host?.publicId || '', hostName: host ? (profile?.name || host.displayName) : '' }, room.id)
-    log('تغيير مضيف غرفة', room, why); message('تم تحديث مضيف الغرفة.')
+    try {
+      await saveRow('rooms', { ...room, hostId: host ? host.id : '', hostPublicId: host?.publicId || '', hostName: host ? (profile?.name || host.displayName) : '' }, room.id)
+      log('تغيير مضيف غرفة', room, why)
+      message('تم تحديث مضيف الغرفة.')
+    } catch (error) {
+      message(error?.message || 'تعذر تحديث مضيف الغرفة.')
+      refresh()
+    }
   }
   async function adjustWallet() {
     const account = accountFor(walletUserId)
@@ -769,7 +776,7 @@ export default function OwnerPanel() {
 
     {tab === 'agencyHosts' && <section className="space-y-2">{agencyHosts.filter(p => JSON.stringify(p).toLowerCase().includes(query.toLowerCase())).map(p => <article key={p.id} className="rounded-xl border border-white/10 bg-white/[.04] p-3"><div className="mb-2 flex items-center justify-between gap-3"><div><b>{p.name || nameFor(p.userId)}</b><p className="mt-1 text-xs text-white/45">ID: <span className="text-amber-200">{accountFor(p.userId)?.publicId || p.publicId || '—'}</span> · {accountFor(p.userId)?.phone || accountFor(p.userId)?.email || ''}</p></div><button className={BTN} onClick={() => toggleHost(p)}>إلغاء صفة المضيف</button></div><Field label="ID الوكالة المرتبط بها" value={p.agencyId || ''} onChange={v => linkHostToAgency(p, v.trim())} placeholder="ID الوكالة أو اتركه فارغًا لفك الربط"/></article>)}{!agencyHosts.length && <Empty text="لا توجد حسابات مضيفين. أضف مضيفًا من قسم المضيفين أولًا."/>}</section>}
 
-    {tab === 'rooms' && <section className="space-y-2">{rooms.filter(r => JSON.stringify(r).toLowerCase().includes(query.toLowerCase())).map(room => <article key={room.id} className="rounded-xl border border-white/10 bg-white/[.04] p-3"><div className="mb-3 flex items-start justify-between"><div><b>{room.name || 'غرفة بدون اسم'}</b><p className="mt-1 text-xs text-white/45">المعرف: {room.id} · ID المضيف: <span className="text-amber-200">{accountFor(room.hostId)?.publicId || room.hostPublicId || '—'}</span> · المضيف: {room.hostName || nameFor(room.hostId)}</p><p className="mt-1 text-xs text-white/45">الحالة: {room.status || (room.closed ? 'مغلقة' : 'متاحة')}</p></div><Mic2 className="text-violet-200"/></div><Field label="ID مضيف الغرفة (اتركه فارغًا لإزالة المضيف)" value={room.hostPublicId || accountFor(room.hostId)?.publicId || ''} onChange={v => assignRoomHost(room, v.trim())} placeholder="أدخل ID المستخدم العام"/></article>)}{!rooms.length && <Empty text="لا توجد غرف محفوظة."/>}</section>}
+    {tab === 'rooms' && <section className="space-y-2">{rooms.filter(r => JSON.stringify(r).toLowerCase().includes(query.toLowerCase())).map(room => <article key={room.id} className="rounded-xl border border-white/10 bg-white/[.04] p-3"><div className="mb-3 flex items-start justify-between"><div><b>{room.name || 'غرفة بدون اسم'}</b><p className="mt-1 text-xs text-white/45">المعرف: {room.id} · ID المضيف: <span className="text-amber-200">{accountFor(room.hostId)?.publicId || room.hostPublicId || '—'}</span> · المضيف: {room.hostName || nameFor(room.hostId)}</p><p className="mt-1 text-xs text-white/45">الحالة: {room.status || (room.closed ? 'مغلقة' : 'متاحة')}</p></div><Mic2 className="text-violet-200"/></div><button className={BTN + ' w-full'} onClick={() => { const value = window.prompt('أدخل ID المضيف المفعّل، واتركه فارغًا لإزالة المضيف', String(room.hostPublicId || accountFor(room.hostId)?.publicId || '')); if (value !== null) assignRoomHost(room, value) }}>تغيير مضيف الغرفة</button></article>)}{!rooms.length && <Empty text="لا توجد غرف محفوظة."/>}</section>}
 
     {tab === 'wallet' && <section className="space-y-3"><div className="rounded-2xl border border-white/10 bg-white/[.04] p-4"><h3 className="mb-3 font-bold">تعديل رصيد مستخدم</h3><div className="grid gap-3 sm:grid-cols-2"><Field label="ID المستخدم" value={walletUserId} onChange={setWalletUserId} placeholder="أدخل ID المستخدم"/><SelectField label="العملية" value={walletMode} onChange={setWalletMode}><option value="grant">إضافة عملات</option><option value="deduct">خصم عملات</option></SelectField><Field label="عدد العملات" value={walletAmount} onChange={setWalletAmount} type="number"/><Field label="سبب العملية" value={walletReason} onChange={setWalletReason}/></div><button className={PRIMARY + ' mt-3 w-full'} onClick={adjustWallet}><Coins size={14} className="inline"/> تنفيذ وتسجيل الحركة</button></div><div className="space-y-2">{walletRows.filter(r => JSON.stringify(r).toLowerCase().includes(query.toLowerCase())).slice().reverse().map(r => <article key={r.id} className="flex items-center justify-between gap-2 rounded-xl border border-white/10 bg-white/[.035] p-3"><div className="min-w-0"><b>{nameFor(r.userId)}</b><p className="mt-1 text-xs text-white/45">{r.kind || 'حركة'} · {r.note || '—'} · {dateOf(r.createdAt)}</p></div><b className={Number(r.amount) < 0 ? 'text-rose-300' : 'text-emerald-300'} dir="ltr">{Number(r.amount) > 0 ? '+' : ''}{Number(r.amount || 0).toLocaleString('en-US')}</b></article>)}{!walletRows.length && <Empty text="لا توجد حركات محفظة."/>}</div></section>}
 
