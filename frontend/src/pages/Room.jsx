@@ -253,6 +253,15 @@ export default function Room() {
   const banned = !!profile?.banned
   const closed = room && room.isActive === false
 
+  // Immediately silence a live local microphone when room permissions change.
+  // The seat may remain occupied, but mute/lock/kick must never leave audio enabled.
+  useEffect(() => {
+    if (!localMicRef.current) return
+    if (!isMuted && !(closed && !canManage) && !(room && room.chatLocked && !canManage) && !isKicked) return
+    localMicRef.current.getAudioTracks().forEach((track) => { track.enabled = false })
+    setLocalMicOpen(false)
+  }, [isMuted, closed, canManage, room && room.chatLocked, isKicked])
+
   // Only the room host's device runs the responder, preventing duplicate bot messages.
   useEffect(() => {
     if (autoReplyTimer.current) clearTimeout(autoReplyTimer.current)
