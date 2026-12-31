@@ -252,6 +252,9 @@ export default function Room() {
   const isKicked = !!user && kickedIds.includes(user.id)
   const banned = !!profile?.banned
   const closed = room && room.isActive === false
+  // Keep async microphone permission requests aligned with the latest room rules.
+  const micAccessRef = useRef(null)
+  micAccessRef.current = { isMuted, isKicked, closed: !!closed, chatLocked: !!room?.chatLocked, canManage }
 
   // Immediately silence a live local microphone when room permissions change.
   // The seat may remain occupied, but mute/lock/kick must never leave audio enabled.
@@ -431,6 +434,13 @@ export default function Room() {
       if (presenceRef.current !== seatPresence) {
         stream.getTracks().forEach((track) => track.stop())
         throw new Error('تم تغيير الغرفة قبل اكتمال إذن الميكروفون. حاول مرة أخرى داخل الغرفة.')
+      }
+      const latestAccess = micAccessRef.current
+      if (latestAccess?.isMuted || latestAccess?.isKicked ||
+          (latestAccess?.closed && !latestAccess?.canManage) ||
+          (latestAccess?.chatLocked && !latestAccess?.canManage)) {
+        stream.getTracks().forEach((track) => track.stop())
+        throw new Error('تغيّرت صلاحيات الغرفة أثناء طلب إذن الميكروفون. لم يتم حجز المقعد.')
       }
       localMicRef.current = stream
       stream.getAudioTracks().forEach((track) => {
