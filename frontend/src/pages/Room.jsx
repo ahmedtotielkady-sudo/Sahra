@@ -214,7 +214,7 @@ export default function Room() {
         try { active.cancel() } catch {}
       }
     }
-  }, [id])
+  }, [id, user && user.id, myName, profile && profile.avatarUrl])
 
   useEffect(() => {
     if (!user || !id) return
