@@ -297,11 +297,20 @@ export default function Room() {
   const capacity = Number(room && room.seats) || 10
   const compactSeats = capacity > 12
 
+  // Count and render one microphone seat per account. Presence entries have
+  // runtime-specific IDs, so the same account can otherwise consume multiple
+  // seats if duplicate presence records are ever delivered.
+  const seatedListeners = useMemo(() => {
+    const byUserId = new Map()
+    for (const listener of listeners) {
+      if (!listener?.userId || !listener.name || !listener.onMicSeat) continue
+      byUserId.set(listener.userId, listener)
+    }
+    return [...byUserId.values()]
+  }, [listeners])
+
   const seats = useMemo(() => {
-    // Room presence is not a microphone seat: only users who explicitly press
-    // the mic button are rendered on the voice platform.
-    const seated = listeners.filter((l) => l && l.name && l.onMicSeat)
-    const out = seated.map((l) => ({
+    const out = seatedListeners.map((l) => ({
       key: l.userId === room?.hostId ? 'host' : 'l' + l.userId,
       name: l.userId === room?.hostId ? (room.hostName || l.name || 'المضيف') : l.name,
       avatar: l.avatar || '',
@@ -311,7 +320,7 @@ export default function Room() {
     const filled = out.slice(0, capacity)
     while (filled.length < capacity) filled.push({ key: 'e' + filled.length, empty: true })
     return filled
-  }, [room && room.id, room && room.hostId, room && room.hostName, listeners, capacity])
+  }, [room && room.id, room && room.hostId, room && room.hostName, seatedListeners, capacity])
 
   function fail(msg) {
     setErr(msg)
@@ -409,7 +418,7 @@ export default function Room() {
       if (isMuted) return fail('أنت مكتوم في هذه الغرفة')
       if (closed && !canManage) return fail('الغرفة مغلقة — لا يمكنك الصعود إلى المايك')
       if (room && room.chatLocked && !canManage) return fail('المضيف أغلق الصوت في الغرفة')
-      const occupiedSeats = listeners.filter((listener) => listener?.onMicSeat).length
+      const occupiedSeats = seatedListeners.length
       if (occupiedSeats >= capacity) return fail('مقاعد المايك مكتملة حاليًا')
       if (!navigator.mediaDevices?.getUserMedia) throw new Error('فتح الميكروفون غير مدعوم على هذا الجهاز. افتح التطبيق عبر اتصال آمن.')
       const stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true }, video: false })
