@@ -422,10 +422,14 @@ export default function Room() {
       const occupiedSeats = seatedListeners.length
       if (occupiedSeats >= capacity) return fail('مقاعد المايك مكتملة حاليًا')
       if (!navigator.mediaDevices?.getUserMedia) throw new Error('فتح الميكروفون غير مدعوم على هذا الجهاز. افتح التطبيق عبر اتصال آمن.')
+      const seatPresence = presenceRef.current
+      if (!seatPresence) throw new Error('اتصال الغرفة غير جاهز. اخرج من الغرفة وادخل مرة أخرى.')
       const stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true }, video: false })
-      if (!presenceRef.current) {
+      // The permission prompt can outlive navigation or a room switch. Never
+      // attach a late stream to a component whose room presence has changed.
+      if (presenceRef.current !== seatPresence) {
         stream.getTracks().forEach((track) => track.stop())
-        throw new Error('اتصال الغرفة غير جاهز. اخرج من الغرفة وادخل مرة أخرى.')
+        throw new Error('تم تغيير الغرفة قبل اكتمال إذن الميكروفون. حاول مرة أخرى داخل الغرفة.')
       }
       localMicRef.current = stream
       stream.getAudioTracks().forEach((track) => {
@@ -438,7 +442,7 @@ export default function Room() {
         }
       })
       setLocalMicOpen(false)
-      await presenceRef.current.updateInfo({ onMicSeat: true })
+      await seatPresence.updateInfo({ onMicSeat: true })
     } catch (e) {
       const stream = localMicRef.current
       localMicRef.current = null
