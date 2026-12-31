@@ -404,6 +404,7 @@ export default function Room() {
     micActionRef.current = true
     setMicBusy(true)
     setErr('')
+    let seatPresence = null
     try {
       // Leaving the seat must remain possible even if the user was muted
       // or the host locked the room after they joined.
@@ -422,7 +423,7 @@ export default function Room() {
       const occupiedSeats = seatedListeners.length
       if (occupiedSeats >= capacity) return fail('مقاعد المايك مكتملة حاليًا')
       if (!navigator.mediaDevices?.getUserMedia) throw new Error('فتح الميكروفون غير مدعوم على هذا الجهاز. افتح التطبيق عبر اتصال آمن.')
-      const seatPresence = presenceRef.current
+      seatPresence = presenceRef.current
       if (!seatPresence) throw new Error('اتصال الغرفة غير جاهز. اخرج من الغرفة وادخل مرة أخرى.')
       const stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true }, video: false })
       // The permission prompt can outlive navigation or a room switch. Never
@@ -436,9 +437,16 @@ export default function Room() {
         track.enabled = false
         track.onended = () => {
           if (localMicRef.current !== stream) return
+          const remainingTracks = stream.getAudioTracks().filter((audioTrack) => audioTrack.readyState === 'live')
+          if (remainingTracks.length > 0) return
           localMicRef.current = null
+          stream.getTracks().forEach((streamTrack) => {
+            if (streamTrack.readyState !== 'ended') streamTrack.stop()
+          })
           setLocalMicOpen(false)
-          presenceRef.current?.updateInfo({ onMicSeat: false }).catch(() => {})
+          if (presenceRef.current === seatPresence) {
+            seatPresence.updateInfo({ onMicSeat: false }).catch(() => {})
+          }
         }
       })
       setLocalMicOpen(false)
@@ -447,6 +455,11 @@ export default function Room() {
       const stream = localMicRef.current
       localMicRef.current = null
       if (stream) stream.getTracks().forEach((track) => track.stop())
+      if (seatPresence && presenceRef.current === seatPresence) {
+        try { await seatPresence.updateInfo({ onMicSeat: false }) } catch (updateError) {
+          console.warn('Could not clear local seat after microphone failure:', updateError)
+        }
+      }
       setLocalMicOpen(false)
       const denied = e?.name === 'NotAllowedError' || e?.name === 'PermissionDeniedError' || e?.name === 'SecurityError'
       fail(denied ? 'إذن الميكروفون مرفوض. اسمح لتطبيق سهرة باستخدام الميكروفون من إعدادات الهاتف ثم أعد المحاولة.' : (e?.message || 'تعذر تشغيل الميكروفون.'))
