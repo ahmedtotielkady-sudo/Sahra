@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import { App as CapacitorApp } from '@capacitor/app'
-import { HashRouter, Routes, Route, NavLink, useLocation, useNavigate } from 'react-router-dom'
+import { HashRouter, Routes, Route, NavLink, Navigate, useLocation, useNavigate } from 'react-router-dom'
 import { Radio, Gamepad2, MessageSquare, Wallet, UserRound, ShieldCheck, Sparkles } from 'lucide-react'
 import { AppDataProvider, useAuthUser, useSettings, useIsOwner } from './hooks/useApp'
 import Landing from './pages/Landing'
@@ -155,7 +155,7 @@ function Shell() {
           <Route path="/agency" element={<Agency />} />
           <Route path="/family" element={<Family />} />
           <Route path="/owner" element={<OwnerPanel />} />
-          <Route path="*" element={<Home />} />
+          <Route path="*" element={<Navigate to="/" replace />} />
         </Routes>
       </div>
 
