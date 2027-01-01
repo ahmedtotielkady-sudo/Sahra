@@ -124,6 +124,46 @@ export function mountDataRoutes(app, { requireAuth, User }) {
     } catch (e) { next(e); }
   });
 
+  // Only the room owner may assign or revoke a persistent speaking seat.
+  app.put('/api/rooms/:roomId/speaker-seats/:seat', requireAuth, async (req, res, next) => {
+    try {
+      const permission = await roomPermission(req.params.roomId, req.claims.sub);
+      if (!permission.room || !permission.owner) return res.status(404).json({ error: 'ROOM_NOT_FOUND' });
+      const seat = Number(req.params.seat);
+      const capacity = Number(permission.room.data?.seats) || 10;
+      if (!Number.isInteger(seat) || seat < 1 || seat > Math.min(capacity, 30)) {
+        return res.status(400).json({ error: 'INVALID_SPEAKER_SEAT' });
+      }
+      const { userId } = memberSchema.parse(req.body);
+      if (userId === String(req.claims.sub)) return res.status(400).json({ error: 'OWNER_SEAT_NOT_ASSIGNABLE' });
+      const member = await RoomAccess.findOne({ ...roomGrantFilter(permission.room), memberIds: userId }).lean();
+      if (!member) return res.status(404).json({ error: 'ROOM_MEMBER_NOT_FOUND' });
+      const updated = await RoomAccess.findOneAndUpdate(
+        {
+          ...roomGrantFilter(permission.room),
+          speakerSeats: { $not: { $elemMatch: { $or: [{ seat }, { userId: new mongoose.Types.ObjectId(userId) }] } } }
+        },
+        { $push: { speakerSeats: { userId: new mongoose.Types.ObjectId(userId), seat } } },
+        { new: true, runValidators: true }
+      ).lean();
+      if (!updated) return res.status(409).json({ error: 'SPEAKER_SEAT_OCCUPIED_OR_ALREADY_ASSIGNED' });
+      res.json({ roomId: req.params.roomId, userId, seat, canPublish: true });
+    } catch (e) { next(e); }
+  });
+
+  app.delete('/api/rooms/:roomId/speaker-seats/:userId', requireAuth, async (req, res, next) => {
+    try {
+      const permission = await roomPermission(req.params.roomId, req.claims.sub);
+      if (!permission.room || !permission.owner) return res.status(404).json({ error: 'ROOM_NOT_FOUND' });
+      const { userId } = memberSchema.parse({ userId: req.params.userId });
+      await RoomAccess.updateOne(
+        roomGrantFilter(permission.room),
+        { $pull: { speakerSeats: { userId: new mongoose.Types.ObjectId(userId) } } }
+      );
+      res.json({ roomId: req.params.roomId, userId, canPublish: false });
+    } catch (e) { next(e); }
+  });
+
   app.get('/api/rooms/:roomId/messages', requireAuth, async (req, res, next) => {
     try {
       const permission = await roomPermission(req.params.roomId, req.claims.sub);
