@@ -118,7 +118,7 @@ export function mountDataRoutes(app, { requireAuth, User }) {
       const parsed = memberSchema.parse({ userId: req.params.userId });
       await RoomAccess.updateOne(
         { roomId: req.params.roomId, ownerId: req.claims.sub, roomRecordId: permission.room._id },
-        { $pull: { memberIds: new mongoose.Types.ObjectId(parsed.userId) } }
+        { $pull: { memberIds: new mongoose.Types.ObjectId(parsed.userId), speakerSeats: { userId: new mongoose.Types.ObjectId(parsed.userId) } } }
       );
       res.json({ removed: true });
     } catch (e) { next(e); }
