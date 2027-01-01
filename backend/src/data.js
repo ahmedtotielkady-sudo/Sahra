@@ -23,7 +23,8 @@ const roomAccessSchema = new mongoose.Schema({
   roomId: { type: String, required: true, maxlength: 160 },
   ownerId: { type: mongoose.Schema.Types.ObjectId, required: true },
   roomRecordId: { type: mongoose.Schema.Types.ObjectId, required: true },
-  memberIds: [{ type: mongoose.Schema.Types.ObjectId }]
+  memberIds: [{ type: mongoose.Schema.Types.ObjectId }],
+  speakerSeats: [{ userId: { type: mongoose.Schema.Types.ObjectId, required: true }, seat: { type: Number, required: true, min: 1, max: 30 } }]
 }, { timestamps: true, versionKey: false });
 roomAccessSchema.index({ roomId: 1 }, { unique: true });
 roomAccessSchema.index({ memberIds: 1 });
@@ -41,8 +42,8 @@ export function createRoomPermission({ RecordModel = Record, RoomAccessModel = R
     const room = await RecordModel.findOne({ collection: 'rooms', docId: roomId, ...notExpiredFilter() }).lean();
     if (!room) return { allowed: false, room: null, owner: false };
     if (String(room.ownerId) === String(userId)) return { allowed: true, room, owner: true };
-    const access = await RoomAccessModel.exists({ ...roomGrantFilter(room), memberIds: userId });
-    return { allowed: Boolean(access), room, owner: false };
+    const access = await RoomAccessModel.findOne({ ...roomGrantFilter(room), memberIds: userId }).lean();
+    return { allowed: Boolean(access), room, owner: false, access };
   };
 }
 export const roomPermission = createRoomPermission();
@@ -164,7 +165,7 @@ export function mountDataRoutes(app, { requireAuth, User }) {
       if (collection === 'rooms') {
         await RoomAccess.findOneAndUpdate(
           { roomId: docId },
-          { $set: { ownerId: req.claims.sub, roomRecordId: record._id, memberIds: [] } },
+          { $set: { ownerId: req.claims.sub, roomRecordId: record._id, memberIds: [], speakerSeats: [] } },
           { upsert: true, new: true, runValidators: true }
         );
       }
