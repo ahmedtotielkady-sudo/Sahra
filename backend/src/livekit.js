@@ -2,6 +2,7 @@ import { AccessToken } from 'livekit-server-sdk';
 import { z } from 'zod';
 
 const roomIdSchema = z.string().trim().min(1).max(160);
+export const isValidLiveKitRoomId = value => roomIdSchema.safeParse(value).success;
 
 export async function createRoomToken({ roomId, userId, apiKey, apiSecret }) {
   const token = new AccessToken(apiKey, apiSecret, { identity: String(userId), ttl: '1h' });
