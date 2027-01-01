@@ -1,8 +1,8 @@
 import { useEffect, useMemo, useState } from 'react'
 import { useNavigate, Link } from 'react-router-dom'
 import {
-  Plus, Radio, X, Loader2, Mic2, Crown, Lock, Megaphone, Search, Heart,
-  ChevronLeft, Fingerprint, ShieldCheck, Globe2,
+  Plus, Radio, X, Loader2, Mic2, Crown, Lock, Search, Heart,
+  ChevronLeft, Fingerprint, ShieldCheck,
 } from 'lucide-react'
 import { auth } from '../lib/auth'
 import { db } from '../lib/db'
@@ -217,32 +217,25 @@ export default function Home() {
           )}
         </div>
 
-        <div className="mb-4 rounded-2xl panel px-3.5 py-2.5 flex items-start gap-2.5">
-          <Megaphone size={15} className="text-amber-300 shrink-0 mt-0.5" />
-          <p className="text-[11.5px] leading-relaxed text-white/60">{settings.announcement}</p>
-        </div>
-
-        {profile && !profile.country && (
+        <div className="flex items-center justify-end mb-4">
           <button
-            onClick={() => navigate('/profile')}
-            className="press mb-4 w-full flex items-center gap-2.5 rounded-2xl border border-amber-300/30 bg-amber-400/[0.09] px-3.5 py-2.5 text-right"
+            type="button"
+            onClick={() => setQuery((value) => value === '\u0000' ? '' : value)}
+            aria-label="بحث عن غرفة"
+            className="press w-10 h-10 rounded-full border border-violet-300/20 bg-violet-400/10 text-violet-200 grid place-items-center"
           >
-            <Globe2 size={15} className="text-amber-300 shrink-0" />
-            <span className="flex-1 text-[11.5px] leading-relaxed text-amber-100/80">
-              اختر بلدك — يُحدَّد مرة واحدة فقط
-            </span>
-            <ChevronLeft size={15} className="text-amber-200/60 shrink-0" />
+            <Search size={18} />
           </button>
-        )}
-        {/* search */}
-        <div className="relative mb-4">
-          <Search size={17} className="absolute top-1/2 -translate-y-1/2 right-4 text-white/30" />
-          <input
-            value={query}
-            onChange={(e) => setQuery(e.target.value)}
-            placeholder="ابحث عن غرفة…"
-            className="field pe-4 ps-11"
-          />
+          {query !== '\u0000' && query !== '' && (
+            <input
+              autoFocus
+              value={query}
+              onChange={(e) => setQuery(e.target.value)}
+              placeholder="ابحث عن غرفة…"
+              aria-label="ابحث عن غرفة"
+              className="field mr-2 max-w-[min(70vw,18rem)] flex-1"
+            />
+          )}
         </div>
 
         {/* tabs */}
