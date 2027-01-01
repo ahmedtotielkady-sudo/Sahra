@@ -159,7 +159,7 @@ export function mountMessagingRoutes(app, { requireAuth, User }) {
         const allowedIds = new Set(allowed.map(x => id(x._id)));
         const clauses = requests.filter(x => allowedIds.has(x.id)).flatMap(x => {
           const after = new Date(x.after);
-          return Number.isNaN(after.getTime()) ? [] : [{ channelId: x.id, createdAt: { $gt: after } }];
+          return Number.isNaN(after.getTime()) ? [] : [{ channelId: x.id, createdAt: { $gte: after } }];
         });
         if (!clauses.length) return res.json({ messages: [] });
         const rows = await Message.find({ $or: clauses }).sort({ createdAt: 1, _id: 1 }).limit(500).lean();
