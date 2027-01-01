@@ -472,7 +472,7 @@ export default function OwnerPanel() {
   async function adjustAgencyWallet() {
     const agency = agencies.find(a => a.id === agencyWalletId)
     const amount = Number(agencyWalletAmount)
-    if (!agency || !Number.isSafeInteger(amount) || amount <= 0 || !['add', 'deduct'].includes(agencyWalletMode) || !agencyWalletReason.trim()) {
+    if (!agency || !Number.isSafeInteger(amount) || amount <= 0 || !['grant', 'deduct'].includes(agencyWalletMode) || !agencyWalletReason.trim()) {
       message('اختر الوكالة واكتب كمية صحيحة وسبب العملية.'); return
     }
     const balance = agencyBalanceFor(agency.id)
