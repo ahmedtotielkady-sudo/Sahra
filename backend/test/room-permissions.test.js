@@ -15,6 +15,7 @@ const room = {
 
 function setup({ foundRoom = room, granted = false } = {}) {
   const calls = { roomQuery: null, grantQuery: null };
+  const accessDoc = granted ? { _id: 'grant', speakerSeats: [{ userId: memberId, seat: 2 }] } : null;
   const RecordModel = {
     findOne(query) {
       calls.roomQuery = query;
@@ -22,9 +23,9 @@ function setup({ foundRoom = room, granted = false } = {}) {
     }
   };
   const RoomAccessModel = {
-    exists: async query => {
+    findOne(query) {
       calls.grantQuery = query;
-      return granted ? { _id: 'grant' } : null;
+      return { lean: async () => accessDoc };
     }
   };
   return { permission: createRoomPermission({ RecordModel, RoomAccessModel }), calls };
@@ -43,6 +44,7 @@ test('explicit member grant is scoped to the exact room record generation', asyn
   const result = await permission('room-alpha', memberId);
   assert.equal(result.allowed, true);
   assert.equal(result.owner, false);
+  assert.equal(result.access.speakerSeats[0].seat, 2);
   assert.deepEqual(calls.grantQuery, {
     ...roomGrantFilter(room),
     memberIds: memberId
