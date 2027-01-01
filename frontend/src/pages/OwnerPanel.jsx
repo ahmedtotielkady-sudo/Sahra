@@ -34,6 +34,7 @@ const SECTIONS = [
   { id: 'agencyTopup', label: 'شحن وكالات الشحن', icon: Building2 },
   { id: 'requests', label: 'طلبات الشحن والعضويات', icon: ClipboardList },
   { id: 'gifts', label: 'الهدايا', icon: Gift },
+  { id: 'store', label: 'متجر سهرة', icon: Sparkles },
   { id: 'packages', label: 'باقات العملات', icon: Coins },
   { id: 'vip', label: 'VIP والعضويات', icon: Package },
   { id: 'messages', label: 'الرسائل', icon: MessageSquare },
@@ -44,7 +45,7 @@ const SECTIONS = [
 ]
 const COLLECTIONS = [
   'profiles','rooms','agencies','wallet','requests','messages','gifts','packages',
-  '__tiers','__memberships','__pending_payments','settings','phone_bans','agency_wallet'
+  '__tiers','__memberships','__pending_payments','settings','phone_bans','agency_wallet','store_items'
 ]
 const read = key => { try { const v = JSON.parse(localStorage.getItem(key) || '[]'); return Array.isArray(v) ? v : [] } catch { return [] } }
 const readCollection = name => read(PREFIX + name)
@@ -113,6 +114,7 @@ export default function OwnerPanel() {
   const [agencyWalletReason, setAgencyWalletReason] = useState('')
   const [agencyWalletMode, setAgencyWalletMode] = useState('grant')
   const [giftForm, setGiftForm] = useState({ name: '', emoji: '🎁', price: '' })
+  const [storeForm, setStoreForm] = useState({ name: '', emoji: '✨', price: '', category: 'frames', description: '', duration: 'permanent' })
   const [packageForm, setPackageForm] = useState({ name: '', coins: '', price: '' })
   const [tierForm, setTierForm] = useState({ id: '', name: '', price: '', period: 'month', currency: 'EGP' })
   const [settingsForm, setSettingsForm] = useState({ appName: 'سهرة', announcement: '', payChannel: '', payName: '', payWallet: '', topupNote: '', minTopup: '50' })
@@ -203,6 +205,7 @@ export default function OwnerPanel() {
   const requests = data.requests || []
   const pendingMemberships = data.__pending_payments || []
   const gifts = data.gifts || []
+  const storeItems = data.store_items || []
   const packages = data.packages || []
   const tiers = data.__tiers || []
   const memberships = data.__memberships || []
@@ -588,6 +591,26 @@ export default function OwnerPanel() {
     const row = { id: uid('gift_'), name: giftForm.name.trim().slice(0, 80), emoji: (giftForm.emoji || '🎁').slice(0, 12), price, active: true, createdAt: new Date().toISOString() }
     await saveRow('gifts', row, row.id); setGiftForm({ name: '', emoji: '🎁', price: '' }); log('إضافة هدية', row, 'إضافة من لوحة المالك'); message('تمت إضافة الهدية.')
   }
+  async function addStoreItem() {
+    const price = Number(storeForm.price)
+    if (!storeForm.name.trim() || !Number.isSafeInteger(price) || price < 0) { message('أدخل اسم العنصر وسعرًا صحيحًا.'); return }
+    const row = { id: uid('store_'), name: storeForm.name.trim().slice(0, 80), emoji: (storeForm.emoji || '✨').slice(0, 12), price, category: storeForm.category, description: storeForm.description.trim().slice(0, 180), duration: storeForm.duration, active: true, createdAt: new Date().toISOString() }
+    await saveRow('store_items', row, row.id)
+    setStoreForm({ name: '', emoji: '✨', price: '', category: 'frames', description: '', duration: 'permanent' })
+    log('إضافة عنصر متجر', row, 'إضافة من لوحة المالك')
+    message('تمت إضافة العنصر للمتجر.')
+  }
+  async function editStoreItem(item) {
+    const name = window.prompt('اسم العنصر', item.name || '')
+    if (name == null || !name.trim()) return
+    const priceText = window.prompt('السعر الجديد بالعملات', String(item.price || 0))
+    if (priceText == null) return
+    const price = Number(priceText)
+    if (!Number.isSafeInteger(price) || price < 0) { message('السعر غير صحيح.'); return }
+    await saveRow('store_items', { ...item, name: name.trim().slice(0, 80), price }, item.id)
+    log('تعديل عنصر متجر', item, 'تعديل الاسم أو السعر من لوحة المالك')
+    message('تم تحديث العنصر.')
+  }
   async function addPackage() {
     const coins = Number(packageForm.coins)
     const price = Number(packageForm.price)
@@ -817,6 +840,22 @@ export default function OwnerPanel() {
     </section>}
 
     {tab === 'requests' && <section className="space-y-2">{allRequests.map(row => <article key={row.collectionName + row.id} className="rounded-xl border border-white/10 bg-white/[.04] p-3"><div className="flex items-start justify-between gap-2"><div><b>{row.type === 'topup' ? 'طلب شحن' : row.collectionName === '__pending_payments' ? 'طلب عضوية VIP' : row.type === 'agent' ? 'طلب انضمام مندوب' : row.type || 'طلب'}</b><p className="mt-1 text-xs text-white/45">{nameFor(row.userId)} · ID: <span className="text-amber-200">{accountFor(row.userId)?.publicId || row.publicId || '—'}</span></p><p className="mt-1 text-xs text-white/60">{row.packageName || row.tierId || row.note || ''}</p><p className="mt-1 text-xs text-white/45">{row.type === 'topup' ? 'عملات: ' + (row.coins || 0) + ' · السعر: ' + (row.price || 0) : 'القيمة: ' + (row.amount || '—')}</p><p className="mt-1 text-[11px] text-white/35">{row.payerNumber || row.method || ''} · {dateOf(row.createdAt)}</p>{row.receiptUrl && <a className="mt-2 inline-block text-xs text-violet-300 underline" href={row.receiptUrl} target="_blank" rel="noreferrer">عرض إيصال الدفع</a>}</div><span className="text-xs text-amber-200">{row.status}</span></div>{row.status === 'pending' && <div className="mt-3 flex gap-2"><button className={PRIMARY} onClick={() => row.collectionName === '__pending_payments' ? decideMembership(row, 'approved') : decideRequest(row, 'approved')}><Check size={13} className="inline"/> اعتماد</button><button className={DANGER} onClick={() => row.collectionName === '__pending_payments' ? decideMembership(row, 'rejected') : decideRequest(row, 'rejected')}><X size={13} className="inline"/> رفض</button></div>}</article>)}{!allRequests.length && <Empty text="لا توجد طلبات مطابقة."/>}</section>}
+
+    {tab === 'store' && <section className="space-y-3">
+      <div className="rounded-2xl border border-violet-400/20 bg-white/[.04] p-4"><h3 className="mb-3 font-bold">إضافة عنصر للمتجر</h3>
+        <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">
+          <Field label="اسم العنصر" value={storeForm.name} onChange={v => setStoreForm({ ...storeForm, name: v })}/>
+          <Field label="الرمز / الإيموجي" value={storeForm.emoji} onChange={v => setStoreForm({ ...storeForm, emoji: v })}/>
+          <Field label="السعر بالعملات" value={storeForm.price} onChange={v => setStoreForm({ ...storeForm, price: v })} type="number"/>
+          <SelectField label="القسم" value={storeForm.category} onChange={v => setStoreForm({ ...storeForm, category: v })}><option value="gifts">الهدايا</option><option value="frames">إطارات الصور</option><option value="titles">الألقاب والشارات</option><option value="entrances">مؤثرات الدخول</option></SelectField>
+          <SelectField label="الصلاحية" value={storeForm.duration} onChange={v => setStoreForm({ ...storeForm, duration: v })}><option value="permanent">دائمة</option><option value="7d">7 أيام</option><option value="30d">30 يومًا</option></SelectField>
+          <Field label="وصف مختصر" value={storeForm.description} onChange={v => setStoreForm({ ...storeForm, description: v })}/>
+        </div><button className={PRIMARY + ' mt-3 w-full'} onClick={addStoreItem}><Plus size={14} className="inline"/> إضافة عنصر</button>
+      </div>
+      <h3 className="font-bold">عناصر المتجر ({storeItems.length})</h3>
+      {storeItems.map(item => <article key={item.id} className="flex items-center justify-between gap-3 rounded-xl border border-white/10 bg-white/[.04] p-3"><div className="min-w-0"><b>{item.emoji || '✨'} {item.name}</b><p className="mt-1 text-xs text-white/45">{({gifts:'الهدايا',frames:'إطارات الصور',titles:'الألقاب والشارات',entrances:'مؤثرات الدخول'})[item.category] || item.category} · {Number(item.price || 0).toLocaleString('ar-EG')} عملة · {item.duration === 'permanent' ? 'دائم' : item.duration === '7d' ? '7 أيام' : '30 يومًا'}</p></div><div className="flex shrink-0 flex-wrap gap-2"><button className={BTN} onClick={() => saveRow('store_items', { ...item, active: item.active === false }, item.id)}>{item.active === false ? 'تفعيل' : 'إيقاف'}</button><button className={BTN} onClick={() => editStoreItem(item)}>تعديل</button><button className={DANGER} onClick={async () => { if (window.confirm('حذف العنصر من المتجر؟')) { await removeRow('store_items', item.id); log('حذف عنصر متجر', item, 'حذف من لوحة المالك') } }}>حذف</button></div></article>)}
+      {!storeItems.length && <Empty text="لا توجد عناصر. أضف أول عنصر من النموذج."/>}
+    </section>}
 
     {tab === 'gifts' && <section className="space-y-3"><div className="rounded-2xl border border-white/10 bg-white/[.04] p-4"><h3 className="mb-3 font-bold">إضافة هدية</h3><div className="grid grid-cols-3 gap-2"><Field label="اسم الهدية" value={giftForm.name} onChange={v => setGiftForm({ ...giftForm, name: v })}/><Field label="الرمز" value={giftForm.emoji} onChange={v => setGiftForm({ ...giftForm, emoji: v })}/><Field label="السعر بالعملات" value={giftForm.price} onChange={v => setGiftForm({ ...giftForm, price: v })} type="number"/></div><button className={PRIMARY + ' mt-3 w-full'} onClick={addGift}><Plus size={14} className="inline"/> إضافة الهدية</button></div>{gifts.map(g => <article key={g.id} className="flex items-center justify-between gap-3 rounded-xl border border-white/10 bg-white/[.04] p-3"><div><b>{g.emoji || '🎁'} {g.name}</b><p className="mt-1 text-xs text-white/45">السعر: {g.price} عملة · {g.active === false ? 'موقوفة' : 'نشطة'}</p></div><div className="flex gap-2"><button className={BTN} onClick={() => saveRow('gifts', { ...g, active: g.active === false }, g.id)}>{g.active === false ? 'تفعيل' : 'إيقاف'}</button><button className={DANGER} onClick={async () => { if (window.confirm('حذف الهدية؟')) { await removeRow('gifts', g.id); log('حذف هدية', g, 'حذف من لوحة المالك') } }}>حذف</button></div></article>)}{!gifts.length && <Empty text="لا توجد هدايا. أضف الهدايا من النموذج."/>}</section>}
 
