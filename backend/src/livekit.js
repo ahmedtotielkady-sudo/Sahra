@@ -4,12 +4,12 @@ import { z } from 'zod';
 const roomIdSchema = z.string().trim().min(1).max(160);
 export const isValidLiveKitRoomId = value => roomIdSchema.safeParse(value).success;
 
-export async function createRoomToken({ roomId, userId, apiKey, apiSecret }) {
+export async function createRoomToken({ roomId, userId, apiKey, apiSecret, canPublish = false }) {
   const token = new AccessToken(apiKey, apiSecret, { identity: String(userId), ttl: '1h' });
   token.addGrant({
     roomJoin: true,
     room: `sahra-${roomId}`,
-    canPublish: true,
+    canPublish: Boolean(canPublish),
     canSubscribe: true
   });
   return token.toJwt();
@@ -35,7 +35,8 @@ export function mountLiveKitRoutes(app, { requireAuth, roomPermission }) {
       const identity = String(req.claims.sub);
       const roomName = `sahra-${roomId}`;
       const token = await createRoomToken({
-        roomId, userId: identity, apiKey: LIVEKIT_API_KEY, apiSecret: LIVEKIT_API_SECRET
+        roomId, userId: identity, apiKey: LIVEKIT_API_KEY, apiSecret: LIVEKIT_API_SECRET,
+        canPublish: permission.owner || Boolean(permission.access?.speakerSeats?.some(seat => String(seat.userId) === identity))
       });
       res.json({ serverUrl: LIVEKIT_URL, roomName, identity, token, expiresIn: 3600 });
     } catch (error) { next(error); }
