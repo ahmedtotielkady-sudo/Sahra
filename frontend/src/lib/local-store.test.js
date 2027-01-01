@@ -143,3 +143,53 @@ test('unsubscribed local listeners stop receiving events', async () => {
   })
   assert.equal(events.length, 0)
 })
+
+test('a user can create only one room', async () => {
+  const first = await localApiCall('insertShared', {
+    collection: 'rooms',
+    data: { name: 'First room', hostId: 'user-1', isActive: true },
+  })
+  assert.equal(first.hostId, 'user-1')
+
+  await assert.rejects(
+    localApiCall('insertShared', {
+      collection: 'rooms',
+      data: { name: 'Second room', hostId: 'user-1', isActive: true },
+    }),
+    error => error.code === 'ROOM_LIMIT_REACHED' && error.message.includes('غرفة واحدة فقط')
+  )
+
+  const rooms = await localApiCall('selectShared', { collection: 'rooms' })
+  assert.equal(rooms.length, 1)
+  assert.equal(rooms[0].id, first.id)
+})
+
+test('different users can each create one room', async () => {
+  await localApiCall('insertShared', {
+    collection: 'rooms',
+    data: { name: 'User one room', hostId: 'user-1' },
+  })
+  await localApiCall('insertShared', {
+    collection: 'rooms',
+    data: { name: 'User two room', hostId: 'user-2' },
+  })
+
+  const rooms = await localApiCall('selectShared', { collection: 'rooms' })
+  assert.equal(rooms.length, 2)
+  assert.deepEqual(rooms.map(room => room.hostId).sort(), ['user-1', 'user-2'])
+})
+
+test('inactive room still counts toward the one-room-per-user limit', async () => {
+  await localApiCall('insertShared', {
+    collection: 'rooms',
+    data: { name: 'Closed room', hostId: 'user-1', isActive: false },
+  })
+
+  await assert.rejects(
+    localApiCall('insertShared', {
+      collection: 'rooms',
+      data: { name: 'Replacement room', hostId: 'user-1', isActive: true },
+    }),
+    error => error.code === 'ROOM_LIMIT_REACHED'
+  )
+})
