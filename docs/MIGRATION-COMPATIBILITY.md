@@ -62,3 +62,12 @@ No runtime files, server configuration, database records, or user data were chan
 - Added messaging contract unit tests.
 - Added the migration branch to the backend workflow push trigger.
 - GitHub Actions currently reports no workflow run for the latest push; test execution is therefore **not yet verified**.
+
+
+## Family route input hardening
+
+- Added ObjectId-format validation before database lookups on family status changes and family message read/send routes.
+- Added the same family-ID validation to member removal, which already validated the target user ID.
+- Invalid family identifiers now return the route's explicit `400 INVALID_FAMILY_ID` response instead of reaching Mongoose and potentially becoming an internal cast error.
+- This is a narrow input-validation hardening change only. It does not alter family membership rules, close/delete behavior, or frontend mode.
+- GitHub Actions has not yet reported a run for this commit, so automated execution remains unverified.
