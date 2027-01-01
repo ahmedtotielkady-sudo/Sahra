@@ -80,3 +80,15 @@ No runtime files, server configuration, database records, or user data were chan
 - Member grants are asserted against the exact room record generation (`roomId`, `ownerId`, and `roomRecordId`), preventing a stale grant from authorizing a replacement room with the same logical ID.
 - These are isolated unit tests with mocked model methods; they do not replace HTTP-level tests against MongoDB or a deployment.
 - GitHub Actions execution has not yet been observed for the latest commit; test status remains unverified.
+
+
+## LiveKit authorization review
+
+- Confirmed the token route requires Sahra authentication and calls the same room-permission helper used by room data routes before issuing a LiveKit credential.
+- Confirmed missing room access returns `404 ROOM_NOT_FOUND`; LiveKit credentials are not generated on that branch.
+- Confirmed LiveKit API credentials remain server-side and the route requires a `wss://` server URL.
+- Exported the existing room-ID schema check as `isValidLiveKitRoomId` and added unit coverage for whitespace-only, missing, and oversized identifiers.
+- Existing token tests inspect the signed JWT payload for the requested room and user identity, publish/subscribe grants, and a one-hour expiry ceiling.
+- Important remaining product/security decision: the current token grants `canPublish: true` to every authorized room member. It does not yet implement mic-seat ownership, host-only moderation, or per-role publish restrictions. Do not interpret room membership as proof that a user should be allowed to speak.
+- The frontend voice client requests a token from the Sahra API and does not contain LiveKit API secrets. It disconnects the LiveKit room if connection or optional microphone activation fails.
+- GitHub Actions still has no observed run for the latest commit; automated test execution remains unverified.
