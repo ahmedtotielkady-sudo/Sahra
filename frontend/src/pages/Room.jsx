@@ -141,6 +141,7 @@ export default function Room() {
   const [showEdit, setShowEdit] = useState(false)
   const [edit, setEdit] = useState({ name: '', topic: '', emoji: '🌙', seats: 10 })
   const [saving, setSaving] = useState(false)
+  const roomSaveLockRef = useRef(false)
   const [botOpen, setBotOpen] = useState(false)
   const [botQuestion, setBotQuestion] = useState('')
   const [botAnswer, setBotAnswer] = useState('أهلاً بيك ❤️ أنا مساعد سهرة المحلي. اسألني عن استخدام التطبيق.')
@@ -705,6 +706,8 @@ export default function Room() {
   }
 
   async function patchRoom(patch, okMsg) {
+    if (roomSaveLockRef.current) return false
+    roomSaveLockRef.current = true
     setSaving(true)
     setErr('')
     try {
@@ -715,6 +718,7 @@ export default function Room() {
       fail(e.message || 'تعذر تنفيذ العملية')
       return false
     } finally {
+      roomSaveLockRef.current = false
       setSaving(false)
     }
   }
@@ -733,12 +737,18 @@ export default function Room() {
   }
 
   async function deleteRoom() {
+    if (roomSaveLockRef.current) return
+    roomSaveLockRef.current = true
+    setSaving(true)
     try {
       await db.deleteShared('rooms', id)
       setShowMenu(false)
       navigate('/')
     } catch (e) {
       fail(e.message || 'تعذر حذف الغرفة')
+    } finally {
+      roomSaveLockRef.current = false
+      setSaving(false)
     }
   }
 
