@@ -71,3 +71,12 @@ No runtime files, server configuration, database records, or user data were chan
 - Invalid family identifiers now return the route's explicit `400 INVALID_FAMILY_ID` response instead of reaching Mongoose and potentially becoming an internal cast error.
 - This is a narrow input-validation hardening change only. It does not alter family membership rules, close/delete behavior, or frontend mode.
 - GitHub Actions has not yet reported a run for this commit, so automated execution remains unverified.
+
+
+## Room authorization contract tests
+
+- Added `backend/test/room-permissions.test.js` against the production `createRoomPermission` helper.
+- Covers owner access without a member grant, explicit member grants, denial without a grant, and denial when the room record is missing/expired.
+- Member grants are asserted against the exact room record generation (`roomId`, `ownerId`, and `roomRecordId`), preventing a stale grant from authorizing a replacement room with the same logical ID.
+- These are isolated unit tests with mocked model methods; they do not replace HTTP-level tests against MongoDB or a deployment.
+- GitHub Actions execution has not yet been observed for the latest commit; test status remains unverified.
