@@ -7,10 +7,9 @@ import {
 import { auth } from '../lib/auth'
 import { db } from '../lib/db'
 import {
-  useAuthUser, useMyProfile, useSettings, useWallet, useRooms, roleOf, APP_GROUP, fmt,
+  useAuthUser, useMyProfile, useSettings, useRooms, roleOf, APP_GROUP, fmt,
   roomImage, roomCode, EAGLE_ART, PHOTO_CREDITS,
 } from '../hooks/useApp'
-import TopBar from '../components/TopBar'
 
 const EMOJIS = ['🌙', '🎼', '🎧', '🎮', '💬', '👑', '🎤', '🔥', '🌸', '⚽']
 const TABS = [
@@ -50,7 +49,6 @@ export default function Home() {
   const navigate = useNavigate()
   const { settings } = useSettings()
   const { profile } = useMyProfile(user)
-  const { balance } = useWallet(user)
   const role = roleOf(profile, isOwner)
   const canCreate = isOwner || role === 'agent' || settings.allowRoomCreation
 
