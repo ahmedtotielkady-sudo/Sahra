@@ -67,6 +67,11 @@ export async function localApiCall(action, params = {}) {
     case 'select': case 'selectShared': return selected(c, params)
     case 'get': case 'getShared': return rows.find(r => r.id === params.id) || null
     case 'insert': case 'insertShared': {
+      if (c === 'rooms' && params.data?.hostId && rows.some((room) => room.hostId === params.data.hostId)) {
+        const error = new Error('يمكن لكل مستخدم إنشاء غرفة واحدة فقط')
+        error.code = 'ROOM_LIMIT_REACHED'
+        throw error
+      }
       const row = { ...params.data, id: params.id || uid(), createdAt: params.data?.createdAt || stamp, updatedAt: stamp }
       rows.push(row); save(); emit(c, 'INSERT', row); return row
     }
