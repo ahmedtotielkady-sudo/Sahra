@@ -47,3 +47,18 @@ Working branch: `work/sahra-mrfqy-server-migration`
 - Read the current Android workflow environment values and branch triggers.
 
 No runtime files, server configuration, database records, or user data were changed by this audit.
+
+
+## Follow-up messaging contract check
+
+- The frontend server-mode dispatcher posts the same action envelope used by the backend: `{ action, ...params }` to `POST /api/messaging`.
+- The backend response objects use camelCase fields (`channelId`, `senderId`, `createdAt`), which matches the server-mode frontend consumers. The legacy `fromRow` snake_case converter is only used by the old Supabase Realtime path.
+- Server-mode `onMessage` currently polls the authenticated REST history endpoint every 3 seconds. This is a temporary fallback, not push realtime. It establishes a baseline on subscription and then emits newly observed message IDs.
+- Added focused unit coverage for group/message validation and response view shapes in `backend/test/messaging-contract.test.js`.
+- Exported the existing schema/view helpers from `backend/src/messaging.js` so the tests can exercise the actual production contract rather than duplicated test-only schemas.
+
+## Latest work on this branch
+
+- Added messaging contract unit tests.
+- Added the migration branch to the backend workflow push trigger.
+- GitHub Actions currently reports no workflow run for the latest push; test execution is therefore **not yet verified**.
