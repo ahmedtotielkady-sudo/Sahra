@@ -56,6 +56,7 @@ export default function Home() {
 
   const { rooms, loading } = useRooms()
   const list = (rooms || []).filter((r) => r.isActive !== false)
+  const hasOwnRoom = (rooms || []).some((room) => room.hostId === user?.id)
 
   // the owner badge count comes from one aggregate, not a full list subscription
   const [pending, setPending] = useState(0)
@@ -146,6 +147,10 @@ export default function Home() {
   const displayName = profile?.name || user?.displayName || 'مستخدم'
 
   async function createRoom() {
+    if (hasOwnRoom) {
+      setErr('يمكن لكل مستخدم إنشاء غرفة واحدة فقط')
+      return
+    }
     if (!form.name.trim()) {
       setErr('اكتب اسماً للغرفة')
       return
@@ -192,9 +197,7 @@ export default function Home() {
       </div>
 
       <div className="relative max-w-6xl mx-auto w-full px-4 md:px-8 pt-[calc(env(safe-area-inset-top,0px)+0.75rem)] pb-28 md:pb-10">
-        <header className="mb-5">
-          <TopBar user={user} profile={profile} balance={balance} role={role} badge={isOwner ? pending : 0} />
-        </header>
+        <header className="mb-5 h-10" aria-hidden="true" />
 
 
         <div className="flex items-center gap-3 mb-4">
@@ -261,13 +264,15 @@ export default function Home() {
             <Radio size={13} className="text-violet-300" />
             غرف مباشرة · {fmt(visible.length)}
           </h2>
-          {canCreate ? (
+          {canCreate && !hasOwnRoom ? (
             <button
               onClick={() => setShowCreate(true)}
               className="press flex items-center gap-1.5 rounded-full bg-white/[0.06] border border-white/10 px-3 py-1.5 text-[11px] font-bold"
             >
               <Plus size={13} /> غرفة جديدة
             </button>
+          ) : hasOwnRoom ? (
+            <span className="text-[10px] text-amber-200/65">يمكنك إنشاء غرفة واحدة فقط</span>
           ) : (
             <span className="text-[10px] text-white/25 flex items-center gap-1">
               <Lock size={11} /> إنشاء الغرف للوكلاء
@@ -296,7 +301,7 @@ export default function Home() {
                 ? 'أنشئ أول غرفة وابدأ استقبال الزوار.'
                 : 'انتظر افتتاح الغرف من الإدارة أو الوكلاء.'}
             </p>
-            {canCreate && !query && (
+            {canCreate && !hasOwnRoom && !query && (
               <button onClick={() => setShowCreate(true)} className="btn-primary px-5 py-2.5 text-sm">
                 إنشاء غرفة
               </button>
@@ -358,7 +363,7 @@ export default function Home() {
         <p className="text-center text-[9px] text-white/20 mt-6">{PHOTO_CREDITS}</p>
       </div>
 
-      {canCreate && (
+      {canCreate && !hasOwnRoom && (
         <button
           onClick={() => setShowCreate(true)}
           className="md:hidden fixed bottom-[calc(env(safe-area-inset-bottom,0px)+4.75rem)] left-4 z-20 w-14 h-14 rounded-full btn-primary grid place-items-center glow-violet"
