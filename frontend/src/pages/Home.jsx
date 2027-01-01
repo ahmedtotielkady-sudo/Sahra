@@ -100,6 +100,7 @@ export default function Home() {
 
   const [tab, setTab] = useState('all')
   const [query, setQuery] = useState('')
+  const [showSearch, setShowSearch] = useState(false)
   const favKey = 'sawti_favs_' + (user?.id || 'guest')
   const [favs, setFavs] = useState(() => {
     try {
@@ -195,48 +196,48 @@ export default function Home() {
           <TopBar user={user} profile={profile} balance={balance} role={role} badge={isOwner ? pending : 0} />
         </header>
 
-        <div className="flex items-center justify-between gap-3 mb-4">
-          <div className="min-w-0">
+
+        <div className="flex items-center gap-3 mb-4">
+          <div className="min-w-0 flex-1">
             <h1 className="font-logo text-3xl md:text-4xl leading-tight gold-text">
               {settings.appName}
             </h1>
             <p className="text-[10px] tracking-[0.32em] text-amber-200/50">VOICE LIVE</p>
           </div>
+          <button
+            type="button"
+            onClick={() => setShowSearch((value) => !value)}
+            aria-label="بحث عن غرفة"
+            aria-expanded={showSearch}
+            className="press shrink-0 w-11 h-11 rounded-full border border-violet-300/25 bg-violet-400/10 text-violet-200 grid place-items-center"
+          >
+            <Search size={19} />
+          </button>
           {isOwner && (
             <button
               onClick={() => navigate('/owner')}
               className="press shrink-0 flex items-center gap-1.5 rounded-full border border-amber-300/35 bg-amber-400/10 px-3 py-2 text-[11px] font-bold text-amber-200"
             >
               <ShieldCheck size={13} /> تحكم المالك
-              {pending > 0 && (
-                <span className="min-w-[16px] h-[16px] px-1 rounded-full bg-rose-500 text-[9px] grid place-items-center">
-                  {pending}
-                </span>
-              )}
+              {pending > 0 && <span className="min-w-[16px] h-[16px] px-1 rounded-full bg-rose-500 text-[9px] grid place-items-center">{pending}</span>}
             </button>
           )}
         </div>
-
-        <div className="flex items-center justify-end mb-4">
-          <button
-            type="button"
-            onClick={() => setQuery((value) => value === '\u0000' ? '' : value)}
-            aria-label="بحث عن غرفة"
-            className="press w-10 h-10 rounded-full border border-violet-300/20 bg-violet-400/10 text-violet-200 grid place-items-center"
-          >
-            <Search size={18} />
-          </button>
-          {query !== '\u0000' && query !== '' && (
+        {showSearch && (
+          <div className="relative mb-4 animate-fade-up">
             <input
               autoFocus
               value={query}
               onChange={(e) => setQuery(e.target.value)}
               placeholder="ابحث عن غرفة…"
               aria-label="ابحث عن غرفة"
-              className="field mr-2 max-w-[min(70vw,18rem)] flex-1"
+              className="field pe-4 ps-11"
             />
-          )}
-        </div>
+            <button type="button" onClick={() => { setQuery(''); setShowSearch(false) }} aria-label="إغلاق البحث" className="absolute left-3 top-1/2 -translate-y-1/2 text-white/45">
+              <X size={17} />
+            </button>
+          </div>
+        )}
 
         {/* tabs */}
         <div className="flex gap-2 mb-4">
