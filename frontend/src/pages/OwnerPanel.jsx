@@ -4,7 +4,7 @@ import {
   ShieldCheck, Users, Activity, RefreshCw, Search, Ban, CheckCircle2, Crown, Lock,
   History, Home, Building2, Mic2, Wallet, Gift, Package, ClipboardList, MessageSquare,
   Database, Eye, Check, X, UserCog, Phone, UserPlus, Plus, Trash2, Power, Coins,
-  Settings, FileText, Save, Edit3, Clock, Shield, ArrowUpCircle, ArrowDownCircle, Bot,
+  Settings, FileText, Save, Edit3, Clock, Shield, ArrowUpCircle, ArrowDownCircle, Bot, Sparkles,
 } from 'lucide-react'
 import { auth } from '../lib/auth'
 import { useAuthUser } from '../hooks/useApp'
