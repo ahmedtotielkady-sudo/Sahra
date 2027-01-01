@@ -32,3 +32,19 @@ test('LiveKit tokens for different users have distinct identities', async () => 
   const second = decodePayload(await createRoomToken({ ...common, userId: 'user-b' }));
   assert.notEqual(first.sub, second.sub);
 });
+
+
+import { isValidLiveKitRoomId } from '../src/livekit.js';
+
+test('LiveKit room identifier validation accepts trimmed non-empty IDs up to 160 characters', () => {
+  assert.equal(isValidLiveKitRoomId('room-123'), true);
+  assert.equal(isValidLiveKitRoomId('  room-123  '), true);
+  assert.equal(isValidLiveKitRoomId('r'.repeat(160)), true);
+});
+
+test('LiveKit room identifier validation rejects empty and oversized IDs', () => {
+  assert.equal(isValidLiveKitRoomId('   '), false);
+  assert.equal(isValidLiveKitRoomId('r'.repeat(161)), false);
+  assert.equal(isValidLiveKitRoomId(null), false);
+  assert.equal(isValidLiveKitRoomId(undefined), false);
+});
