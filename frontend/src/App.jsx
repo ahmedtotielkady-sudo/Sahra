@@ -10,6 +10,7 @@ import Games from './pages/Games'
 import Messages from './pages/Messages'
 import WalletPage from './pages/Wallet'
 import Profile from './pages/Profile'
+import Shop from './pages/Shop'
 import OwnerPanel from './pages/OwnerPanel'
 import Agency from './pages/Agency'
 import Family from './pages/Family'
@@ -32,6 +33,7 @@ const NAV = [
   { to: '/games', label: 'الألعاب', icon: Gamepad2 },
   { to: '/messages', label: 'الرسائل', icon: MessageSquare },
   { to: '/wallet', label: 'المحفظة', icon: Wallet },
+  { to: '/shop', label: 'المتجر', icon: Sparkles },
   { to: '/profile', label: 'ملفي', icon: UserRound },
 ]
 
@@ -151,6 +153,7 @@ function Shell() {
           <Route path="/messages" element={<Messages />} />
           <Route path="/messages/:channelId" element={<Messages />} />
           <Route path="/wallet" element={<WalletPage />} />
+          <Route path="/shop" element={<Shop />} />
           <Route path="/profile" element={<Profile />} />
           <Route path="/agency" element={<Agency />} />
           <Route path="/family" element={<Family />} />
