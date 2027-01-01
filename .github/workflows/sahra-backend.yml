@@ -11,6 +11,7 @@ on:
       - main
       - migration/sahra-independent-backend
       - deploy/sahra-vps-api
+      - work/sahra-mrfqy-server-migration
     paths:
       - 'backend/**'
       - 'frontend/**'
