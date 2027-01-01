@@ -26,11 +26,11 @@ messageSchema.index({ channelId: 1, createdAt: -1, _id: -1 });
 const Channel = mongoose.models.SahraChatChannel || mongoose.model('SahraChatChannel', channelSchema);
 const Message = mongoose.models.SahraChatMessage || mongoose.model('SahraChatMessage', messageSchema);
 const objectId = z.string().regex(/^[a-f0-9]{24}$/i);
-const createGroupSchema = z.object({
+export const createGroupSchema = z.object({
   name: z.string().trim().min(1).max(80),
   members: z.array(objectId).max(99).default([])
 }).strict();
-const sendSchema = z.object({
+export const sendSchema = z.object({
   channelId: objectId,
   content: z.string().max(4000).default(''),
   type: z.enum(['text', 'image', 'audio', 'file']).default('text'),
@@ -45,7 +45,7 @@ const sendSchema = z.object({
 });
 
 const id = value => String(value);
-function channelView(channel, userId, otherUser = null, unreadCount = 0) {
+export function channelView(channel, userId, otherUser = null, unreadCount = 0) {
   return {
     id: id(channel._id), type: channel.type, participants: channel.participants.map(id),
     name: channel.name, createdBy: id(channel.createdBy),
@@ -54,7 +54,7 @@ function channelView(channel, userId, otherUser = null, unreadCount = 0) {
     lastMessage: channel.lastMessage || null, otherUser, unreadCount
   };
 }
-function messageView(message) {
+export function messageView(message) {
   return {
     id: id(message._id), channelId: id(message.channelId), senderId: id(message.senderId),
     senderName: message.senderName, content: message.content, type: message.type,
