@@ -89,6 +89,8 @@ export default function OwnerPanel() {
   const [edit, setEdit] = useState({})
   const [serverTopups, setServerTopups] = useState([])
   const [serverUsers, setServerUsers] = useState([])
+  const [serverUsersPage, setServerUsersPage] = useState(1)
+  const [serverUsersPages, setServerUsersPages] = useState(1)
   const [serverAgencies, setServerAgencies] = useState([])
   const [serverHosts, setServerHosts] = useState([])
   const [serverRooms, setServerRooms] = useState([])
@@ -204,16 +206,19 @@ export default function OwnerPanel() {
     let alive = true
     const loadUsers = async () => {
       try {
-        const res = await sdkFetch('/api/admin/users?limit=100', { headers: getHeaders() }, { route: 'admin/users' })
+        const res = await sdkFetch('/api/admin/users?limit=100&page=' + serverUsersPage, { headers: getHeaders() }, { route: 'admin/users' })
         if (!res.ok) await throwFromResponse(res, 'Server users load failed', 'admin/users')
         const data = await res.json()
-        if (alive) setServerUsers(Array.isArray(data.items) ? data.items : [])
+        if (alive) {
+          setServerUsers(Array.isArray(data.items) ? data.items : [])
+          setServerUsersPages(Math.max(1, Number(data.pages) || 1))
+        }
       } catch (error) { if (alive) setErr(error.message || 'تعذر تحميل حسابات السيرفر') }
     }
     void loadUsers()
     const timer = setInterval(loadUsers, 15000)
     return () => { alive = false; clearInterval(timer) }
-  }, [isOwner])
+  }, [isOwner, serverUsersPage])
 
   useEffect(() => {
     if (!isOwner) return () => {}
@@ -666,7 +671,36 @@ export default function OwnerPanel() {
         )}
 
         {tab === 'users' && (
-          <div className="space-y-2">
+          <div className="space-y-3">
+            <section className="rounded-2xl glass p-3">
+              <div className="flex items-center justify-between gap-2 mb-2">
+                <div>
+                  <p className="text-sm font-semibold">حسابات السيرفر</p>
+                  <p className="text-[10px] text-white/40">المصدر الأساسي للمستخدمين الجدد والحالة والصلاحيات.</p>
+                </div>
+                <span className="text-[10px] text-violet-200">صفحة {serverUsersPage} / {serverUsersPages}</span>
+              </div>
+              {serverUsers.length === 0 ? <p className="text-xs text-white/35 py-3 text-center">لا توجد حسابات في هذه الصفحة</p> : (
+                <div className="space-y-1.5">
+                  {serverUsers.map(row => (
+                    <div key={row.id} className="rounded-xl bg-white/[0.04] px-3 py-2 flex items-center gap-2">
+                      <span className="w-8 h-8 rounded-full bg-violet-500/20 grid place-items-center text-xs">{(row.displayName || row.email || 'م').slice(0,1)}</span>
+                      <div className="min-w-0 flex-1">
+                        <p className="text-xs font-semibold truncate">{row.displayName || 'مستخدم'}</p>
+                        <p className="text-[10px] text-white/40 truncate" dir="ltr">{row.email || row.id}</p>
+                      </div>
+                      <span className={`text-[10px] ${row.active ? 'text-emerald-200' : 'text-rose-200'}`}>{row.active ? 'نشط' : 'موقوف'}</span>
+                      <span className="text-[10px] text-amber-200">{row.role === 'owner' ? 'مالك' : row.role === 'admin' ? 'مشرف' : 'مستخدم'}</span>
+                    </div>
+                  ))}
+                </div>
+              )}
+              <div className="flex gap-2 mt-3">
+                <button disabled={serverUsersPage <= 1} onClick={() => setServerUsersPage(p => Math.max(1, p - 1))} className="flex-1 rounded-xl bg-white/[0.06] py-2 text-xs disabled:opacity-30">السابق</button>
+                <button disabled={serverUsersPage >= serverUsersPages} onClick={() => setServerUsersPage(p => Math.min(serverUsersPages, p + 1))} className="flex-1 rounded-xl bg-white/[0.06] py-2 text-xs disabled:opacity-30">التالي</button>
+              </div>
+            </section>
+            <p className="text-[10px] text-white/40">سجلات الحسابات القديمة — للربط والمراجعة فقط</p>
             {profiles.length === 0 && (
               <p className="text-center text-xs text-white/30 py-8">لا مستخدمين بعد</p>
             )}
