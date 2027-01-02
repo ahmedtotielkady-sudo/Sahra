@@ -35,6 +35,7 @@ const SECTIONS = [
   { id: 'agencyTopup', label: 'شحن وكالات الشحن', icon: Building2 },
   { id: 'requests', label: 'طلبات الشحن والعضويات', icon: ClipboardList },
   { id: 'gifts', label: 'الهدايا', icon: Gift },
+  { id: 'giftSplits', label: 'توزيع أرباح الهدايا', icon: Wallet },
   { id: 'packages', label: 'باقات العملات', icon: Coins },
   { id: 'vip', label: 'VIP والعضويات', icon: Package },
   { id: 'messages', label: 'الرسائل', icon: MessageSquare },
@@ -120,6 +121,10 @@ export default function OwnerPanel() {
   const [payoutLoading, setPayoutLoading] = useState(false)
   const [payoutAuditItems, setPayoutAuditItems] = useState([])
   const [payoutAuditLoading, setPayoutAuditLoading] = useState(false)
+  const [giftSplitLoading, setGiftSplitLoading] = useState(false)
+  const [giftSplitSaving, setGiftSplitSaving] = useState(false)
+  const [giftSplitData, setGiftSplitData] = useState(null)
+  const [giftSplitForm, setGiftSplitForm] = useState({ host: '', agency: '', platform: '', effectiveAt: '' })
 
   const refresh = useCallback(() => {
     const next = {}
@@ -489,6 +494,38 @@ export default function OwnerPanel() {
     log('تعديل سعر VIP', tier, 'تعديل من لوحة المالك'); message('تم تحديث سعر العضوية.')
   }
 
+  async function loadGiftSplits() {
+    if (!API_BASE) { message('عنوان السيرفر غير مضبوط في VITE_API_BASE.'); return }
+    setGiftSplitLoading(true)
+    try {
+      const response = await fetch(API_BASE + '/api/admin/gift-splits', { headers: { Authorization: 'Bearer ' + auth.getToken() } })
+      const payload = await response.json().catch(() => ({}))
+      if (!response.ok) throw new Error(payload.error || 'تعذر تحميل إعدادات توزيع الهدايا')
+      setGiftSplitData(payload)
+    } catch (error) { message(error.message || 'تعذر تحميل إعدادات توزيع الهدايا.') }
+    finally { setGiftSplitLoading(false) }
+  }
+  async function saveGiftSplit() {
+    const host = Number(giftSplitForm.host), agency = Number(giftSplitForm.agency), platform = Number(giftSplitForm.platform)
+    if (![host, agency, platform].every(value => Number.isFinite(value) && value >= 0 && value <= 100)) { message('أدخل نسبًا صحيحة بين 0 و100.'); return }
+    if (Math.round(host * 100) + Math.round(agency * 100) + Math.round(platform * 100) !== 10000) { message('يجب أن يكون مجموع نسب المضيف والوكالة والمنصة 100%.'); return }
+    if (!giftSplitForm.effectiveAt || !Number.isFinite(Date.parse(giftSplitForm.effectiveAt))) { message('حدد تاريخ ووقت سريان النسب.'); return }
+    setGiftSplitSaving(true)
+    try {
+      const response = await fetch(API_BASE + '/api/admin/gift-splits', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + auth.getToken() },
+        body: JSON.stringify({ hostBps: Math.round(host * 100), agencyBps: Math.round(agency * 100), platformBps: Math.round(platform * 100), effectiveAt: new Date(giftSplitForm.effectiveAt).toISOString() }),
+      })
+      const payload = await response.json().catch(() => ({}))
+      if (!response.ok) throw new Error(payload.error || 'تعذر حفظ نسب التوزيع')
+      setGiftSplitForm({ host: '', agency: '', platform: '', effectiveAt: '' })
+      message('تم حفظ إصدار جديد لنسب توزيع الهدايا على السيرفر.')
+      await loadGiftSplits()
+    } catch (error) { message(error.message || 'تعذر حفظ نسب التوزيع.') }
+    finally { setGiftSplitSaving(false) }
+  }
+
   async function loadPayouts() {
     if (!API_BASE) { message('عنوان السيرفر غير مضبوط في VITE_API_BASE.'); return }
     setPayoutLoading(true)
@@ -538,6 +575,7 @@ export default function OwnerPanel() {
     finally { setBusy('') }
   }
   useEffect(() => { if (isOwner && tab === 'payouts') { loadPayouts(); loadPayoutAudit() } }, [isOwner, tab])
+  useEffect(() => { if (isOwner && tab === 'giftSplits') loadGiftSplits() }, [isOwner, tab])
 
   if (!isOwner) return <div className="flex-1 grid place-items-center p-6"><div className="max-w-sm text-center"><Lock size={32} className="mx-auto mb-4 text-rose-300"/><h2 className="mb-2 text-xl font-bold">هذه الصفحة للمالك فقط</h2><p className="mb-5 text-sm text-white/45">صلاحية المالك محفوظة محليًا على هذا الجهاز.</p><button onClick={() => navigate('/')} className={PRIMARY}>العودة</button></div></div>
 
@@ -704,6 +742,21 @@ export default function OwnerPanel() {
     {tab === 'requests' && <section className="space-y-2">{allRequests.map(row => <article key={row.collectionName + row.id} className="rounded-xl border border-white/10 bg-white/[.04] p-3"><div className="flex items-start justify-between gap-2"><div><b>{row.type === 'topup' ? 'طلب شحن' : row.collectionName === '__pending_payments' ? 'طلب عضوية VIP' : row.type === 'agent' ? 'طلب انضمام مندوب' : row.type || 'طلب'}</b><p className="mt-1 text-xs text-white/45">{nameFor(row.userId)} · {row.userId}</p><p className="mt-1 text-xs text-white/60">{row.packageName || row.tierId || row.note || ''}</p><p className="mt-1 text-xs text-white/45">{row.type === 'topup' ? 'عملات: ' + (row.coins || 0) + ' · السعر: ' + (row.price || 0) : 'القيمة: ' + (row.amount || '—')}</p><p className="mt-1 text-[11px] text-white/35">{row.payerNumber || row.method || ''} · {dateOf(row.createdAt)}</p>{row.receiptUrl && <a className="mt-2 inline-block text-xs text-violet-300 underline" href={row.receiptUrl} target="_blank" rel="noreferrer">عرض إيصال الدفع</a>}</div><span className="text-xs text-amber-200">{row.status}</span></div>{row.status === 'pending' && <div className="mt-3 flex gap-2"><button className={PRIMARY} onClick={() => row.collectionName === '__pending_payments' ? decideMembership(row, 'approved') : decideRequest(row, 'approved')}><Check size={13} className="inline"/> اعتماد</button><button className={DANGER} onClick={() => row.collectionName === '__pending_payments' ? decideMembership(row, 'rejected') : decideRequest(row, 'rejected')}><X size={13} className="inline"/> رفض</button></div>}</article>)}{!allRequests.length && <Empty text="لا توجد طلبات مطابقة."/>}</section>}
 
     {tab === 'gifts' && <section className="space-y-3"><div className="rounded-2xl border border-white/10 bg-white/[.04] p-4"><h3 className="mb-3 font-bold">إضافة هدية</h3><div className="grid grid-cols-3 gap-2"><Field label="اسم الهدية" value={giftForm.name} onChange={v => setGiftForm({ ...giftForm, name: v })}/><Field label="الرمز" value={giftForm.emoji} onChange={v => setGiftForm({ ...giftForm, emoji: v })}/><Field label="السعر بالعملات" value={giftForm.price} onChange={v => setGiftForm({ ...giftForm, price: v })} type="number"/></div><button className={PRIMARY + ' mt-3 w-full'} onClick={addGift}><Plus size={14} className="inline"/> إضافة الهدية</button></div>{gifts.map(g => <article key={g.id} className="flex items-center justify-between gap-3 rounded-xl border border-white/10 bg-white/[.04] p-3"><div><b>{g.emoji || '🎁'} {g.name}</b><p className="mt-1 text-xs text-white/45">السعر: {g.price} عملة · {g.active === false ? 'موقوفة' : 'نشطة'}</p></div><div className="flex gap-2"><button className={BTN} onClick={() => saveRow('gifts', { ...g, active: g.active === false }, g.id)}>{g.active === false ? 'تفعيل' : 'إيقاف'}</button><button className={DANGER} onClick={async () => { if (window.confirm('حذف الهدية؟')) { await removeRow('gifts', g.id); log('حذف هدية', g, 'حذف من لوحة المالك') } }}>حذف</button></div></article>)}{!gifts.length && <Empty text="لا توجد هدايا. أضف الهدايا من النموذج."/>}</section>}
+
+    {tab === 'giftSplits' && <section className="space-y-3">
+      <div className="rounded-2xl border border-violet-400/20 bg-violet-500/[.06] p-4">
+        <div className="flex items-center justify-between gap-3"><div><h3 className="font-bold">توزيع أرباح الهدايا</h3><p className="mt-1 text-xs text-white/55">إعداد مركزي محفوظ على السيرفر، خاص بالمالك فقط.</p></div><button className={BTN} onClick={loadGiftSplits} disabled={giftSplitLoading}><RefreshCw size={15} className="inline"/> تحديث</button></div>
+        {giftSplitLoading ? <p className="py-5 text-sm text-white/50">جارٍ تحميل إعدادات السيرفر…</p> : <div className="mt-3 rounded-xl border border-white/10 bg-black/20 p-3"><p className="text-sm font-semibold">{giftSplitData?.enabled ? 'توجد نسب سارية حاليًا' : 'لا توجد نسب سارية — التوزيع غير مفعّل'}</p>{giftSplitData?.active && <div className="mt-2 grid grid-cols-3 gap-2 text-center text-xs"><div><b className="block text-lg text-emerald-200">{(giftSplitData.active.hostBps / 100).toFixed(2)}%</b><span className="text-white/45">المضيف</span></div><div><b className="block text-lg text-amber-200">{(giftSplitData.active.agencyBps / 100).toFixed(2)}%</b><span className="text-white/45">الوكالة</span></div><div><b className="block text-lg text-violet-200">{(giftSplitData.active.platformBps / 100).toFixed(2)}%</b><span className="text-white/45">المنصة</span></div></div>}{!giftSplitData && <p className="mt-2 text-xs text-amber-200">تعذر جلب الحالة من السيرفر. لا تحفظ إعدادات قبل نجاح الاتصال.</p>}</div>}
+      </div>
+      <div className="rounded-2xl border border-white/10 bg-white/[.04] p-4"><h3 className="mb-2 font-bold">إصدار نسب جديدة</h3><p className="mb-3 text-xs leading-6 text-white/45">أدخل النسب بنفسك. يجب أن يكون المجموع 100%. الإصدار الجديد لا يغيّر نسب العمليات السابقة، ولا يفعّل احتساب الهدايا تلقائيًا قبل اكتمال معاملة الهدايا الآمنة.</p>
+        <div className="grid grid-cols-3 gap-2"><Field label="نسبة المضيف %" type="number" value={giftSplitForm.host} onChange={v => setGiftSplitForm(old => ({ ...old, host: v }))}/><Field label="نسبة الوكالة %" type="number" value={giftSplitForm.agency} onChange={v => setGiftSplitForm(old => ({ ...old, agency: v }))}/><Field label="نسبة المنصة %" type="number" value={giftSplitForm.platform} onChange={v => setGiftSplitForm(old => ({ ...old, platform: v }))}/></div>
+        <div className="mt-3"><Field label="تاريخ ووقت السريان" type="datetime-local" value={giftSplitForm.effectiveAt} onChange={v => setGiftSplitForm(old => ({ ...old, effectiveAt: v }))}/></div>
+        <p className="mt-2 text-xs text-white/50">المجموع الحالي: {['host','agency','platform'].reduce((sum, key) => sum + (Number(giftSplitForm[key]) || 0), 0).toFixed(2)}%</p>
+        <button className={PRIMARY + ' mt-3 w-full'} onClick={saveGiftSplit} disabled={giftSplitSaving || giftSplitLoading || !giftSplitData}><Save size={14} className="inline"/> {giftSplitSaving ? 'جارٍ الحفظ…' : 'حفظ نسب التوزيع على السيرفر'}</button>
+      </div>
+      {!!giftSplitData?.scheduled?.length && <div className="rounded-2xl border border-white/10 bg-white/[.04] p-4"><h3 className="mb-3 font-bold">نسب مجدولة</h3>{giftSplitData.scheduled.map(item => <article key={item._id} className="border-b border-white/5 py-2 text-xs last:border-0"><p className="text-white/70">{dateOf(item.effectiveAt)}</p><p className="mt-1 text-white/50">المضيف {(item.hostBps / 100).toFixed(2)}% · الوكالة {(item.agencyBps / 100).toFixed(2)}% · المنصة {(item.platformBps / 100).toFixed(2)}%</p></article>)}</div>}
+      <div className="rounded-xl border border-amber-400/20 bg-amber-400/[.05] p-3 text-xs leading-6 text-amber-100/80">تنبيه: كتالوج الهدايا والإرسال الحالي ما زالا محليين. هذه الشاشة تحفظ سياسة التوزيع فقط؛ لا تخصم العملات ولا تصرف أرباحًا، ولن تغيّر حركة الهدايا الحالية.</div>
+    </section>}
 
     {tab === 'packages' && <section className="space-y-3"><div className="rounded-2xl border border-white/10 bg-white/[.04] p-4"><h3 className="mb-3 font-bold">إضافة باقة عملات</h3><div className="grid grid-cols-3 gap-2"><Field label="اسم الباقة" value={packageForm.name} onChange={v => setPackageForm({ ...packageForm, name: v })}/><Field label="عدد العملات" value={packageForm.coins} onChange={v => setPackageForm({ ...packageForm, coins: v })} type="number"/><Field label="السعر" value={packageForm.price} onChange={v => setPackageForm({ ...packageForm, price: v })} type="number"/></div><button className={PRIMARY + ' mt-3 w-full'} onClick={addPackage}><Plus size={14} className="inline"/> إضافة الباقة</button></div>{packages.map(p => <article key={p.id} className="flex items-center justify-between gap-3 rounded-xl border border-white/10 bg-white/[.04] p-3"><div><b>{p.name}</b><p className="mt-1 text-xs text-white/45">{Number(p.coins || 0).toLocaleString('ar-EG')} عملة · {p.price} · {p.active === false ? 'موقوفة' : 'نشطة'}</p></div><div className="flex gap-2"><button className={BTN} onClick={() => saveRow('packages', { ...p, active: p.active === false }, p.id)}>{p.active === false ? 'تفعيل' : 'إيقاف'}</button><button className={BTN} onClick={async () => { const price = window.prompt('السعر الجديد', String(p.price || 0)); if (price != null && Number.isFinite(Number(price)) && Number(price) >= 0) { await saveRow('packages', { ...p, price: Number(price) }, p.id); log('تعديل سعر باقة', p, 'تعديل من لوحة المالك') } }}>تعديل السعر</button><button className={DANGER} onClick={async () => { if (window.confirm('حذف الباقة؟')) await removeRow('packages', p.id) }}>حذف</button></div></article>)}{!packages.length && <Empty text="لا توجد باقات عملات. أضف الباقات من النموذج."/>}</section>}
 
