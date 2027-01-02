@@ -320,7 +320,12 @@ export default function Room() {
     setSaving(true)
     setErr('')
     try {
-      await db.updateShared('rooms', id, patch)
+      const res = await sdkFetch('/api/data/rooms/' + encodeURIComponent(id), {
+        method: 'PATCH',
+        headers: getHeaders(),
+        body: JSON.stringify({ data: patch }),
+      }, { route: 'rooms/update' })
+      if (!res.ok) await throwFromResponse(res, 'Room update failed', 'rooms/update')
       if (okMsg) setErr('')
       return true
     } catch (e) {
@@ -346,7 +351,11 @@ export default function Room() {
 
   async function deleteRoom() {
     try {
-      await db.deleteShared('rooms', id)
+      const res = await sdkFetch('/api/data/rooms/' + encodeURIComponent(id), {
+        method: 'DELETE',
+        headers: getHeaders(),
+      }, { route: 'rooms/delete' })
+      if (!res.ok) await throwFromResponse(res, 'Room deletion failed', 'rooms/delete')
       setShowMenu(false)
       navigate('/')
     } catch (e) {
