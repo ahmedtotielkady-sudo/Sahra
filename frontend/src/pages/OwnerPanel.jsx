@@ -632,20 +632,12 @@ export default function OwnerPanel() {
                 <p className="text-sm font-semibold mb-3 flex items-center gap-2">
                   <Inbox size={15} className="text-amber-300" /> طلبات معلّقة ({fmt(pending.length)})
                 </p>
-                {pending.length === 0 ? (
-                  <p className="text-xs text-white/[0.35]">لا طلبات جديدة.</p>
+                {pending === 0 ? (
+                  <p className="text-xs text-white/[0.35]">لا طلبات جديدة على السيرفر.</p>
                 ) : (
                   <div className="space-y-1.5">
-                    {pending.slice(0, 5).map((r) => (
-                      <div key={r.id} className="flex items-center gap-2 text-xs">
-                        <span className="flex-1 truncate">
-                          {r.type === 'topup' ? 'شحن' : 'وكيل'} · {r.userName || 'مستخدم'}
-                        </span>
-                        <button onClick={() => setTab('requests')} className="text-amber-200 text-[11px]">
-                          عرض
-                        </button>
-                      </div>
-                    ))}
+                    <p className="text-xs text-white/60">{fmt(serverTopups.length)} طلب شحن و{fmt(serverHosts.filter(host => host.status === 'pending').length)} طلب مضيف معلّق.</p>
+                    <button onClick={() => setTab('requests')} className="text-amber-200 text-[11px]">عرض الطلبات</button>
                   </div>
                 )}
               </div>
@@ -814,95 +806,7 @@ export default function OwnerPanel() {
                 </div>
               ))}
             </section>
-            <div className="border-t border-white/10 pt-3">
-            {requests.length === 0 && (
-              <p className="text-center text-xs text-white/30 py-8">لا طلبات</p>
-            )}
-            {requests.map((r) => (
-              <div key={r.id} className="rounded-2xl glass px-3.5 py-3">
-                <div className="flex items-center gap-2 mb-1">
-                  <span className="text-[10px] rounded-full bg-white/[0.08] px-2 py-0.5">
-                    {r.type === 'topup' ? 'شحن عملات' : 'طلب وكيل'}
-                  </span>
-                  <span className="text-[10px] text-white/30">{timeAgo(r.createdAt)}</span>
-                  <span
-                    className={`ms-auto text-[10px] rounded-full px-2 py-0.5 ${
-                      r.status === 'approved'
-                        ? 'bg-emerald-500/[0.15] text-emerald-200'
-                        : r.status === 'rejected'
-                        ? 'bg-rose-500/[0.15] text-rose-200'
-                        : 'bg-amber-400/[0.15] text-amber-200'
-                    }`}
-                  >
-                    {r.status === 'approved' ? 'مقبول' : r.status === 'rejected' ? 'مرفوض' : 'معلّق'}
-                  </span>
-                </div>
-                <p className="text-sm">
-                  {r.userName || 'مستخدم'}
-                  {r.type === 'topup' && (
-                    <span className="text-white/50">
-                      {' '}
-                      · {fmt(r.coins)} عملة ({fmt(r.price)} ج.م)
-                    </span>
-                  )}
-                </p>
-                {r.type === 'topup' && (r.payerNumber || r.receiptUrl) && (
-                  <div className="mt-2 rounded-xl bg-white/[0.04] border border-white/10 p-2.5 space-y-2">
-                    {r.payerNumber && (
-                      <p className="text-[11px] text-white/60 flex items-center gap-1.5">
-                        <WalletIcon size={12} className="text-amber-300" />
-                        حوّل من الرقم:{' '}
-                        <span dir="ltr" className="text-white font-bold tracking-wide">
-                          {r.payerNumber}
-                        </span>
-                      </p>
-                    )}
-                    {r.receiptUrl ? (
-                      <a
-                        href={r.receiptUrl}
-                        target="_blank"
-                        rel="noreferrer"
-                        className="inline-flex items-center gap-2 rounded-xl bg-violet-500/[0.15] px-2 py-1.5 text-[11px] text-violet-100"
-                      >
-                        <img
-                          src={r.receiptUrl}
-                          alt="إيصال التحويل"
-                          className="w-9 h-9 rounded-lg object-cover bg-white/10"
-                          onError={(e) => {
-                            e.currentTarget.style.display = 'none'
-                          }}
-                        />
-                        <span className="flex items-center gap-1">
-                          <ImageIcon size={11} /> عرض الإيصال
-                        </span>
-                      </a>
-                    ) : (
-                      <p className="text-[10px] text-white/30">لا يوجد إيصال مُرفق</p>
-                    )}
-                  </div>
-                )}
-                {r.status === 'pending' && r.type !== 'topup' && (
-                  <div className="flex gap-1.5 mt-2.5">
-                    <button
-                      onClick={() => approveAgent(r)}
-                      disabled={busy === 'req-' + r.id}
-                      className="flex-1 rounded-xl bg-emerald-500/20 text-emerald-200 py-1.5 text-[11px] flex items-center justify-center gap-1"
-                    >
-                      {busy === 'req-' + r.id ? <Loader2 size={12} className="animate-spin" /> : <Check size={12} />}
-                      قبول
-                    </button>
-                    <button
-                      onClick={() => rejectReq(r)}
-                      disabled={busy === 'req-' + r.id}
-                      className="flex-1 rounded-xl bg-rose-500/[0.15] text-rose-200 py-1.5 text-[11px] flex items-center justify-center gap-1"
-                    >
-                      <X size={12} /> رفض
-                    </button>
-                  </div>
-                )}
-              </div>
-            ))}
-            </div>
+
           </div>
         )}
 
