@@ -1,6 +1,7 @@
 import mongoose from 'mongoose';
 import { z } from 'zod';
 import { Wallet, WalletLedger } from './wallet.js';
+import { SahraPackage } from './package-catalog.js';
 
 const requestSchema = new mongoose.Schema({
   userId: { type: mongoose.Schema.Types.ObjectId, required: true, index: true },
@@ -30,33 +31,23 @@ const reviewSchema = z.object({
 const staff = role => role === 'owner' || role === 'admin';
 
 export function mountTopupRoutes(app, { requireAuth, User }) {
-  app.get('/api/topups/packages', requireAuth, async (req, res, next) => {
+  app.get('/api/topups/packages', requireAuth, async (_req, res, next) => {
     try {
-      const owner = await User.findOne({ role: 'owner', active: true }).select('_id').lean();
-      if (!owner) return res.json({ items: [] });
-      const Record = mongoose.model('SahraRecord');
-      const rows = await Record.find({ collection: 'packages', ownerId: owner._id }).sort({ createdAt: 1 }).limit(100).lean();
-      res.json({ items: rows.filter(x => x.data?.active !== false).map(x => ({
-        id: x.docId, name: String(x.data?.name || 'باقة').slice(0, 120),
-        coins: Number(x.data?.coins) || 0, bonus: Number(x.data?.bonus) || 0,
-        price: Number(x.data?.price) || 0
-      })).filter(x => Number.isSafeInteger(x.coins) && x.coins > 0 && Number.isFinite(x.price) && x.price >= 0) });
+      const rows = await SahraPackage.find({ active: true }).sort({ sortOrder: 1, createdAt: 1 }).limit(100).lean();
+      res.json({ items: rows.map(x => ({ id: String(x._id), name: x.name, coins: x.coins, bonus: x.bonus, price: x.price })) });
     } catch (e) { next(e); }
   });
 
   app.post('/api/topups', requireAuth, async (req, res, next) => {
     try {
       const body = createSchema.parse(req.body);
-      const owner = await User.findOne({ role: 'owner', active: true }).select('_id').lean();
-      if (!owner) return res.status(503).json({ error: 'TOPUP_CATALOG_UNAVAILABLE' });
-      const Record = mongoose.model('SahraRecord');
-      const item = await Record.findOne({ collection: 'packages', ownerId: owner._id, docId: body.packageId }).lean();
-      if (!item || item.data?.active === false) return res.status(404).json({ error: 'PACKAGE_NOT_FOUND' });
-      const coins = Number(item.data?.coins), bonus = Number(item.data?.bonus) || 0, price = Number(item.data?.price);
-      if (!Number.isSafeInteger(coins) || coins < 1 || !Number.isSafeInteger(bonus) || bonus < 0 || !Number.isFinite(price) || price < 0) return res.status(409).json({ error: 'PACKAGE_INVALID' });
+      const item = await SahraPackage.findOne({ _id: body.packageId, active: true }).lean();
+      if (!item) return res.status(404).json({ error: 'PACKAGE_NOT_FOUND' });
+      const coins = Number(item.coins), bonus = Number(item.bonus) || 0, price = Number(item.price);
+      if (!Number.isSafeInteger(coins) || coins < 1 || !Number.isSafeInteger(bonus) || bonus < 0 || !Number.isSafeInteger(price) || price < 1) return res.status(409).json({ error: 'PACKAGE_INVALID' });
       const row = await TopupRequest.create({
-        userId: req.claims.sub, packageId: item.docId,
-        packageName: String(item.data?.name || 'باقة').slice(0, 120),
+        userId: req.claims.sub, packageId: String(item._id),
+        packageName: String(item.name || 'باقة').slice(0, 120),
         coins: coins + bonus, price, payerNumber: body.payerNumber, status: 'pending'
       });
       res.status(201).json({ item: { id: String(row._id), packageName: row.packageName, coins: row.coins, price: row.price, payerNumber: row.payerNumber, status: row.status, createdAt: row.createdAt } });
