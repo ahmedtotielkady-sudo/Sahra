@@ -6,6 +6,8 @@ import {
   ShieldBan, VolumeX, Volume2, Settings2, PlayCircle, UserX, Megaphone,
 } from 'lucide-react'
 import { auth } from '../lib/auth'
+import { getHeaders } from '../lib/_headers'
+import { sdkFetch } from '../lib/_fetch'
 import { db } from '../lib/db'
 import { useLiveShared } from '../lib/useLive'
 import { realtime } from '../lib/realtime'
@@ -261,67 +263,23 @@ export default function Room() {
   }
 
   async function sendGift(gift) {
-    if (!settings.giftEnabled) return
-    const price = Number(gift.price) || 0
-    if (balance < price) {
-      fail('رصيد العملات غير كافٍ — اشحن محفظتك')
-      return
-    }
+    if (!settings.giftEnabled || giftBusy) return
     setGiftBusy(gift.id)
     setErr('')
     try {
-      const hostId = room && room.hostId && room.hostId !== user.id ? room.hostId : null
-      const ops = [
-        {
-          action: 'insertShared',
-          collection: 'wallet',
-          data: {
-            userId: user.id,
-            amount: -price,
-            kind: 'gift_sent',
-            note: 'هدية ' + (gift.name || ''),
-            roomId: id,
-            roomName: (room && room.name) || '',
-          },
-          groupId: APP_GROUP,
-          visibleTo: 'user:' + user.id,
-        },
-      ]
-      if (hostId) {
-        ops.push({
-          action: 'insertShared',
-          collection: 'wallet',
-          data: {
-            userId: hostId,
-            amount: Math.max(1, Math.round(price * 0.6)),
-            kind: 'gift_received',
-            note: `هدية ${gift.emoji || ''} ${gift.name || ''} من ${myName}`,
-            roomId: id,
-            roomName: (room && room.name) || '',
-          },
-          groupId: APP_GROUP,
-          visibleTo: 'user:' + hostId,
-        })
+      const res = await sdkFetch('/api/gifts/send', {
+        method: 'POST',
+        headers: getHeaders(),
+        body: JSON.stringify({ roomId: id, giftId: String(gift.id) }),
+      }, { route: 'gifts/send' })
+      if (!res.ok) {
+        let data = {}
+        try { data = await res.json() } catch (e) { /* ignore invalid error body */ }
+        if (data.error === 'GIFT_SENDING_NOT_READY') {
+          throw new Error('إرسال الهدايا متوقف مؤقتاً لحماية رصيدك حتى يكتمل ربط كتالوج الهدايا ونظام التوزيع بالسيرفر')
+        }
+        throw new Error(data.error || 'تعذر إرسال الهدية')
       }
-      ops.push({
-        action: 'insertShared',
-        collection: 'messages',
-        data: {
-          roomId: id,
-          userId: user.id,
-          userName: myName,
-          avatarUrl: profile?.avatarUrl || '',
-          role,
-          kind: 'gift',
-          giftName: gift.name || '',
-          giftEmoji: gift.emoji || '🎁',
-          text: `${gift.emoji || '🎁'} أرسل ${gift.name || 'هدية'}`,
-        },
-        groupId: APP_GROUP,
-        visibleTo: 'public',
-        writableBy: 'anyone',
-      })
-      await db.batch(ops)
       setShowGifts(false)
     } catch (e) {
       fail(e.message || 'تعذر إرسال الهدية')
