@@ -75,7 +75,8 @@ The initial collection allow-list is `gifts`, `messages`, `packages`, `profiles`
 The frontend room directory and room lifecycle use the authenticated Sahra API:
 
 - `GET /api/rooms` lists active rooms and resolves host identity from the user database.
-- `POST /api/data/rooms` creates a room owned by the current account. A partial unique MongoDB index enforces at most one active room per account, including concurrent create requests.
+- `GET /api/rooms/activity` returns active-room message counts for the home screen.
+- `POST /api/data/rooms` creates a room owned by the current account. The API allows app owners/admins, active hosts, or users enabled by the owner setting. A partial unique MongoDB index enforces at most one active room per account, including concurrent create requests.
 - `PATCH /api/data/rooms/:id` and `DELETE /api/data/rooms/:id` update or remove a room. Deletion also removes its access grant and stored room messages.
 - `POST /api/rooms/:roomId/join` grants a signed-in user access to an active room unless the room owner has kicked them.
 - `GET /api/rooms/:roomId/messages` and `POST /api/rooms/:roomId/messages` read and send authenticated text/voice messages.
@@ -85,7 +86,7 @@ Message sending enforces room closure, kicked-user, mute, and chat-lock rules on
 
 The backend explicitly waits for the room and room-access MongoDB indexes before listening. This is required for the one-active-room-per-account and unique room-access guarantees.
 
-Profile reads and edits use `GET /api/profile/me` and `PATCH /api/profile/me`. The API owns role and ban state; clients can update only display name, HTTPS avatar URL, and an initially selected country. A country becomes locked after the first successful selection.
+Profile reads and edits use `GET /api/profile/me` and `PATCH /api/profile/me`; `GET /api/profile/stats` supplies message and voice-message counts. The API owns role and ban state; clients can update only display name, HTTPS avatar URL, and an initially selected country. A country becomes locked after the first successful selection.
 
 This is not a production cutover by itself. Validate all routes against a configured staging API and a replica-set-capable MongoDB before release. Existing legacy room records and memberships are not automatically migrated by these routes.
 
