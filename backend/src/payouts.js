@@ -55,6 +55,15 @@ const PayoutAudit = mongoose.models.SahraPayoutAudit || mongoose.model('SahraPay
 const keySchema = z.string().trim().min(16).max(100).regex(/^[A-Za-z0-9._:-]+$/);
 const isAdmin = role => ['owner', 'admin'].includes(role);
 
+// Never return bank/mobile-wallet destination details to the end-user history API.
+// Administrators can still access them through the separately protected review queue.
+function publicWithdrawal(item) {
+  if (!item) return item;
+  const value = typeof item.toObject === 'function' ? item.toObject() : item;
+  const { payoutDetails, ...safe } = value;
+  return safe;
+}
+
 export async function initPayoutModels() {
   await Promise.all([PayableWallet.init(), PayableLedger.init(), Withdrawal.init(), PayoutAudit.init()]);
 }
@@ -64,7 +73,8 @@ export function mountPayoutRoutes(app, { requireAuth }) {
     try {
       const userId = new mongoose.Types.ObjectId(req.claims.sub);
       const wallet = await PayableWallet.findOne({ userId }).lean();
-      const items = await Withdrawal.find({ userId }).sort({ createdAt: -1 }).limit(100).lean();
+      const items = await Withdrawal.find({ userId }).sort({ createdAt: -1 }).limit(100)
+        .select('-payoutDetails -idempotencyKey -__v').lean();
       res.json({ currency: 'EGP', availableMinor: wallet?.balanceMinor ?? 0, withdrawals: items });
     } catch (e) { next(e); }
   });
@@ -106,7 +116,7 @@ export function mountPayoutRoutes(app, { requireAuth }) {
         }], { session });
         result = { withdrawal: withdrawal.toObject(), duplicate: false };
       });
-      res.status(result.duplicate ? 200 : 201).json(result);
+      res.status(result.duplicate ? 200 : 201).json({ ...result, withdrawal: publicWithdrawal(result.withdrawal) });
     } catch (e) {
       if (e?.code === 11000) return res.status(409).json({ error: 'IDEMPOTENCY_CONFLICT' });
       if (e?.status === 409) return res.status(409).json({ error: e.message });
