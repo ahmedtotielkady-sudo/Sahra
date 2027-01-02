@@ -79,7 +79,7 @@ export function pickMissed(messages, { since, seen }) {
   for (const m of messages) {
     if (!m || typeof m.id !== 'string' || seen.some((s) => s.has(m.id))) continue
     const t = ms(m.createdAt)
-    if (Number.isNaN(t) || t < floor) continue
+    if (Number.isNaN(t) || t <= floor) continue
     out.push({ m, t })
   }
   out.sort((a, b) => a.t - b.t)
