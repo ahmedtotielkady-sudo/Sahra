@@ -94,7 +94,7 @@ export function decryptPayoutDetails(value, key = payoutEncryptionKey()) {
 export function publicWithdrawal(item) {
   if (!item) return item;
   const value = typeof item.toObject === 'function' ? item.toObject() : item;
-  const { payoutDetails, ...safe } = value;
+  const { payoutDetails, idempotencyKey, ...safe } = value;
   return safe;
 }
 
