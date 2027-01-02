@@ -33,7 +33,15 @@ roomAccessSchema.index({ memberIds: 1 });
 const RoomAccess = mongoose.models.SahraRoomAccess || mongoose.model('SahraRoomAccess', roomAccessSchema);
 
 const memberSchema = z.object({ userId: z.string().regex(/^[a-f0-9]{24}$/i) }).strict();
-const roomMessageSchema = z.object({ text: z.string().trim().min(1).max(2000) }).strict();
+const roomMessageSchema = z.object({
+  kind: z.enum(['text', 'voice']).default('text'),
+  text: z.string().trim().min(1).max(2000),
+  audioUrl: z.string().url().max(2048).optional()
+}).strict().superRefine((value, ctx) => {
+  if (value.kind === 'voice' && !value.audioUrl) {
+    ctx.addIssue({ code: 'custom', path: ['audioUrl'], message: 'A voice message URL is required' });
+  }
+});
 
 export function roomGrantFilter(room) {
   return { roomId: room.docId, ownerId: room.ownerId, roomRecordId: room._id };
@@ -194,7 +202,27 @@ export function mountDataRoutes(app, { requireAuth, User }) {
       const rows = await Record.find({
         collection: 'messages', ownerId: permission.room.ownerId, 'data.roomId': req.params.roomId, ...notExpiredFilter()
       }).sort({ createdAt: -1, _id: -1 }).limit(limit).lean();
-      res.json({ items: rows.reverse().map(row => ({ id: row.docId, data: row.data, createdAt: row.createdAt })) });
+      const senderIds = [...new Set(rows.map(row => String(row.data?.senderId || '')).filter(Boolean))];
+      const senders = User && senderIds.length
+        ? await User.find({ _id: { $in: senderIds }, active: true }).select('_id displayName role').lean()
+        : [];
+      const senderMap = new Map(senders.map(sender => [String(sender._id), sender]));
+      res.json({ items: rows.reverse().map(row => {
+        const senderId = String(row.data?.senderId || '');
+        const sender = senderMap.get(senderId);
+        return {
+          id: row.docId,
+          roomId: req.params.roomId,
+          userId: senderId,
+          userName: sender?.displayName || 'مستخدم',
+          role: sender?.role === 'owner' ? 'owner' : sender?.role === 'admin' ? 'owner' : 'user',
+          avatarUrl: '',
+          kind: row.data?.kind === 'voice' ? 'voice' : 'text',
+          text: String(row.data?.text || ''),
+          ...(row.data?.kind === 'voice' && row.data?.audioUrl ? { audioUrl: row.data.audioUrl } : {}),
+          createdAt: row.createdAt
+        };
+      }) });
     } catch (e) { next(e); }
   });
 
@@ -202,13 +230,46 @@ export function mountDataRoutes(app, { requireAuth, User }) {
     try {
       const permission = await roomPermission(req.params.roomId, req.claims.sub);
       if (!permission.allowed) return res.status(404).json({ error: 'ROOM_NOT_FOUND' });
-      const { text } = roomMessageSchema.parse(req.body);
+      const payload = roomMessageSchema.parse(req.body);
       const record = await Record.create({
         collection: 'messages', ownerId: permission.room.ownerId,
         docId: new mongoose.Types.ObjectId().toString(),
-        data: { roomId: req.params.roomId, senderId: req.claims.sub, text }
+        data: { roomId: req.params.roomId, senderId: req.claims.sub, kind: payload.kind, text: payload.text, ...(payload.audioUrl ? { audioUrl: payload.audioUrl } : {}) }
       });
-      res.status(201).json({ id: record.docId, data: record.data, createdAt: record.createdAt });
+      const sender = User ? await User.findById(req.claims.sub).select('_id displayName role').lean() : null;
+      res.status(201).json({
+        id: record.docId,
+        roomId: req.params.roomId,
+        userId: req.claims.sub,
+        userName: sender?.displayName || 'مستخدم',
+        role: sender?.role === 'owner' ? 'owner' : sender?.role === 'admin' ? 'owner' : 'user',
+        avatarUrl: '',
+        kind: payload.kind,
+        text: payload.text,
+        ...(payload.audioUrl ? { audioUrl: payload.audioUrl } : {}),
+        createdAt: record.createdAt
+      });
+    } catch (e) { next(e); }
+  });
+
+  app.delete('/api/rooms/:roomId/messages/:messageId', requireAuth, async (req, res, next) => {
+    try {
+      const permission = await roomPermission(req.params.roomId, req.claims.sub);
+      if (!permission.allowed) return res.status(404).json({ error: 'ROOM_NOT_FOUND' });
+      const message = await Record.findOne({
+        collection: 'messages',
+        ownerId: permission.room.ownerId,
+        docId: req.params.messageId,
+        'data.roomId': req.params.roomId,
+        ...notExpiredFilter()
+      }).lean();
+      if (!message) return res.status(404).json({ error: 'MESSAGE_NOT_FOUND' });
+      const isAuthor = String(message.data?.senderId) === String(req.claims.sub);
+      const isRoomOwner = permission.owner;
+      const isAdmin = ['owner', 'admin'].includes(req.claims.role);
+      if (!isAuthor && !isRoomOwner && !isAdmin) return res.status(403).json({ error: 'FORBIDDEN' });
+      await Record.deleteOne({ _id: message._id, ownerId: permission.room.ownerId });
+      res.json({ deleted: true });
     } catch (e) { next(e); }
   });
   // Admin room inventory is read-only: moderation actions require a separate
