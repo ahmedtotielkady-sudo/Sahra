@@ -14,6 +14,8 @@ const KIND_LABEL = {
   gift_sent: 'هدية مُرسلة',
   gift_received: 'هدية مستلمة',
   refund: 'استرجاع',
+  credit: 'إضافة رصيد',
+  debit: 'خصم رصيد',
 }
 
 export default function WalletPage() {
