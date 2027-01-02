@@ -231,6 +231,8 @@ export function mountDataRoutes(app, { requireAuth, User }) {
       const permission = await roomPermission(req.params.roomId, req.claims.sub);
       const isAdmin = ['owner', 'admin'].includes(req.claims.role);
       if (!permission.room || (!permission.allowed && !isAdmin)) return res.status(404).json({ error: 'ROOM_NOT_FOUND' });
+      const kickedIds = Array.isArray(permission.room.data?.kickedIds) ? permission.room.data.kickedIds.map(String) : [];
+      if (!permission.owner && !isAdmin && kickedIds.includes(String(req.claims.sub))) return res.status(403).json({ error: 'ROOM_ACCESS_REVOKED' });
       const limit = Math.min(Math.max(Number(req.query.limit) || 50, 1), 100);
       const rows = await Record.find({
         collection: 'messages', ownerId: permission.room.ownerId, 'data.roomId': req.params.roomId, ...notExpiredFilter()
