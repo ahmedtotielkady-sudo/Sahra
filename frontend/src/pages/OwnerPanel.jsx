@@ -223,35 +223,12 @@ export default function OwnerPanel() {
     }
   }
 
-  async function approveAgent(req) {
-    await act('req-' + req.id, async () => {
-      await db.batch([
-        {
-          action: 'updateShared',
-          collection: 'profiles',
-          id: 'u_' + req.userId,
-          data: { role: 'agent' },
-        },
-        {
-          action: 'updateShared',
-          collection: 'requests',
-          id: req.id,
-          data: { status: 'approved', decidedAt: new Date().toISOString(), decidedBy: user.id },
-        },
-      ])
-      setNotice('تمت ترقية المستخدم إلى وكيل')
-    })
+  async function approveAgent(_req) {
+    setErr('اعتماد الوكلاء متوقف مؤقتاً حتى يكتمل ربط طلبات الوكالات بالسيرفر.')
   }
 
-  async function rejectReq(req) {
-    await act('req-' + req.id, async () => {
-      await db.updateShared('requests', req.id, {
-        status: 'rejected',
-        decidedAt: new Date().toISOString(),
-        decidedBy: user.id,
-      })
-      setNotice('تم رفض الطلب')
-    })
+  async function rejectReq(_req) {
+    setErr('تعديل طلبات الوكالات متوقف مؤقتاً حتى تنتقل إدارتها إلى السيرفر.')
   }
 
   async function setRole(profile, role) {
@@ -293,30 +270,17 @@ export default function OwnerPanel() {
     })
   }
 
-  async function setAgencyStatus(a, status) {
-    await act('agency-' + a.id, async () => {
-      await db.updateShared('agencies', a.id, {
-        status,
-        decidedAt: new Date().toISOString(),
-        decidedBy: user.id,
-      })
-      setNotice(status === 'active' ? 'تم تفعيل الوكالة' : 'تم إيقاف الوكالة')
-    })
+  async function setAgencyStatus(_a, _status) {
+    setErr('تغيير حالة الوكالات متوقف مؤقتاً حتى يكتمل ربط إدارة الوكالات بالسيرفر.')
   }
 
-  async function removeAgency(a) {
-    await act('agency-' + a.id, async () => {
-      await db.deleteShared('agencies', a.id)
-      setNotice('تم حذف الوكالة')
-    })
+  async function removeAgency(_a) {
+    setErr('حذف الوكالات متوقف مؤقتاً حتى تنتقل إدارة الوكالات إلى السيرفر.')
   }
 
   // country may be changed once by the user — the owner unlocks another change
-  async function allowCountry(p) {
-    await act('country-' + p.id, async () => {
-      await db.updateShared('profiles', p.id, { countryLocked: false })
-      setNotice('تم السماح للمستخدم بتغيير البلد مرة أخرى')
-    })
+  async function allowCountry(_p) {
+    setErr('تعديل قفل البلد متوقف مؤقتاً حتى يُضاف إلى API السيرفر.')
   }
 
   async function linkLegacyAccount(profile) {
@@ -360,18 +324,12 @@ export default function OwnerPanel() {
     })
   }
 
-  async function toggleRoom(room) {
-    await act('room-' + room.id, async () => {
-      await db.updateShared('rooms', room.id, { isActive: room.isActive === false })
-      setNotice(room.isActive === false ? 'تم فتح الغرفة' : 'تم إغلاق الغرفة')
-    })
+  async function toggleRoom(_room) {
+    setErr('التحكم بحالة الغرف من لوحة المالك متوقف مؤقتاً حتى يُربط بالكامل بالسيرفر.')
   }
 
-  async function removeRoom(room) {
-    await act('room-' + room.id, async () => {
-      await db.deleteShared('rooms', room.id)
-      setNotice('تم حذف الغرفة')
-    })
+  async function removeRoom(_room) {
+    setErr('حذف الغرف من لوحة المالك متوقف مؤقتاً حتى يُربط بالكامل بالسيرفر.')
   }
 
   async function saveGift(g) {
