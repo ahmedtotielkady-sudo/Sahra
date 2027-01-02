@@ -33,7 +33,7 @@ roomAccessSchema.index({ memberIds: 1 });
 const RoomAccess = mongoose.models.SahraRoomAccess || mongoose.model('SahraRoomAccess', roomAccessSchema);
 
 const memberSchema = z.object({ userId: z.string().regex(/^[a-f0-9]{24}$/i) }).strict();
-const roomMessageSchema = z.object({
+export const roomMessageSchema = z.object({
   kind: z.enum(['text', 'voice']).default('text'),
   text: z.string().trim().min(1).max(2000),
   audioUrl: z.string().url().max(2048).optional()
@@ -42,6 +42,11 @@ const roomMessageSchema = z.object({
     ctx.addIssue({ code: 'custom', path: ['audioUrl'], message: 'A voice message URL is required' });
   }
 });
+
+export async function initDataModels() {
+  await Record.init();
+  await RoomAccess.init();
+}
 
 export function roomGrantFilter(room) {
   return { roomId: room.docId, ownerId: room.ownerId, roomRecordId: room._id };
