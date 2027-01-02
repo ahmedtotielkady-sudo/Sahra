@@ -90,20 +90,26 @@ export default function OwnerPanel() {
   const [serverTopups, setServerTopups] = useState([])
 
   useEffect(() => {
-    if (!isOwner) return
-    ;(async () => {
+    if (!isOwner) return () => {}
+    let alive = true
+    const loadOverview = async () => {
       try {
-        const [m, c, g] = await Promise.all([
-          db.countShared('messages'),
-          db.sumShared('wallet', 'amount'),
-          db.countShared('messages', { kind: 'gift' }),
-        ])
-        setStats({ messages: m || 0, coins: c || 0, giftMsgs: g || 0 })
+        const res = await sdkFetch('/api/admin/overview', { headers: getHeaders() }, { route: 'admin/overview' })
+        if (!res.ok) await throwFromResponse(res, 'Admin overview failed', 'admin/overview')
+        const data = await res.json()
+        if (alive) setStats({
+          messages: Number(data.messages?.total) || 0,
+          coins: Number(data.wallet?.totalBalance) || 0,
+          giftMsgs: Number(data.messages?.gifts) || 0,
+        })
       } catch (e) {
-        /* ignore */
+        if (alive) setErr(e.message || 'تعذر تحميل إحصائيات لوحة المالك')
       }
-    })()
-  }, [isOwner, requests.length])
+    }
+    void loadOverview()
+    const timer = setInterval(loadOverview, 15000)
+    return () => { alive = false; clearInterval(timer) }
+  }, [isOwner])
 
   useEffect(() => {
     if (!isOwner) return
