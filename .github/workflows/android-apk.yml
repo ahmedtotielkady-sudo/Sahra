@@ -35,7 +35,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 45
     env:
-      VITE_API_BASE: ${{ inputs.api_base_url }}
+      VITE_API_BASE: ${{ inputs.api_base_url || vars.SAHRA_API_BASE }}
       VITE_SAHRA_LOCAL: 'false'
       CAPACITOR_BUILD: 'true'
     steps:
