@@ -10,6 +10,8 @@ on:
     branches:
       - main
       - migration/sahra-independent-backend
+      - deploy/sahra-vps-api
+      - work/sahra-mrfqy-server-migration
     paths:
       - 'backend/**'
       - 'frontend/**'
@@ -51,3 +53,6 @@ jobs:
           npm ci
           npm install --no-save --package-lock=false --no-audit --no-fund livekit-client
           node -e "import('livekit-client').then(m => { if (!m.Room || !m.RoomEvent) process.exit(1) })"
+      - name: Build Sahra frontend
+        working-directory: frontend
+        run: npm run build

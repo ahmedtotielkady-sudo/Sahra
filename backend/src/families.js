@@ -24,6 +24,7 @@ messageSchema.index({ familyId: 1, createdAt: -1 });
 const FamilyMessage = mongoose.models.SahraFamilyMessage || mongoose.model('SahraFamilyMessage', messageSchema);
 
 const idSchema = z.string().regex(/^[a-f0-9]{24}$/i);
+export const isValidFamilyId = value => idSchema.safeParse(value).success;
 const createSchema = z.object({
   name: z.string().trim().min(2).max(50),
   photoUrl: z.string().trim().max(2048).optional().default('')
@@ -72,7 +73,7 @@ export function mountFamilyRoutes(app, { requireAuth, User }) {
 
   app.get('/api/families/:id', async (req, res, next) => {
     try {
-      if (!idSchema.safeParse(req.params.id).success) return fail(res, 400, 'INVALID_FAMILY_ID');
+      if (!isValidFamilyId(req.params.id)) return fail(res, 400, 'INVALID_FAMILY_ID');
       const row = await Family.findById(req.params.id);
       if (!row) return fail(res, 404, 'FAMILY_NOT_FOUND');
       if (!isAppOwner(req) && !isMember(row, req) && !isFamilyOwner(row, req)) return fail(res, 404, 'FAMILY_NOT_FOUND');
@@ -83,7 +84,7 @@ export function mountFamilyRoutes(app, { requireAuth, User }) {
   app.post('/api/families/:id/members', async (req, res, next) => {
     try {
       const { userId } = memberSchema.parse(req.body);
-      if (!idSchema.safeParse(req.params.id).success) return fail(res, 400, 'INVALID_FAMILY_ID');
+      if (!isValidFamilyId(req.params.id)) return fail(res, 400, 'INVALID_FAMILY_ID');
       const row = await Family.findById(req.params.id);
       if (!row) return fail(res, 404, 'FAMILY_NOT_FOUND');
       if (!isAppOwner(req) && !isFamilyOwner(row, req) && !isModerator(row, req)) return fail(res, 403, 'MEMBER_MANAGEMENT_FORBIDDEN');
@@ -100,6 +101,7 @@ export function mountFamilyRoutes(app, { requireAuth, User }) {
     try {
       const parsed = idSchema.safeParse(req.params.userId);
       if (!parsed.success) return fail(res, 400, 'INVALID_USER_ID');
+      if (!isValidFamilyId(req.params.id)) return fail(res, 400, 'INVALID_FAMILY_ID');
       const row = await Family.findById(req.params.id);
       if (!row) return fail(res, 404, 'FAMILY_NOT_FOUND');
       if (!isAppOwner(req) && !isFamilyOwner(row, req) && !isModerator(row, req)) return fail(res, 403, 'MEMBER_MANAGEMENT_FORBIDDEN');
@@ -114,7 +116,7 @@ export function mountFamilyRoutes(app, { requireAuth, User }) {
   app.put('/api/families/:id/moderators', async (req, res, next) => {
     try {
       const { userId, enabled } = z.object({ userId: idSchema, enabled: z.boolean() }).strict().parse(req.body);
-      if (!idSchema.safeParse(req.params.id).success) return fail(res, 400, 'INVALID_FAMILY_ID');
+      if (!isValidFamilyId(req.params.id)) return fail(res, 400, 'INVALID_FAMILY_ID');
       const row = await Family.findById(req.params.id);
       if (!row) return fail(res, 404, 'FAMILY_NOT_FOUND');
       if (!isAppOwner(req) && !isFamilyOwner(row, req)) return fail(res, 403, 'OWNER_ONLY');
@@ -143,6 +145,7 @@ export function mountFamilyRoutes(app, { requireAuth, User }) {
 
   app.patch('/api/families/:id/status', async (req, res, next) => {
     try {
+      if (!isValidFamilyId(req.params.id)) return fail(res, 400, 'INVALID_FAMILY_ID');
       const { closed } = z.object({ closed: z.boolean() }).strict().parse(req.body);
       const row = await Family.findById(req.params.id);
       if (!row) return fail(res, 404, 'FAMILY_NOT_FOUND');
@@ -154,6 +157,7 @@ export function mountFamilyRoutes(app, { requireAuth, User }) {
 
   app.get('/api/families/:id/messages', async (req, res, next) => {
     try {
+      if (!isValidFamilyId(req.params.id)) return fail(res, 400, 'INVALID_FAMILY_ID');
       const row = await Family.findById(req.params.id);
       if (!row || (!isAppOwner(req) && !isMember(row, req) && !isFamilyOwner(row, req))) return fail(res, 404, 'FAMILY_NOT_FOUND');
       const limit = Math.min(100, Math.max(1, Number(req.query.limit) || 50));
@@ -164,6 +168,7 @@ export function mountFamilyRoutes(app, { requireAuth, User }) {
 
   app.post('/api/families/:id/messages', async (req, res, next) => {
     try {
+      if (!isValidFamilyId(req.params.id)) return fail(res, 400, 'INVALID_FAMILY_ID');
       const row = await Family.findById(req.params.id);
       if (!row || (!isAppOwner(req) && !isMember(row, req) && !isFamilyOwner(row, req))) return fail(res, 404, 'FAMILY_NOT_FOUND');
       if (row.closed && !isAppOwner(req) && !isFamilyOwner(row, req)) return fail(res, 423, 'FAMILY_CLOSED');
@@ -182,7 +187,7 @@ export function mountFamilyRoutes(app, { requireAuth, User }) {
   app.delete('/api/families/:id', async (req, res, next) => {
     try {
       if (!isAppOwner(req)) return fail(res, 403, 'APP_OWNER_ONLY');
-      if (!idSchema.safeParse(req.params.id).success) return fail(res, 400, 'INVALID_FAMILY_ID');
+      if (!isValidFamilyId(req.params.id)) return fail(res, 400, 'INVALID_FAMILY_ID');
       const deleted = await Family.findByIdAndDelete(req.params.id);
       if (!deleted) return fail(res, 404, 'FAMILY_NOT_FOUND');
       await FamilyMessage.deleteMany({ familyId: deleted._id });

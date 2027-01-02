@@ -2,11 +2,17 @@ name: Build Sahra Android APK
 
 on:
   workflow_dispatch:
+    inputs:
+      api_base_url:
+        description: 'HTTPS base URL for the Sahra API (without trailing slash)'
+        required: true
+        type: string
   push:
     branches:
       - migration/sahra-independent-backend
       - feature/sahra-fully-local
       - work/sahra-local-preserve-design
+      - work/sahra-mrfqy-server-migration
     paths:
       - 'frontend/**'
       - 'backend/**'
@@ -15,6 +21,7 @@ on:
     branches:
       - main
       - migration/sahra-independent-backend
+      - work/sahra-mrfqy-server-migration
     paths:
       - 'frontend/**'
       - 'backend/**'
@@ -25,11 +32,12 @@ permissions:
 
 jobs:
   build:
+    if: github.event_name == 'workflow_dispatch' || vars.SAHRA_API_BASE != ''
     runs-on: ubuntu-latest
     timeout-minutes: 45
     env:
-      VITE_API_BASE: ''
-      VITE_SAHRA_LOCAL: 'true'
+      VITE_API_BASE: ${{ inputs.api_base_url || vars.SAHRA_API_BASE }}
+      VITE_SAHRA_LOCAL: 'false'
       CAPACITOR_BUILD: 'true'
     steps:
       - name: Checkout Sahra source
@@ -42,6 +50,11 @@ jobs:
           cache: npm
           cache-dependency-path: frontend/package-lock.json
 
+      - name: Validate server build configuration
+        run: |
+          if [ -z "$VITE_API_BASE" ]; then echo 'api_base_url is required; refusing to build a local-only APK.'; exit 1; fi
+          case "$VITE_API_BASE" in https://*) ;; *) echo 'API base URL must use HTTPS.'; exit 1 ;; esac
+          case "$VITE_API_BASE" in */) echo 'Remove the trailing slash from API base URL.'; exit 1 ;; esac
       - name: Install frontend dependencies
         working-directory: frontend
         run: npm ci

@@ -7,7 +7,8 @@
     "start": "node src/server.js",
     "dev": "node --watch src/server.js",
     "import:legacy": "node src/import-legacy.js",
-    "test": "node --test"
+    "test": "node --test",
+    "migrate:payout-details": "node scripts/migrate-payout-details.js"
   },
   "engines": {
     "node": ">=22"

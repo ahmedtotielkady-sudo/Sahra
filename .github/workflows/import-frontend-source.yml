@@ -5,6 +5,7 @@ on:
   push:
     branches:
       - migration/sahra-independent-backend
+      - work/sahra-mrfqy-server-migration
     paths:
       - '.github/workflows/import-frontend-source.yml'
       - 'Sahra-frontend-source-import.zip'
@@ -18,13 +19,13 @@ permissions:
 
 jobs:
   import-and-build:
-    if: (github.event_name == 'pull_request' && github.event.pull_request.head.ref == 'migration/sahra-independent-backend') || github.ref == 'refs/heads/migration/sahra-independent-backend'
+    if: github.event_name != 'pull_request' || github.event.pull_request.head.ref == 'migration/sahra-independent-backend' || github.event.pull_request.head.ref == 'work/sahra-mrfqy-server-migration'
     runs-on: ubuntu-latest
     steps:
       - name: Checkout migration branch
         uses: actions/checkout@v4
         with:
-          ref: migration/sahra-independent-backend
+          ref: ${{ github.event.pull_request.head.ref || github.ref_name }}
           token: ${{ secrets.GITHUB_TOKEN }}
 
       - name: Extract uploaded source archive
@@ -76,5 +77,7 @@ jobs:
             echo "No frontend source changes to commit"
           else
             git commit -m "chore(frontend): import Sahra source and verify web build"
-            git push origin HEAD:migration/sahra-independent-backend
+            TARGET_BRANCH="${GITHUB_HEAD_REF:-$GITHUB_REF_NAME}"
+            git pull --rebase origin "$TARGET_BRANCH"
+            git push origin "HEAD:$TARGET_BRANCH"
           fi

@@ -12,6 +12,25 @@ const auditSchema = new mongoose.Schema({
 auditSchema.index({ createdAt: -1 });
 const AdminAudit = mongoose.models.SahraAdminAudit || mongoose.model('SahraAdminAudit', auditSchema);
 
+
+const appSettingsSchema = new mongoose.Schema({
+  ownerId: { type: mongoose.Schema.Types.ObjectId, required: true, unique: true },
+  data: { type: mongoose.Schema.Types.Mixed, default: {} }
+}, { timestamps: true, strict: 'throw', versionKey: false });
+const AppSettings = mongoose.models.SahraAppSettings || mongoose.model('SahraAppSettings', appSettingsSchema);
+
+const appSettingsSchemaInput = z.object({
+  appName: z.string().trim().min(1).max(80).optional(),
+  announcement: z.string().max(1000).optional(),
+  topupNote: z.string().max(1000).optional(),
+  payWallet: z.string().trim().max(80).optional(),
+  payName: z.string().trim().max(100).optional(),
+  payChannel: z.string().trim().max(80).optional(),
+  minTopup: z.number().int().min(0).max(100000000).optional(),
+  allowRoomCreation: z.boolean().optional(),
+  giftEnabled: z.boolean().optional()
+}).strict();
+
 const isStaff = role => role === 'owner' || role === 'admin';
 const requireStaff = (req, res, next) => isStaff(req.claims?.role) ? next() : res.status(403).json({ error: 'FORBIDDEN' });
 const requireOwner = (req, res, next) => req.claims?.role === 'owner' ? next() : res.status(403).json({ error: 'OWNER_ONLY' });
@@ -24,7 +43,33 @@ async function recordAudit(req, action, targetType, targetId, changes = {}) {
 }
 
 export function mountAdminRoutes(app, { requireAuth, User }) {
+  app.get('/api/settings/public', requireAuth, async (_req, res, next) => {
+    try {
+      const owner = await User.findOne({ role: 'owner', active: true }).select('_id').lean();
+      if (!owner) return res.json({ settings: {} });
+      const row = await AppSettings.findOne({ ownerId: owner._id }).select('data').lean();
+      res.json({ settings: row?.data || {} });
+    } catch (e) { next(e); }
+  });
   app.use('/api/admin', requireAuth, requireStaff);
+
+  app.get('/api/admin/settings', requireOwner, async (req, res, next) => {
+    try { const row = await AppSettings.findOne({ ownerId: req.claims.sub }).lean(); res.json({ settings: row?.data || {} }); }
+    catch (e) { next(e); }
+  });
+
+  app.put('/api/admin/settings', requireOwner, async (req, res, next) => {
+    try {
+      const patch = appSettingsSchemaInput.parse(req.body);
+      const current = await AppSettings.findOne({ ownerId: req.claims.sub }).lean();
+      const data = { ...(current?.data || {}), ...patch };
+      const row = await AppSettings.findOneAndUpdate(
+        { ownerId: req.claims.sub }, { $set: { data } }, { upsert: true, new: true, runValidators: true, setDefaultsOnInsert: true }
+      ).lean();
+      await recordAudit(req, 'settings.updated', 'settings', String(row._id), { fields: Object.keys(patch) });
+      res.json({ settings: row.data });
+    } catch (e) { next(e); }
+  });
 
   app.get('/api/admin/overview', async (_req, res, next) => {
     try {
@@ -32,10 +77,12 @@ export function mountAdminRoutes(app, { requireAuth, User }) {
       const Wallet = mongoose.model('Wallet');
       const Agency = mongoose.model('SahraAgency');
       const Host = mongoose.model('SahraHost');
-      const [users, activeUsers, rooms, agencies, activeAgencies, hosts, activeHosts, wallets, ledger, database] = await Promise.all([
+      const [users, activeUsers, rooms, messages, giftMessages, agencies, activeAgencies, hosts, activeHosts, wallets, ledger, database] = await Promise.all([
         User.countDocuments(),
         User.countDocuments({ active: true }),
         Record.countDocuments({ collection: 'rooms' }),
+        Record.countDocuments({ collection: 'messages' }),
+        Record.countDocuments({ collection: 'messages', 'data.kind': 'gift' }),
         Agency.countDocuments(),
         Agency.countDocuments({ status: 'active' }),
         Host.countDocuments(),
@@ -47,6 +94,7 @@ export function mountAdminRoutes(app, { requireAuth, User }) {
       res.json({
         users: { total: users, active: activeUsers },
         rooms: { total: rooms },
+        messages: { total: messages, gifts: giftMessages },
         agencies: { total: agencies, active: activeAgencies },
         hosts: { total: hosts, active: activeHosts },
         wallet: { totalBalance: wallets[0]?.totalBalance || 0, wallets: wallets[0]?.walletCount || 0, ledgerCredits: ledger[0]?.credits || 0, ledgerDebits: ledger[0]?.debits || 0 },
@@ -65,10 +113,10 @@ export function mountAdminRoutes(app, { requireAuth, User }) {
         { displayName: { $regex: query.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), $options: 'i' } }
       ] } : {};
       const [items, total] = await Promise.all([
-        User.find(filter).select('_id email displayName role active createdAt updatedAt').sort({ createdAt: -1 }).skip((page - 1) * limit).limit(limit).lean(),
+        User.find(filter).select('_id email displayName role active legacyUserId createdAt updatedAt').sort({ createdAt: -1 }).skip((page - 1) * limit).limit(limit).lean(),
         User.countDocuments(filter)
       ]);
-      res.json({ items: items.map(u => ({ id: String(u._id), email: u.email, displayName: u.displayName, role: u.role, active: u.active, createdAt: u.createdAt, updatedAt: u.updatedAt })), page, limit, total, pages: Math.ceil(total / limit) });
+      res.json({ items: items.map(u => ({ id: String(u._id), email: u.email, displayName: u.displayName, role: u.role, active: u.active, legacyUserId: u.legacyUserId || null, createdAt: u.createdAt, updatedAt: u.updatedAt })), page, limit, total, pages: Math.ceil(total / limit) });
     } catch (e) { next(e); }
   });
 

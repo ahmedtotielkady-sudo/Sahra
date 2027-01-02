@@ -33,8 +33,20 @@ const adjustmentSchema = z.object({
 export function mountWalletRoutes(app, { requireAuth }) {
   app.get('/api/wallet/me', requireAuth, async (req, res, next) => {
     try {
-      const wallet = await Wallet.findOne({ userId: req.claims.sub }).lean();
-      res.json({ balance: wallet?.balance ?? 0 });
+      const [wallet, entries] = await Promise.all([
+        Wallet.findOne({ userId: req.claims.sub }).lean(),
+        WalletLedger.find({ userId: req.claims.sub }).sort({ createdAt: -1, _id: -1 }).limit(100).lean()
+      ]);
+      res.json({
+        balance: wallet?.balance ?? 0,
+        transactions: entries.map(entry => ({
+          id: String(entry._id),
+          amount: entry.amount,
+          kind: entry.type,
+          note: entry.reason,
+          createdAt: entry.createdAt
+        }))
+      });
     } catch (e) { next(e); }
   });
 

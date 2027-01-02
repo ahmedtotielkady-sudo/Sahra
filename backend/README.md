@@ -70,6 +70,27 @@ The initial collection allow-list is `gifts`, `messages`, `packages`, `profiles`
 **Compatibility warning:** these are Sahra-owned REST routes, not yet a drop-in replacement for the old `db.js` action transport. Do not switch the frontend to them until the adapter and shared authorization model are implemented and end-to-end tested. This first CRUD slice is intentionally user-scoped; it is not yet sufficient for room-wide chat, public rooms, agency data, or administrative shared views.
 
 
+## Sahra room API — current migration slice
+
+The frontend room directory and room lifecycle use the authenticated Sahra API:
+
+- `GET /api/rooms` lists active rooms and resolves host identity from the user database.
+- `GET /api/rooms/activity` returns active-room message counts for the home screen.
+- `POST /api/data/rooms` creates a room owned by the current account. The API allows app owners/admins, active hosts, or users enabled by the owner setting. A partial unique MongoDB index enforces at most one active room per account, including concurrent create requests.
+- `PATCH /api/data/rooms/:id` and `DELETE /api/data/rooms/:id` update or remove a room. Deletion also removes its access grant and stored room messages.
+- `POST /api/rooms/:roomId/join` grants a signed-in user access to an active room unless the room owner has kicked them.
+- `GET /api/rooms/:roomId/messages` and `POST /api/rooms/:roomId/messages` read and send authenticated text/voice messages.
+- `DELETE /api/rooms/:roomId/messages/:messageId` allows the message author, room owner, or app owner/admin to remove a message.
+
+Message sending enforces room closure, kicked-user, mute, and chat-lock rules on the server. Sender identity and display name are derived server-side, never trusted from client-supplied fields. Voice messages accept HTTPS media URLs only; the media upload flow must supply a stable HTTPS URL. The room screen polls the message endpoint every five seconds while realtime delivery is not yet implemented.
+
+The backend explicitly waits for the room and room-access MongoDB indexes before listening. This is required for the one-active-room-per-account and unique room-access guarantees.
+
+Profile reads and edits use `GET /api/profile/me` and `PATCH /api/profile/me`; `GET /api/profile/stats` supplies message and voice-message counts. The API owns role and ban state; clients can update only display name, HTTPS avatar URL, and an initially selected country. A country becomes locked after the first successful selection.
+
+This is not a production cutover by itself. Validate all routes against a configured staging API and a replica-set-capable MongoDB before release. Existing legacy room records and memberships are not automatically migrated by these routes.
+
+
 ## LiveKit voice token endpoint
 
 Configure these server-only Railway environment variables (never put the API secret in the frontend):

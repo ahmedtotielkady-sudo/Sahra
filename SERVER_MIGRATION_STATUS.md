@@ -58,10 +58,42 @@ All balance changes must be ledger-backed, idempotent, atomic, and server-author
 - [ ] Configure HTTPS/domain and production secrets on the VPS; verify health and rollback.
 - [ ] Only then enable server mode and merge the deployment PR.
 
-## Latest implementation checkpoint\n\n- Added `backend/src/messaging.js` and mounted it from `backend/src/server.js`.
+## Latest implementation checkpoint
+
+- Added `backend/src/messaging.js` and mounted it from `backend/src/server.js`.
 - Hardened message writes: text messages cannot be empty, metadata is capped by key count and serialized size, and catch-up excludes conversations hidden by the requesting user and ignores invalid timestamps.
 - Changed the frontend messaging action endpoint from the legacy `/api/app/:projectId/messaging` path to `/api/messaging`.
 - Changed `messaging.onMessage()` to poll the Sahra API every 3 seconds instead of subscribing to the legacy Supabase `app_messages` table.
-- These changes are on the migration branch only. They have not been deployed; no CI run was returned for the latest messaging frontend commit. Polling behavior and API integration still require automated and multi-account testing.\n\n## Current deployment status
+- These changes are on the migration branch only. They have not been deployed; polling behavior and API integration still require automated and multi-account testing.
+
+## Current deployment status
 
 The VPS has not been reached or deployed to by this workflow. No production data has been migrated. No legacy service has been disconnected. This document is a code-review checkpoint, not a claim of completed cutover.
+
+## Room membership isolation hardening (2026-12-22)
+
+- Room membership grants now include the MongoDB room-record `_id` (`roomRecordId`) as a generation identifier, in addition to the public room ID and owner ID.
+- `roomPermission` only accepts a grant tied to the exact current room record. Recreating a room with the same public ID cannot inherit an older membership list.
+- Membership add/remove and room deletion are scoped to that same room-record generation.
+- New room creation no longer deletes `RoomAccess` by public room ID before attempting the insert. This avoids a duplicate-ID request deleting the current room owner's grants before the unique-index conflict is returned.
+- Legacy membership rows without `roomRecordId` are intentionally not trusted by the new permission check; they must be re-created by the room owner.
+- Integration tests for these database-backed cases and a CI run are still required. This change has not been deployed.
+
+### Follow-up: safe room grant replacement
+
+- After a new room record is successfully inserted, the unique RoomAccess row for that public room ID is replaced with the new owner, the new room-record generation ID, and an empty member list.
+- This resolves the stale-row/unique-index conflict when reusing a room ID after the prior room record has been removed or expired.
+- The replacement happens after Record.create succeeds, so a duplicate room creation attempt cannot clear the current room's grants. During the short interval before replacement, the generation check fails closed for old grants.
+- Added a unit test for the room grant generation filter. This is not a MongoDB-backed integration test; verify room creation/grant replacement under a real MongoDB replica set before production rollout.
+
+### Room permission testability
+
+- Extracted `createRoomPermission()` with injectable record/access models while keeping the production `roomPermission` backed by the real Mongoose models.
+- Added unit tests for missing/expired-as-missing room behavior, owner authorization without a membership query, and member lookup constrained to the exact room-record generation.
+- These are isolated unit tests with fake model adapters, not MongoDB integration tests. Deployment remains blocked pending MongoDB-backed verification.
+
+### Room grant upsert collision fix
+
+- Exported the production `roomPermission` function required by `server.js` LiveKit route wiring; the prior non-exported binding would break the backend module import.
+- Member-add now updates only the already-provisioned `{roomId, ownerId, roomRecordId}` grant row and does not upsert. This avoids a duplicate-key upsert against the unique `roomId` index when a stale generation exists, and fails closed with `ROOM_ACCESS_NOT_READY` if the expected generation row is absent.
+- Added a module-export regression test. Verify room creation/grant replacement under a real MongoDB replica set before production rollout.
