@@ -86,11 +86,12 @@ export default function Home() {
     if (fresh) setActivity(_activityCache.map)
     ;(async () => {
       try {
-        const buckets = await db.groupByShared('messages', 'roomId', { limit: 50 })
-        const map = {}
-        ;(buckets || []).forEach((b) => {
-          map[b.key] = b.count
-        })
+        const res = await sdkFetch('/api/rooms/activity', {
+          headers: getHeaders(),
+        }, { route: 'rooms/activity' })
+        if (!res.ok) await throwFromResponse(res, 'Room activity load failed', 'rooms/activity')
+        const data = await res.json()
+        const map = data.activity && typeof data.activity === 'object' ? data.activity : {}
         _activityCache = { map, at: Date.now() }
         if (alive) setActivity(map)
       } catch (e) {
