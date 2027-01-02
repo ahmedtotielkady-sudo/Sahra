@@ -67,6 +67,34 @@ function identityChanged() {
 
 export const auth = {
   /**
+   * Sign in or register directly against the Sahra API.
+   * The server is the authority for identity and roles; never trust a client role.
+   */
+  async signInWithCredentials({ email, password, displayName, mode = 'login' }) {
+    const apiBase = import.meta.env.VITE_API_BASE || ''
+    const endpoint = mode === 'signup' ? '/api/auth/register' : '/api/auth/login'
+    const response = await fetch(`${apiBase}${endpoint}`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ email: String(email || '').trim(), password, ...(mode === 'signup' ? { displayName: String(displayName || '').trim() } : {}) }),
+    })
+    let data = {}
+    try { data = await response.json() } catch {}
+    if (!response.ok) {
+      const error = new Error(data.error || 'AUTH_FAILED')
+      error.status = response.status
+      error.code = data.code || data.error || 'AUTH_FAILED'
+      throw error
+    }
+    if (!data.token || !data.user?.id) throw new Error('INVALID_AUTH_RESPONSE')
+    storeSet(TOKEN_KEY, data.token)
+    storeSet(USER_KEY, JSON.stringify(data.user))
+    currentUser = data.user
+    notifyListeners(currentUser)
+    identityChanged()
+    return currentUser
+  },
+  /**
    * Open the Whacka login modal. Handles sign-up, sign-in, and
    * password recovery in a single flow.
    *
