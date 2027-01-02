@@ -188,7 +188,7 @@ app.patch('/api/profile/me', requireAuth, async (req, res, next) => {
       user.countryLocked = true;
     }
     await user.save();
-    res.json({ profile: publicUser(user) });
+    res.json({ profile: await profilePayload(user) });
   } catch (e) { next(e); }
 });
 
