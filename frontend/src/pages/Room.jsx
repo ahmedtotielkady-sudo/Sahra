@@ -74,7 +74,7 @@ export default function Room() {
   const { balance } = useWallet(user)
   const myName = profile?.name || user?.displayName || 'مستخدم'
 
-  const { rooms, loading: roomsLoading } = useRooms()
+  const { rooms, loading: roomsLoading, refreshRooms } = useRooms()
   const room = (rooms || []).find((r) => r.id === id)
 
   const [messages, setMessages] = useState([])
@@ -375,6 +375,7 @@ export default function Room() {
         body: JSON.stringify({ data: patch }),
       }, { route: 'rooms/update' })
       if (!res.ok) await throwFromResponse(res, 'Room update failed', 'rooms/update')
+      refreshRooms()
       if (okMsg) setErr('')
       return true
     } catch (e) {
@@ -405,6 +406,7 @@ export default function Room() {
         headers: getHeaders(),
       }, { route: 'rooms/delete' })
       if (!res.ok) await throwFromResponse(res, 'Room deletion failed', 'rooms/delete')
+      refreshRooms()
       setShowMenu(false)
       navigate('/')
     } catch (e) {
