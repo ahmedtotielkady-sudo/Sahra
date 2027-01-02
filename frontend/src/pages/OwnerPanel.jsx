@@ -48,7 +48,7 @@ export default function OwnerPanel() {
   const { settings } = useSettings()
 
   const [tab, setTab] = useState('overview')
-  const [stats, setStats] = useState({ messages: 0, coins: 0, giftMsgs: 0 })
+  const [stats, setStats] = useState({ users: 0, rooms: 0, messages: 0, coins: 0, giftMsgs: 0 })
   const [busy, setBusy] = useState('')
   const [notice, setNotice] = useState('')
   const [err, setErr] = useState('')
@@ -104,6 +104,8 @@ export default function OwnerPanel() {
         if (!res.ok) await throwFromResponse(res, 'Admin overview failed', 'admin/overview')
         const data = await res.json()
         if (alive) setStats({
+          users: Number(data.users?.total) || 0,
+          rooms: Number(data.rooms?.total) || 0,
           messages: Number(data.messages?.total) || 0,
           coins: Number(data.wallet?.totalBalance) || 0,
           giftMsgs: Number(data.messages?.gifts) || 0,
@@ -600,8 +602,8 @@ export default function OwnerPanel() {
         {tab === 'overview' && (
           <div className="space-y-4">
             <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
-              <Stat icon={Users} label="مستخدم" value={fmt(serverUsers.length)} tone="violet" />
-              <Stat icon={Radio} label="غرفة" value={fmt(serverRooms.length)} tone="emerald" />
+              <Stat icon={Users} label="مستخدم" value={fmt(stats.users)} tone="violet" />
+              <Stat icon={Radio} label="غرفة" value={fmt(stats.rooms)} tone="emerald" />
               <Stat icon={MessageCircle} label="رسالة" value={fmt(stats.messages)} tone="rose" />
               <Stat icon={Coins} label="عملات متداولة" value={fmt(stats.coins)} tone="amber" />
             </div>
