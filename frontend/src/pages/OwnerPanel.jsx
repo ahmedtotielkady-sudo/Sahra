@@ -88,6 +88,9 @@ export default function OwnerPanel() {
   const [newPkg, setNewPkg] = useState({ name: '', coins: '', price: '', bonus: '' })
   const [edit, setEdit] = useState({})
   const [serverTopups, setServerTopups] = useState([])
+  const [serverUsers, setServerUsers] = useState([])
+  const [legacyTargets, setLegacyTargets] = useState({})
+  const [legacyReasons, setLegacyReasons] = useState({})
 
   useEffect(() => {
     if (!isOwner) return () => {}
@@ -140,6 +143,22 @@ export default function OwnerPanel() {
     }
     void loadPackages()
     const timer = setInterval(loadPackages, 15000)
+    return () => { alive = false; clearInterval(timer) }
+  }, [isOwner])
+
+  useEffect(() => {
+    if (!isOwner) return
+    let alive = true
+    const loadUsers = async () => {
+      try {
+        const res = await sdkFetch('/api/admin/users?limit=100', { headers: getHeaders() }, { route: 'admin/users' })
+        if (!res.ok) await throwFromResponse(res, 'Server users load failed', 'admin/users')
+        const data = await res.json()
+        if (alive) setServerUsers(Array.isArray(data.items) ? data.items : [])
+      } catch (error) { if (alive) setErr(error.message || 'تعذر تحميل حسابات السيرفر') }
+    }
+    void loadUsers()
+    const timer = setInterval(loadUsers, 15000)
     return () => { alive = false; clearInterval(timer) }
   }, [isOwner])
 
@@ -272,6 +291,26 @@ export default function OwnerPanel() {
     await act('country-' + p.id, async () => {
       await db.updateShared('profiles', p.id, { countryLocked: false })
       setNotice('تم السماح للمستخدم بتغيير البلد مرة أخرى')
+    })
+  }
+
+  async function linkLegacyAccount(profile) {
+    const targetUserId = legacyTargets[profile.id]
+    const reason = String(legacyReasons[profile.id] || '').trim()
+    if (!targetUserId) { setErr('اختر حساب السيرفر المراد ربطه أولاً'); return }
+    if (reason.length < 8) { setErr('اكتب سبب مراجعة واضحاً لا يقل عن 8 أحرف'); return }
+    await act('link-' + profile.id, async () => {
+      const res = await sdkFetch('/api/admin/users/' + encodeURIComponent(targetUserId) + '/link-legacy', {
+        method: 'POST',
+        headers: getHeaders(),
+        body: JSON.stringify({ legacyUserId: String(profile.userId), reason }),
+      }, { route: 'admin/users/link-legacy' })
+      if (!res.ok) await throwFromResponse(res, 'Legacy account linking failed', 'admin/users/link-legacy')
+      const data = await res.json()
+      setServerUsers(rows => rows.map(row => row.id === targetUserId ? { ...row, legacyUserId: String(profile.userId) } : row))
+      setNotice('تم ربط الحساب القديم بالحساب المحدد على السيرفر')
+      setLegacyTargets(rows => ({ ...rows, [profile.id]: '' }))
+      setLegacyReasons(rows => ({ ...rows, [profile.id]: '' }))
     })
   }
 
@@ -612,16 +651,43 @@ export default function OwnerPanel() {
                       {p.role === 'agent' ? 'وكيل' : 'مستخدم'} · {fmt(coinsByUser[p.userId] || 0)} عملة
                     </p>
                   </div>
-                  <button
-                    onClick={() => {
-                      setForm({ userId: p.userId, name: p.name })
-                      setGrantAmount('')
-                    }}
-                    className="press px-2.5 py-1.5 rounded-xl bg-amber-400/[0.15] text-amber-200 text-[11px] font-bold flex items-center gap-1"
-                  >
-                    <Plus size={12} /> عملات
-                  </button>
+                  {serverUsers.some(row => row.legacyUserId === String(p.userId)) && (
+                    <button
+                      onClick={() => {
+                        const linked = serverUsers.find(row => row.legacyUserId === String(p.userId))
+                        setForm({ userId: linked.id, name: p.name })
+                        setGrantAmount('')
+                      }}
+                      className="press px-2.5 py-1.5 rounded-xl bg-amber-400/[0.15] text-amber-200 text-[11px] font-bold flex items-center gap-1"
+                    >
+                      <Plus size={12} /> عملات
+                    </button>
+                  )}
                 </div>
+                {(() => {
+                  const linkedUser = serverUsers.find(row => row.legacyUserId === String(p.userId))
+                  const candidates = serverUsers.filter(row => !row.legacyUserId)
+                  return (
+                    <div className="mt-2 rounded-xl border border-white/10 bg-white/[0.03] p-2.5">
+                      <p className="text-[10px] text-white/45 mb-1.5">ربط الحساب القديم بحساب السيرفر</p>
+                      {linkedUser ? (
+                        <p className="text-[11px] text-emerald-200">مرتبط بالفعل · {linkedUser.displayName || linkedUser.email || linkedUser.id}</p>
+                      ) : (
+                        <div className="space-y-2">
+                          <select value={legacyTargets[p.id] || ''} onChange={e => setLegacyTargets(rows => ({ ...rows, [p.id]: e.target.value }))} className="w-full rounded-lg bg-black/30 border border-white/10 px-2 py-2 text-xs text-white">
+                            <option value="">اختر حساب السيرفر يدوياً</option>
+                            {candidates.map(row => <option key={row.id} value={row.id}>{row.displayName || row.email || row.id}</option>)}
+                          </select>
+                          <input value={legacyReasons[p.id] || ''} onChange={e => setLegacyReasons(rows => ({ ...rows, [p.id]: e.target.value }))} placeholder="سبب مطابقة الحساب ومراجعة الملكية" className="w-full rounded-lg bg-black/30 border border-white/10 px-2 py-2 text-xs text-white" />
+                          <button onClick={() => linkLegacyAccount(p)} disabled={busy === 'link-' + p.id || !legacyTargets[p.id]} className="w-full rounded-lg bg-emerald-500/15 text-emerald-200 py-2 text-[11px] font-bold disabled:opacity-40">
+                            {busy === 'link-' + p.id ? 'جارٍ الربط...' : 'تأكيد الربط اليدوي'}
+                          </button>
+                          <p className="text-[9px] text-white/30">لا يتم اختيار الحساب تلقائياً بالاسم، ولا تنتقل العملات أثناء الربط.</p>
+                        </div>
+                      )}
+                    </div>
+                  )
+                })()}
                 <div className="flex gap-1.5 mt-2.5">
                   {p.role === 'agent' ? (
                     <button
