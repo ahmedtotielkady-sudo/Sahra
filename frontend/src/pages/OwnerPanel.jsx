@@ -91,6 +91,7 @@ export default function OwnerPanel() {
   const [serverUsers, setServerUsers] = useState([])
   const [serverAgencies, setServerAgencies] = useState([])
   const [serverHosts, setServerHosts] = useState([])
+  const [serverRooms, setServerRooms] = useState([])
   const [legacyTargets, setLegacyTargets] = useState({})
   const [legacyReasons, setLegacyReasons] = useState({})
 
@@ -161,6 +162,22 @@ export default function OwnerPanel() {
     }
     void loadAgencies()
     const timer = setInterval(loadAgencies, 15000)
+    return () => { alive = false; clearInterval(timer) }
+  }, [isOwner])
+
+  useEffect(() => {
+    if (!isOwner) return
+    let alive = true
+    const loadRooms = async () => {
+      try {
+        const res = await sdkFetch('/api/admin/rooms?limit=200', { headers: getHeaders() }, { route: 'admin/rooms' })
+        if (!res.ok) await throwFromResponse(res, 'Server rooms load failed', 'admin/rooms')
+        const data = await res.json()
+        if (alive) setServerRooms(Array.isArray(data.items) ? data.items : [])
+      } catch (error) { if (alive) setErr(error.message || 'تعذر تحميل غرف السيرفر') }
+    }
+    void loadRooms()
+    const timer = setInterval(loadRooms, 15000)
     return () => { alive = false; clearInterval(timer) }
   }, [isOwner])
 
@@ -584,7 +601,7 @@ export default function OwnerPanel() {
           <div className="space-y-4">
             <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
               <Stat icon={Users} label="مستخدم" value={fmt(profiles.length)} tone="violet" />
-              <Stat icon={Radio} label="غرفة" value={fmt(rooms.length)} tone="emerald" />
+              <Stat icon={Radio} label="غرفة" value={fmt(serverRooms.length)} tone="emerald" />
               <Stat icon={MessageCircle} label="رسالة" value={fmt(stats.messages)} tone="rose" />
               <Stat icon={Coins} label="عملات متداولة" value={fmt(stats.coins)} tone="amber" />
             </div>
@@ -638,34 +655,16 @@ export default function OwnerPanel() {
 
         {tab === 'rooms' && (
           <div className="space-y-2">
-            {rooms.length === 0 && (
-              <p className="text-center text-xs text-white/30 py-8">لا غرف بعد</p>
-            )}
-            {rooms.map((r) => (
-              <div key={r.id} className="rounded-2xl glass px-3.5 py-3 flex items-center gap-3">
-                <span className="text-xl">{r.emoji || '🎙️'}</span>
+            <p className="text-[11px] text-white/40">قائمة الغرف الفعلية من السيرفر. العرض حاليًا للمتابعة فقط؛ إغلاق الغرفة يحتاج تنسيقًا آمنًا مع جلسة الصوت.</p>
+            {serverRooms.length === 0 && <p className="text-center text-xs text-white/30 py-8">لا توجد غرف على السيرفر</p>}
+            {serverRooms.map(room => (
+              <div key={room.id} className="rounded-2xl glass px-3.5 py-3 flex items-center gap-3">
+                <span className="text-xl">{room.emoji || '🎙️'}</span>
                 <div className="flex-1 min-w-0">
-                  <p className="text-sm font-semibold truncate">{r.name}</p>
-                  <p className="text-[10px] text-white/[0.35] truncate">
-                    {r.hostName || 'الإدارة'} · {r.isActive === false ? 'مغلقة' : 'مفتوحة'}
-                  </p>
+                  <p className="text-sm font-semibold truncate">{room.name}</p>
+                  <p className="text-[10px] text-white/[0.45] truncate">{room.ownerName || 'مالك غير معروف'} {room.ownerEmail ? '· ' + room.ownerEmail : ''}</p>
                 </div>
-                <button
-                  onClick={() => toggleRoom(r)}
-                  disabled={busy === 'room-' + r.id}
-                  className="press w-9 h-9 rounded-full bg-white/[0.08] grid place-items-center"
-                  aria-label="فتح/إغلاق"
-                >
-                  {r.isActive === false ? <Lock size={14} /> : <Unlock size={14} />}
-                </button>
-                <button
-                  onClick={() => removeRoom(r)}
-                  disabled={busy === 'room-' + r.id}
-                  className="press w-9 h-9 rounded-full bg-rose-500/[0.15] text-rose-300 grid place-items-center"
-                  aria-label="حذف"
-                >
-                  <Trash2 size={14} />
-                </button>
+                <span className={`text-[10px] rounded-full px-2 py-1 ${room.isActive ? 'bg-emerald-500/15 text-emerald-200' : 'bg-white/10 text-white/50'}`}>{room.isActive ? 'مفتوحة' : 'مغلقة'}</span>
               </div>
             ))}
           </div>
