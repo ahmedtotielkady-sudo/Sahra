@@ -756,34 +756,41 @@ export default function OwnerPanel() {
                     </div>
                   )
                 })()}
-                <div className="flex gap-1.5 mt-2.5">
-                  {p.role === 'agent' ? (
-                    <button
-                      onClick={() => setRole(p, 'user')}
-                      disabled={busy === 'role-' + p.id}
-                      className="flex-1 rounded-xl bg-white/[0.06] py-1.5 text-[11px] hover:bg-white/[0.12]"
-                    >
-                      إرجاع مستخدم
-                    </button>
-                  ) : (
-                    <button
-                      onClick={() => setRole(p, 'agent')}
-                      disabled={busy === 'role-' + p.id}
-                      className="flex-1 rounded-xl bg-violet-500/20 py-1.5 text-[11px] text-violet-100 hover:bg-violet-500/30"
-                    >
-                      ترقية إلى وكيل
-                    </button>
-                  )}
-                  <button
-                    onClick={() => toggleBan(p)}
-                    disabled={busy === 'ban-' + p.id}
-                    className={`flex-1 rounded-xl py-1.5 text-[11px] flex items-center justify-center gap-1 ${
-                      p.banned ? 'bg-emerald-500/[0.15] text-emerald-200' : 'bg-rose-500/[0.15] text-rose-200'
-                    }`}
-                  >
-                    <Ban size={11} /> {p.banned ? 'فك الحظر' : 'حظر'}
-                  </button>
-                </div>
+                {(() => {
+                  const linked = serverUsers.find(row => row.legacyUserId === String(p.userId))
+                  return (
+                    <div className="mt-2.5 space-y-1.5">
+                      <div className="flex items-center gap-2 text-[10px] text-white/45">
+                        <span>حالة السيرفر:</span>
+                        <span className={linked?.active ? 'text-emerald-200' : linked ? 'text-rose-200' : 'text-amber-200'}>
+                          {linked ? (linked.active ? 'نشط' : 'موقوف') : 'الحساب غير مربوط'}
+                        </span>
+                        {linked && <span className="ms-auto">{linked.role === 'owner' ? 'مالك' : linked.role === 'admin' ? 'مشرف' : 'مستخدم'}</span>}
+                      </div>
+                      <div className="flex gap-1.5">
+                        {p.role === 'agent' && linked && (
+                          <button
+                            onClick={() => setRole(p, 'user')}
+                            disabled={busy === 'role-' + p.id}
+                            className="flex-1 rounded-xl bg-white/[0.06] py-1.5 text-[11px] disabled:opacity-40"
+                          >
+                            إرجاع مستخدم
+                          </button>
+                        )}
+                        <button
+                          onClick={() => toggleBan(p)}
+                          disabled={!linked || busy === 'ban-' + p.id}
+                          className={`flex-1 rounded-xl py-1.5 text-[11px] flex items-center justify-center gap-1 disabled:opacity-40 ${
+                            linked?.active === false ? 'bg-emerald-500/[0.15] text-emerald-200' : 'bg-rose-500/[0.15] text-rose-200'
+                          }`}
+                        >
+                          <Ban size={11} /> {linked ? (linked.active ? 'حظر' : 'فك الحظر') : 'اربط الحساب أولاً'}
+                        </button>
+                      </div>
+                      <p className="text-[9px] text-white/30">ترقية الوكيل تُدار من نظام المضيفين والوكالات، وليست صلاحية حساب عادية.</p>
+                    </div>
+                  )
+                })()}
                 <div className="flex items-center gap-2 mt-2 text-[10px] text-white/40">
                   <Globe2 size={11} className="text-emerald-300 shrink-0" />
                   <span className="flex-1 truncate">
