@@ -238,9 +238,42 @@ function useProfileRaw(user) {
   return { profile, loading }
 }
 
-function useRoomsRaw() {
-  const { data, loading } = useLiveShared('rooms', { order: '-createdAt' })
-  const rooms = useMemo(() => data || [], [data])
+function useRoomsRaw(user) {
+  const userId = user && user.id
+  const [rooms, setRooms] = useState([])
+  const [loading, setLoading] = useState(Boolean(userId))
+
+  useEffect(() => {
+    let alive = true
+    let timer = null
+    if (!userId) {
+      setRooms([])
+      setLoading(false)
+      return () => {}
+    }
+    const load = async (initial = false) => {
+      try {
+        const res = await sdkFetch('/api/rooms', {
+          method: 'GET',
+          headers: getHeaders(),
+        }, { route: 'rooms' })
+        if (!res.ok) await throwFromResponse(res, 'Rooms request failed', 'rooms')
+        const data = await res.json()
+        if (alive) setRooms(Array.isArray(data.items) ? data.items : [])
+      } catch (error) {
+        if (initial && alive) console.warn('[rooms] server read failed:', error)
+      } finally {
+        if (initial && alive) setLoading(false)
+      }
+    }
+    void load(true)
+    timer = setInterval(() => { void load(false) }, 15000)
+    return () => {
+      alive = false
+      if (timer) clearInterval(timer)
+    }
+  }, [userId])
+
   return { rooms, loading }
 }
 
@@ -253,7 +286,7 @@ export function AppDataProvider({ children }) {
   const { profile, loading: profileLoading } = useProfileRaw(user)
   const { settings, settingsId, loading: settingsLoading } = useSettingsRaw()
   const { rows: walletRows, balance, loading: walletLoading } = useWalletRaw(user)
-  const { rooms, loading: roomsLoading } = useRoomsRaw()
+  const { rooms, loading: roomsLoading } = useRoomsRaw(user)
 
   const value = useMemo(
     () => ({
