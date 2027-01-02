@@ -106,6 +106,23 @@ app.post('/api/auth/signup', registerUser);
 app.post('/api/auth/login', loginUser);
 app.post('/api/auth/signin', loginUser);
 
+app.get('/api/users/search', requireAuth, async (req, res, next) => {
+  try {
+    const query = String(req.query.q || '').trim().slice(0, 60);
+    if (query.length < 2) return res.json({ users: [] });
+    const escaped = query.replace(/[.*+?^${}()|[\]\\]/g, '\\app.get('/api/auth/me', requireAuth, async (req, res, next) => {');
+    const users = await User.find({
+      active: true,
+      _id: { $ne: req.claims.sub },
+      $or: [
+        { displayName: { $regex: escaped, $options: 'i' } },
+        ...(query.includes('@') ? [{ email: query.toLowerCase() }] : [])
+      ]
+    }).select('_id displayName').sort({ displayName: 1 }).limit(20).lean();
+    res.json({ users: users.map(user => ({ id: String(user._id), displayName: user.displayName, avatarUrl: '' })) });
+  } catch (e) { next(e); }
+});
+
 app.get('/api/auth/me', requireAuth, async (req, res, next) => {
   try {
     const user = await User.findById(req.claims.sub);
