@@ -60,8 +60,7 @@ export default function OwnerPanel() {
   const { data: reqRows } = useLiveShared('requests', { order: '-createdAt', limit: 200 })
   const requests = reqRows || []
   const [gifts, setGifts] = useState([])
-  const { data: pkgRows } = useLiveShared('packages', { order: 'sortOrder' })
-  const packages = pkgRows || []
+  const [packages, setPackages] = useState([])
   const { data: walletRows } = useLiveShared('wallet', { limit: 800 })
   const { data: agencyRows } = useLiveShared('agencies', { order: '-createdAt' })
   const agencies = agencyRows || []
@@ -119,6 +118,22 @@ export default function OwnerPanel() {
     }
     void loadGifts()
     const timer = setInterval(loadGifts, 15000)
+    return () => { alive = false; clearInterval(timer) }
+  }, [isOwner])
+
+  useEffect(() => {
+    if (!isOwner) return
+    let alive = true
+    const loadPackages = async () => {
+      try {
+        const res = await sdkFetch('/api/data/packages?limit=100', { headers: getHeaders() }, { route: 'data/packages' })
+        if (!res.ok) await throwFromResponse(res, 'Package list failed', 'data/packages')
+        const data = await res.json()
+        if (alive) setPackages((Array.isArray(data.items) ? data.items : []).map(row => ({ id: row.id, ...row.data })))
+      } catch (error) { if (alive) setErr(error.message || 'تعذر تحميل الباقات') }
+    }
+    void loadPackages()
+    const timer = setInterval(loadPackages, 15000)
     return () => { alive = false; clearInterval(timer) }
   }, [isOwner])
 
@@ -351,50 +366,63 @@ export default function OwnerPanel() {
   async function addPackage() {
     const coins = parseInt(newPkg.coins, 10)
     const price = parseInt(newPkg.price, 10)
-    if (!coins || !price) {
-      setErr('اكتب عدد العملات والسعر')
+    const bonus = parseInt(newPkg.bonus, 10) || 0
+    if (!Number.isSafeInteger(coins) || coins < 1 || !Number.isSafeInteger(price) || price < 1 || bonus < 0) {
+      setErr('اكتب عدد العملات والسعر بشكل صحيح')
       return
     }
     await act('add-pkg', async () => {
-      await db.insertShared(
-        'packages',
-        {
-          name: newPkg.name.trim() || `${coins} عملة`,
-          coins,
-          price,
-          bonus: parseInt(newPkg.bonus, 10) || 0,
-          sortOrder: packages.length + 1,
-          active: true,
-        },
-        undefined,
-        { groupId: APP_GROUP, visibleTo: 'public' }
-      )
+      const res = await sdkFetch('/api/data/packages', {
+        method: 'POST', headers: getHeaders(),
+        body: JSON.stringify({ data: {
+          name: newPkg.name.trim() || `${coins} عملة`, coins, price, bonus,
+          sortOrder: packages.length + 1, active: true,
+        } }),
+      }, { route: 'data/packages/create' })
+      if (!res.ok) await throwFromResponse(res, 'Package create failed', 'data/packages/create')
+      const row = await res.json()
+      setPackages(rows => [...rows, { id: row.id, ...row.data }])
       setNewPkg({ name: '', coins: '', price: '', bonus: '' })
-      setNotice('تمت إضافة باقة الشحن')
+      setNotice('تمت إضافة باقة الشحن على السيرفر')
     })
   }
 
   async function savePackage(p) {
     await act('pkg-' + p.id, async () => {
-      await db.updateShared('packages', p.id, {
+      const patch = {
         name: edit[p.id + '-pname'] ?? p.name,
-        coins: Number(edit[p.id + '-coins'] ?? p.coins) || 0,
-        price: Number(edit[p.id + '-price'] ?? p.price) || 0,
-      })
-      setNotice('تم حفظ الباقة')
+        coins: Number(edit[p.id + '-coins'] ?? p.coins),
+        price: Number(edit[p.id + '-price'] ?? p.price),
+      }
+      const res = await sdkFetch('/api/data/packages/' + encodeURIComponent(p.id), {
+        method: 'PATCH', headers: getHeaders(), body: JSON.stringify({ data: patch }),
+      }, { route: 'data/packages/update' })
+      if (!res.ok) await throwFromResponse(res, 'Package update failed', 'data/packages/update')
+      const row = await res.json()
+      setPackages(rows => rows.map(item => item.id === p.id ? { id: row.id, ...row.data } : item))
+      setNotice('تم حفظ الباقة على السيرفر')
     })
   }
 
   async function togglePackage(p) {
     await act('pkg-' + p.id, async () => {
-      await db.updateShared('packages', p.id, { active: p.active === false })
+      const res = await sdkFetch('/api/data/packages/' + encodeURIComponent(p.id), {
+        method: 'PATCH', headers: getHeaders(), body: JSON.stringify({ data: { active: p.active === false } }),
+      }, { route: 'data/packages/toggle' })
+      if (!res.ok) await throwFromResponse(res, 'Package status update failed', 'data/packages/toggle')
+      const row = await res.json()
+      setPackages(rows => rows.map(item => item.id === p.id ? { id: row.id, ...row.data } : item))
       setNotice(p.active === false ? 'تم تشغيل الباقة' : 'تم إيقاف الباقة')
     })
   }
 
   async function removePackage(p) {
     await act('pkg-' + p.id, async () => {
-      await db.deleteShared('packages', p.id)
+      const res = await sdkFetch('/api/data/packages/' + encodeURIComponent(p.id), {
+        method: 'DELETE', headers: getHeaders(),
+      }, { route: 'data/packages/delete' })
+      if (!res.ok) await throwFromResponse(res, 'Package delete failed', 'data/packages/delete')
+      setPackages(rows => rows.filter(item => item.id !== p.id))
       setNotice('تم حذف الباقة')
     })
   }
