@@ -42,7 +42,7 @@ export function mountWalletRoutes(app, { requireAuth }) {
         transactions: entries.map(entry => ({
           id: String(entry._id),
           amount: entry.amount,
-          kind: entry.amount >= 0 ? 'grant' : 'gift_sent',
+          kind: entry.type,
           note: entry.reason,
           createdAt: entry.createdAt
         }))
