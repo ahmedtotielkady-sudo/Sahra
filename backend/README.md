@@ -72,17 +72,21 @@ The initial collection allow-list is `gifts`, `messages`, `packages`, `profiles`
 
 ## Sahra room API — current migration slice
 
-The frontend room directory and room lifecycle now use the authenticated Sahra API:
+The frontend room directory and room lifecycle use the authenticated Sahra API:
 
-- `GET /api/rooms` lists active rooms and returns the host identity from the authenticated user database.
+- `GET /api/rooms` lists active rooms and resolves host identity from the user database.
 - `POST /api/data/rooms` creates a room owned by the current account. A partial unique MongoDB index enforces at most one active room per account, including concurrent create requests.
-- `PATCH /api/data/rooms/:id` and `DELETE /api/data/rooms/:id` update or remove a room owned by the signed-in account.
-- `GET /api/rooms/:roomId/messages` and `POST /api/rooms/:roomId/messages` read and send authenticated text/voice messages for room members.
-- `DELETE /api/rooms/:roomId/messages/:messageId` allows the message author, room owner, or current owner/admin to remove a message.
+- `PATCH /api/data/rooms/:id` and `DELETE /api/data/rooms/:id` update or remove a room. Deletion also removes its access grant and stored room messages.
+- `POST /api/rooms/:roomId/join` grants a signed-in user access to an active room unless the room owner has kicked them.
+- `GET /api/rooms/:roomId/messages` and `POST /api/rooms/:roomId/messages` read and send authenticated text/voice messages.
+- `DELETE /api/rooms/:roomId/messages/:messageId` allows the message author, room owner, or app owner/admin to remove a message.
 
-Room messages are stored under the room owner's record scope; sender identity and display name are derived server-side, never trusted from client-supplied fields. The room screen polls the message endpoint while realtime delivery is not yet implemented. Voice messages currently accept a previously uploaded HTTPS audio URL; server-managed media upload and retention remain separate work.
+Message sending enforces room closure, kicked-user, mute, and chat-lock rules on the server. Sender identity and display name are derived server-side, never trusted from client-supplied fields. Voice messages accept HTTPS media URLs only; the media upload flow must supply a stable HTTPS URL. The room screen polls the message endpoint every five seconds while realtime delivery is not yet implemented.
 
-The room create/edit/delete and message routes are not a production cutover by themselves. Validate them against a configured staging API and a replica-set-capable MongoDB before release. Existing legacy room records are not automatically migrated by these routes.
+The backend explicitly waits for the room and room-access MongoDB indexes before listening. This is required for the one-active-room-per-account and unique room-access guarantees.
+
+This is not a production cutover by itself. Validate all routes against a configured staging API and a replica-set-capable MongoDB before release. Existing legacy room records and memberships are not automatically migrated by these routes.
+
 
 ## LiveKit voice token endpoint
 
