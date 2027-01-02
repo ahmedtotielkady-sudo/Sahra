@@ -11,6 +11,7 @@ import { useAuthUser } from '../hooks/useApp'
 import { localApiCall } from '../lib/local-store'
 import { getAiControl, updateAiControl } from '../lib/sahra-ai'
 
+const API_BASE = String(import.meta.env.VITE_API_BASE || '').replace(/\/$/, '')
 const PREFIX = 'sahra_local_v1:'
 const ACCOUNTS_KEY = PREFIX + 'accounts'
 const AUDIT_KEY = PREFIX + 'audit'
@@ -29,6 +30,7 @@ const SECTIONS = [
   { id: 'rooms', label: 'الغرف', icon: Mic2 },
   { id: 'sahraAI', label: 'إدارة روبوتات سهرة', icon: Bot },
   { id: 'wallet', label: 'المحافظ والعملات', icon: Wallet },
+  { id: 'payouts', label: 'طلبات السحب النقدي', icon: Wallet },
   { id: 'userTopup', label: 'شحن المستخدمين', icon: ArrowUpCircle },
   { id: 'agencyTopup', label: 'شحن وكالات الشحن', icon: Building2 },
   { id: 'requests', label: 'طلبات الشحن والعضويات', icon: ClipboardList },
@@ -114,6 +116,8 @@ export default function OwnerPanel() {
   const [packageForm, setPackageForm] = useState({ name: '', coins: '', price: '' })
   const [tierForm, setTierForm] = useState({ id: '', name: '', price: '', period: 'month', currency: 'EGP' })
   const [settingsForm, setSettingsForm] = useState({ appName: 'سهرة', announcement: '', payChannel: '', payName: '', payWallet: '', topupNote: '', minTopup: '50' })
+  const [payoutItems, setPayoutItems] = useState([])
+  const [payoutLoading, setPayoutLoading] = useState(false)
 
   const refresh = useCallback(() => {
     const next = {}
@@ -483,6 +487,45 @@ export default function OwnerPanel() {
     log('تعديل سعر VIP', tier, 'تعديل من لوحة المالك'); message('تم تحديث سعر العضوية.')
   }
 
+  async function loadPayouts() {
+    if (!API_BASE) { message('عنوان السيرفر غير مضبوط في VITE_API_BASE.'); return }
+    setPayoutLoading(true)
+    try {
+      const response = await fetch(API_BASE + '/api/admin/payouts/withdrawals', { headers: { Authorization: 'Bearer ' + auth.getToken() } })
+      const payload = await response.json().catch(() => ({}))
+      if (!response.ok) throw new Error(payload.error || 'تعذر تحميل طلبات السحب')
+      setPayoutItems(Array.isArray(payload.items) ? payload.items : [])
+    } catch (error) { message(error.message || 'تعذر تحميل طلبات السحب.') }
+    finally { setPayoutLoading(false) }
+  }
+  async function reviewPayout(item, decision) {
+    const note = window.prompt(decision === 'approve' ? 'ملاحظة اعتماد الطلب (اختياري)' : 'سبب رفض الطلب (اختياري)', '')
+    if (note === null) return
+    setBusy('payout-' + item._id)
+    try {
+      const response = await fetch(API_BASE + '/api/admin/payouts/withdrawals/' + encodeURIComponent(item._id) + '/review', { method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + auth.getToken() }, body: JSON.stringify({ decision, note }) })
+      const payload = await response.json().catch(() => ({}))
+      if (!response.ok) throw new Error(payload.error || 'تعذر مراجعة الطلب')
+      message(decision === 'approve' ? 'تم اعتماد طلب السحب.' : 'تم رفض الطلب وإرجاع المبلغ إلى رصيد المستحقات.')
+      await loadPayouts()
+    } catch (error) { message(error.message || 'تعذر تنفيذ المراجعة.') }
+    finally { setBusy('') }
+  }
+  async function markPayoutPaid(item) {
+    const paymentReference = window.prompt('أدخل مرجع التحويل أو رقم العملية بعد تنفيذ الدفع')
+    if (!paymentReference || paymentReference.trim().length < 3) return
+    setBusy('payout-' + item._id)
+    try {
+      const response = await fetch(API_BASE + '/api/admin/payouts/withdrawals/' + encodeURIComponent(item._id) + '/mark-paid', { method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + auth.getToken() }, body: JSON.stringify({ paymentReference: paymentReference.trim() }) })
+      const payload = await response.json().catch(() => ({}))
+      if (!response.ok) throw new Error(payload.error || 'تعذر تسجيل الدفع')
+      message('تم تسجيل الطلب كمدفوع.')
+      await loadPayouts()
+    } catch (error) { message(error.message || 'تعذر تسجيل الدفع.') }
+    finally { setBusy('') }
+  }
+  useEffect(() => { if (isOwner && tab === 'payouts') loadPayouts() }, [isOwner, tab])
+
   if (!isOwner) return <div className="flex-1 grid place-items-center p-6"><div className="max-w-sm text-center"><Lock size={32} className="mx-auto mb-4 text-rose-300"/><h2 className="mb-2 text-xl font-bold">هذه الصفحة للمالك فقط</h2><p className="mb-5 text-sm text-white/45">صلاحية المالك محفوظة محليًا على هذا الجهاز.</p><button onClick={() => navigate('/')} className={PRIMARY}>العودة</button></div></div>
 
   const currentTab = SECTIONS.find(s => s.id === tab)
@@ -586,6 +629,21 @@ export default function OwnerPanel() {
     {tab === 'agencyHosts' && <section className="space-y-2">{agencyHosts.filter(p => JSON.stringify(p).toLowerCase().includes(query.toLowerCase())).map(p => <article key={p.id} className="rounded-xl border border-white/10 bg-white/[.04] p-3"><div className="mb-2 flex items-center justify-between gap-3"><div><b>{p.name || nameFor(p.userId)}</b><p className="mt-1 text-xs text-white/45">{accountFor(p.userId)?.phone || accountFor(p.userId)?.email || ''}</p></div><button className={BTN} onClick={() => toggleHost(p)}>إلغاء صفة المضيف</button></div><Field label="ID الوكالة المرتبط بها" value={p.agencyId || ''} onChange={v => linkHostToAgency(p, v.trim())} placeholder="ID الوكالة أو اتركه فارغًا لفك الربط"/></article>)}{!agencyHosts.length && <Empty text="لا توجد حسابات مضيفين. أضف مضيفًا من قسم المضيفين أولًا."/>}</section>}
 
     {tab === 'rooms' && <section className="space-y-2">{rooms.filter(r => JSON.stringify(r).toLowerCase().includes(query.toLowerCase())).map(room => <article key={room.id} className="rounded-xl border border-white/10 bg-white/[.04] p-3"><div className="mb-3 flex items-start justify-between"><div><b>{room.name || 'غرفة بدون اسم'}</b><p className="mt-1 text-xs text-white/45">المعرف: {room.id} · المضيف: {room.hostName || nameFor(room.hostId)}</p><p className="mt-1 text-xs text-white/45">الحالة: {room.status || (room.closed ? 'مغلقة' : 'متاحة')}</p></div><Mic2 className="text-violet-200"/></div><Field label="ID مضيف الغرفة (اتركه فارغًا لإزالة المضيف)" value={room.hostId || ''} onChange={v => assignRoomHost(room, v.trim())} placeholder="أدخل ID المستخدم"/></article>)}{!rooms.length && <Empty text="لا توجد غرف محفوظة."/>}</section>}
+
+    {tab === 'payouts' && <section className="space-y-3">
+      <div className="flex items-center justify-between gap-3 rounded-2xl border border-white/10 bg-white/[.04] p-4">
+        <div><h3 className="font-bold">مراجعة طلبات السحب النقدي</h3><p className="mt-1 text-xs text-white/45">المبالغ بالجنيه المصري. هذه مستحقات نقدية منفصلة عن عملات التطبيق.</p></div>
+        <button className={BTN} onClick={loadPayouts} disabled={payoutLoading}><RefreshCw size={15} className={payoutLoading ? 'animate-spin' : ''}/> تحديث</button>
+      </div>
+      {!API_BASE && <div className="rounded-xl border border-amber-400/20 bg-amber-400/[.06] p-3 text-sm text-amber-100">السيرفر غير مضبوط في هذا البناء. اضبط VITE_API_BASE لعرض الطلبات الفعلية.</div>}
+      {payoutItems.map(item => <article key={item._id} className="space-y-3 rounded-2xl border border-white/10 bg-white/[.04] p-4">
+        <div className="flex items-start justify-between gap-3"><div><b>{nameFor(String(item.userId))}</b><p className="mt-1 break-all text-[11px] text-white/40">{String(item.userId)} · {dateOf(item.createdAt)}</p></div><span className={'rounded-lg px-2 py-1 text-xs ' + (item.status === 'pending' ? 'bg-amber-400/10 text-amber-200' : item.status === 'paid' ? 'bg-emerald-400/10 text-emerald-200' : item.status === 'rejected' ? 'bg-rose-400/10 text-rose-200' : 'bg-violet-400/10 text-violet-200')}>{({pending:'معلق',approved:'معتمد',rejected:'مرفوض',paid:'مدفوع'})[item.status] || item.status}</span></div>
+        <div className="grid grid-cols-2 gap-2 text-xs text-white/60"><p>المبلغ: <b className="text-white">{(Number(item.amountMinor || 0) / 100).toLocaleString('ar-EG', {minimumFractionDigits:2})} جنيه</b></p><p>الطريقة: {item.payoutMethod === 'mobile_wallet' ? 'محفظة إلكترونية' : 'تحويل بنكي'}</p><p className="col-span-2 break-words">بيانات الاستلام: <b dir="auto">{item.payoutDetails}</b></p>{item.reviewNote && <p className="col-span-2">ملاحظة المراجعة: {item.reviewNote}</p>}{item.paymentReference && <p className="col-span-2">مرجع الدفع: {item.paymentReference}</p>}</div>
+        {item.status === 'pending' && <div className="flex flex-wrap gap-2"><button className={PRIMARY} disabled={!!busy} onClick={() => reviewPayout(item,'approve')}>اعتماد الطلب</button><button className={DANGER} disabled={!!busy} onClick={() => reviewPayout(item,'reject')}>رفض وإرجاع الرصيد</button></div>}
+        {item.status === 'approved' && <button className={PRIMARY} disabled={!!busy} onClick={() => markPayoutPaid(item)}>تسجيل التحويل كمدفوع</button>}
+      </article>)}
+      {!payoutItems.length && !payoutLoading && API_BASE && <Empty text="لا توجد طلبات سحب مسجلة على السيرفر."/>}
+    </section>}
 
     {tab === 'wallet' && <section className="space-y-3"><div className="rounded-2xl border border-white/10 bg-white/[.04] p-4"><h3 className="mb-3 font-bold">تعديل رصيد مستخدم</h3><div className="grid gap-3 sm:grid-cols-2"><Field label="ID المستخدم" value={walletUserId} onChange={setWalletUserId} placeholder="أدخل ID المستخدم"/><SelectField label="العملية" value={walletMode} onChange={setWalletMode}><option value="grant">إضافة عملات</option><option value="deduct">خصم عملات</option></SelectField><Field label="عدد العملات" value={walletAmount} onChange={setWalletAmount} type="number"/><Field label="سبب العملية" value={walletReason} onChange={setWalletReason}/></div><button className={PRIMARY + ' mt-3 w-full'} onClick={adjustWallet}><Coins size={14} className="inline"/> تنفيذ وتسجيل الحركة</button></div><div className="space-y-2">{walletRows.filter(r => JSON.stringify(r).toLowerCase().includes(query.toLowerCase())).slice().reverse().map(r => <article key={r.id} className="flex items-center justify-between gap-2 rounded-xl border border-white/10 bg-white/[.035] p-3"><div className="min-w-0"><b>{nameFor(r.userId)}</b><p className="mt-1 text-xs text-white/45">{r.kind || 'حركة'} · {r.note || '—'} · {dateOf(r.createdAt)}</p></div><b className={Number(r.amount) < 0 ? 'text-rose-300' : 'text-emerald-300'} dir="ltr">{Number(r.amount) > 0 ? '+' : ''}{Number(r.amount || 0).toLocaleString('en-US')}</b></article>)}{!walletRows.length && <Empty text="لا توجد حركات محفظة."/>}</div></section>}
 
