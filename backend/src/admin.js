@@ -12,6 +12,25 @@ const auditSchema = new mongoose.Schema({
 auditSchema.index({ createdAt: -1 });
 const AdminAudit = mongoose.models.SahraAdminAudit || mongoose.model('SahraAdminAudit', auditSchema);
 
+
+const appSettingsSchema = new mongoose.Schema({
+  ownerId: { type: mongoose.Schema.Types.ObjectId, required: true, unique: true },
+  data: { type: mongoose.Schema.Types.Mixed, default: {} }
+}, { timestamps: true, strict: 'throw', versionKey: false });
+const AppSettings = mongoose.models.SahraAppSettings || mongoose.model('SahraAppSettings', appSettingsSchema);
+
+const appSettingsSchemaInput = z.object({
+  appName: z.string().trim().min(1).max(80).optional(),
+  announcement: z.string().max(1000).optional(),
+  topupNote: z.string().max(1000).optional(),
+  payWallet: z.string().trim().max(80).optional(),
+  payName: z.string().trim().max(100).optional(),
+  payChannel: z.string().trim().max(80).optional(),
+  minTopup: z.number().int().min(0).max(100000000).optional(),
+  allowRoomCreation: z.boolean().optional(),
+  giftEnabled: z.boolean().optional()
+}).strict();
+
 const isStaff = role => role === 'owner' || role === 'admin';
 const requireStaff = (req, res, next) => isStaff(req.claims?.role) ? next() : res.status(403).json({ error: 'FORBIDDEN' });
 const requireOwner = (req, res, next) => req.claims?.role === 'owner' ? next() : res.status(403).json({ error: 'OWNER_ONLY' });
@@ -24,7 +43,33 @@ async function recordAudit(req, action, targetType, targetId, changes = {}) {
 }
 
 export function mountAdminRoutes(app, { requireAuth, User }) {
+  app.get('/api/settings/public', requireAuth, async (_req, res, next) => {
+    try {
+      const owner = await User.findOne({ role: 'owner', active: true }).select('_id').lean();
+      if (!owner) return res.json({ settings: {} });
+      const row = await AppSettings.findOne({ ownerId: owner._id }).select('data').lean();
+      res.json({ settings: row?.data || {} });
+    } catch (e) { next(e); }
+  });
   app.use('/api/admin', requireAuth, requireStaff);
+
+  app.get('/api/admin/settings', requireOwner, async (req, res, next) => {
+    try { const row = await AppSettings.findOne({ ownerId: req.claims.sub }).lean(); res.json({ settings: row?.data || {} }); }
+    catch (e) { next(e); }
+  });
+
+  app.put('/api/admin/settings', requireOwner, async (req, res, next) => {
+    try {
+      const patch = appSettingsSchemaInput.parse(req.body);
+      const current = await AppSettings.findOne({ ownerId: req.claims.sub }).lean();
+      const data = { ...(current?.data || {}), ...patch };
+      const row = await AppSettings.findOneAndUpdate(
+        { ownerId: req.claims.sub }, { $set: { data } }, { upsert: true, new: true, runValidators: true, setDefaultsOnInsert: true }
+      ).lean();
+      await recordAudit(req, 'settings.updated', 'settings', String(row._id), { fields: Object.keys(patch) });
+      res.json({ settings: row.data });
+    } catch (e) { next(e); }
+  });
 
   app.get('/api/admin/overview', async (_req, res, next) => {
     try {
