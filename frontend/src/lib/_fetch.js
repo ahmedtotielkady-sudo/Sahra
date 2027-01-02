@@ -17,7 +17,7 @@ export const DEFAULT_TIMEOUT_MS = 30_000
 
 // Route first-party API requests to the configured Sahra backend. Keep external
 // URLs and non-API assets untouched; an empty base preserves same-origin web use.
-const API_BASE = String(import.meta.env.VITE_API_BASE || '').replace(/\\/+$/, '')
+const API_BASE = String(import.meta.env.VITE_API_BASE || '').replace(/\/+$/, '')
 export function resolveApiUrl(url) {
   const value = String(url)
   if (!API_BASE || !value.startsWith('/api/')) return value
