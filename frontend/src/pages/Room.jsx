@@ -79,10 +79,37 @@ export default function Room() {
 
   const [messages, setMessages] = useState([])
   const [msgLoading, setMsgLoading] = useState(true)
+  const [roomAccessReady, setRoomAccessReady] = useState(false)
   useEffect(() => {
+    let alive = true
+    setRoomAccessReady(false)
     if (!id || !user) {
       setMessages([])
       setMsgLoading(false)
+      return () => { alive = false }
+    }
+    const join = async () => {
+      try {
+        const res = await sdkFetch('/api/rooms/' + encodeURIComponent(id) + '/join', {
+          method: 'POST',
+          headers: getHeaders(),
+        }, { route: 'rooms/join' })
+        if (!res.ok) await throwFromResponse(res, 'Room join failed', 'rooms/join')
+        if (alive) setRoomAccessReady(true)
+      } catch (error) {
+        if (alive) {
+          setMsgLoading(false)
+          setErr(error.message || 'تعذر دخول الغرفة')
+        }
+      }
+    }
+    void join()
+    return () => { alive = false }
+  }, [id, user && user.id])
+
+  useEffect(() => {
+    if (!id || !user || !roomAccessReady) {
+      if (!user) setMsgLoading(false)
       return () => {}
     }
     let alive = true
@@ -148,7 +175,7 @@ export default function Room() {
   const scrollRef = useRef(null)
 
   useEffect(() => {
-    if (!user || !id) return
+    if (!user || !id || !roomAccessReady) return
     let live
     try {
       live = realtime.presence('sawti-room-' + id, {
@@ -163,7 +190,7 @@ export default function Room() {
     return () => {
       if (live) live.leave()
     }
-  }, [id, myName, profile && profile.avatarUrl, user && user.id])
+  }, [id, myName, profile && profile.avatarUrl, user && user.id, roomAccessReady])
 
   useEffect(() => {
     const el = scrollRef.current
