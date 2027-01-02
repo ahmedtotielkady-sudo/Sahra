@@ -176,7 +176,7 @@ export default function WalletPage() {
               </div>
               <p className="font-display text-xl leading-none">{fmt(p.coins)}</p>
               <p className="text-[11px] text-white/40 mt-1">{p.name || 'عملة'}</p>
-              <p className="text-sm font-bold text-white mt-2">{fmt(p.price)} ر.س</p>
+              <p className="text-sm font-bold text-white mt-2">{fmt(p.price)} ج.م</p>
             </button>
           ))}
           {pkgs.length === 0 && (
@@ -283,7 +283,7 @@ export default function WalletPage() {
                 <div>
                   <p className="font-display text-lg leading-tight">شحن {fmt(selected.coins)} عملة</p>
                   <p className="text-[11px] text-white/45 mt-1">
-                    المبلغ المطلوب: <span className="text-amber-200 font-bold">{fmt(selected.price)} ر.س</span>
+                    المبلغ المطلوب: <span className="text-amber-200 font-bold">{fmt(selected.price)} ج.م</span>
                   </p>
                 </div>
                 <button
