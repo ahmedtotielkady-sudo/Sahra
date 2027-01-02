@@ -118,6 +118,33 @@ export function mountDataRoutes(app, { requireAuth, User }) {
   });
 
   // Shared room reads are granted only to the room owner or explicitly added members.
+  app.get('/api/rooms/activity', requireAuth, async (_req, res, next) => {
+    try {
+      const activeRoomIds = await Record.find({
+        collection: 'rooms', 'data.isActive': { $ne: false }, ...notExpiredFilter()
+      }).distinct('docId');
+      if (!activeRoomIds.length) return res.json({ activity: {} });
+      const rows = await Record.aggregate([
+        { $match: { collection: 'messages', 'data.roomId': { $in: activeRoomIds }, ...notExpiredFilter() } },
+        { $group: { _id: '$data.roomId', count: { $sum: 1 } } },
+        { $sort: { count: -1 } },
+        { $limit: 200 }
+      ]);
+      const activity = Object.fromEntries(rows.map(row => [String(row._id), Number(row.count) || 0]));
+      res.json({ activity });
+    } catch (e) { next(e); }
+  });
+
+  app.get('/api/profile/stats', requireAuth, async (req, res, next) => {
+    try {
+      const [messages, voice] = await Promise.all([
+        Record.countDocuments({ collection: 'messages', 'data.senderId': req.claims.sub, ...notExpiredFilter() }),
+        Record.countDocuments({ collection: 'messages', 'data.senderId': req.claims.sub, 'data.kind': 'voice', ...notExpiredFilter() })
+      ]);
+      res.json({ messages, voice });
+    } catch (e) { next(e); }
+  });
+
   app.get('/api/rooms/:roomId/shared', requireAuth, async (req, res, next) => {
     try {
       const permission = await roomPermission(req.params.roomId, req.claims.sub);
