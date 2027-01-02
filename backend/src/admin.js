@@ -113,10 +113,10 @@ export function mountAdminRoutes(app, { requireAuth, User }) {
         { displayName: { $regex: query.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), $options: 'i' } }
       ] } : {};
       const [items, total] = await Promise.all([
-        User.find(filter).select('_id email displayName role active createdAt updatedAt').sort({ createdAt: -1 }).skip((page - 1) * limit).limit(limit).lean(),
+        User.find(filter).select('_id email displayName role active legacyUserId createdAt updatedAt').sort({ createdAt: -1 }).skip((page - 1) * limit).limit(limit).lean(),
         User.countDocuments(filter)
       ]);
-      res.json({ items: items.map(u => ({ id: String(u._id), email: u.email, displayName: u.displayName, role: u.role, active: u.active, createdAt: u.createdAt, updatedAt: u.updatedAt })), page, limit, total, pages: Math.ceil(total / limit) });
+      res.json({ items: items.map(u => ({ id: String(u._id), email: u.email, displayName: u.displayName, role: u.role, active: u.active, legacyUserId: u.legacyUserId || null, createdAt: u.createdAt, updatedAt: u.updatedAt })), page, limit, total, pages: Math.ceil(total / limit) });
     } catch (e) { next(e); }
   });
 
