@@ -31,13 +31,6 @@ const reviewSchema = z.object({
 const staff = role => role === 'owner' || role === 'admin';
 
 export function mountTopupRoutes(app, { requireAuth, User }) {
-  app.get('/api/topups/packages', requireAuth, async (_req, res, next) => {
-    try {
-      const rows = await SahraPackage.find({ active: true }).sort({ sortOrder: 1, createdAt: 1 }).limit(100).lean();
-      res.json({ items: rows.map(x => ({ id: String(x._id), name: x.name, coins: x.coins, bonus: x.bonus, price: x.price })) });
-    } catch (e) { next(e); }
-  });
-
   app.post('/api/topups', requireAuth, async (req, res, next) => {
     try {
       const body = createSchema.parse(req.body);
