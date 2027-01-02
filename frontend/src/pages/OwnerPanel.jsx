@@ -59,8 +59,7 @@ export default function OwnerPanel() {
   const rooms = roomRows || []
   const { data: reqRows } = useLiveShared('requests', { order: '-createdAt', limit: 200 })
   const requests = reqRows || []
-  const { data: giftRows } = useLiveShared('gifts', { order: 'createdAt' })
-  const gifts = giftRows || []
+  const [gifts, setGifts] = useState([])
   const { data: pkgRows } = useLiveShared('packages', { order: 'sortOrder' })
   const packages = pkgRows || []
   const { data: walletRows } = useLiveShared('wallet', { limit: 800 })
@@ -106,6 +105,22 @@ export default function OwnerPanel() {
       }
     })()
   }, [isOwner, requests.length])
+
+  useEffect(() => {
+    if (!isOwner) return
+    let alive = true
+    const loadGifts = async () => {
+      try {
+        const res = await sdkFetch('/api/admin/gifts', { headers: getHeaders() }, { route: 'admin/gifts' })
+        if (!res.ok) await throwFromResponse(res, 'Gift catalog load failed', 'admin/gifts')
+        const data = await res.json()
+        if (alive) setGifts(Array.isArray(data.items) ? data.items : [])
+      } catch (error) { if (alive) setErr(error.message || 'تعذر تحميل الهدايا') }
+    }
+    void loadGifts()
+    const timer = setInterval(loadGifts, 15000)
+    return () => { alive = false; clearInterval(timer) }
+  }, [isOwner])
 
   useEffect(() => {
     if (!isOwner) return () => {}
@@ -276,42 +291,59 @@ export default function OwnerPanel() {
 
   async function saveGift(g) {
     await act('gift-' + g.id, async () => {
-      await db.updateShared('gifts', g.id, {
-        name: edit[g.id + '-name'] ?? g.name,
-        emoji: edit[g.id + '-emoji'] ?? g.emoji,
-        price: Number(edit[g.id + '-price'] ?? g.price) || 0,
-      })
-      setNotice('تم تحديث الهدية')
+      const res = await sdkFetch('/api/admin/gifts/' + encodeURIComponent(g.id), {
+        method: 'PATCH', headers: getHeaders(),
+        body: JSON.stringify({
+          name: edit[g.id + '-name'] ?? g.name,
+          emoji: edit[g.id + '-emoji'] ?? g.emoji,
+          price: Number(edit[g.id + '-price'] ?? g.price),
+        }),
+      }, { route: 'admin/gifts/update' })
+      if (!res.ok) await throwFromResponse(res, 'Gift update failed', 'admin/gifts/update')
+      const data = await res.json()
+      setGifts(rows => rows.map(row => row.id === g.id ? data.gift : row))
+      setNotice('تم تحديث الهدية على السيرفر')
     })
   }
 
   async function toggleGift(g) {
     await act('gift-' + g.id, async () => {
-      await db.updateShared('gifts', g.id, { active: g.active === false })
+      const res = await sdkFetch('/api/admin/gifts/' + encodeURIComponent(g.id), {
+        method: 'PATCH', headers: getHeaders(),
+        body: JSON.stringify({ active: g.active === false }),
+      }, { route: 'admin/gifts/toggle' })
+      if (!res.ok) await throwFromResponse(res, 'Gift status update failed', 'admin/gifts/toggle')
+      const data = await res.json()
+      setGifts(rows => rows.map(row => row.id === g.id ? data.gift : row))
+      setNotice(g.active === false ? 'تم تشغيل الهدية' : 'تم إيقاف الهدية')
     })
   }
 
   async function removeGift(g) {
     await act('gift-' + g.id, async () => {
-      await db.deleteShared('gifts', g.id)
-      setNotice('تم حذف الهدية')
+      const res = await sdkFetch('/api/admin/gifts/' + encodeURIComponent(g.id), {
+        method: 'DELETE', headers: getHeaders(),
+      }, { route: 'admin/gifts/delete' })
+      if (!res.ok) await throwFromResponse(res, 'Gift delete failed', 'admin/gifts/delete')
+      setGifts(rows => rows.map(row => row.id === g.id ? { ...row, active: false } : row))
+      setNotice('تم إيقاف الهدية وحفظ سجلها')
     })
   }
 
   async function addGift() {
-    if (!newGift.name.trim()) {
-      setErr('اكتب اسم الهدية')
-      return
-    }
+    if (!newGift.name.trim()) { setErr('اكتب اسم الهدية'); return }
+    const price = Number(newGift.price)
+    if (!Number.isSafeInteger(price) || price < 1) { setErr('سعر الهدية يجب أن يكون رقمًا صحيحًا أكبر من صفر'); return }
     await act('add-gift', async () => {
-      await db.insertShared('gifts', {
-        name: newGift.name.trim(),
-        emoji: newGift.emoji || '🎁',
-        price: Number(newGift.price) || 10,
-        active: true,
-      })
+      const res = await sdkFetch('/api/admin/gifts', {
+        method: 'POST', headers: getHeaders(),
+        body: JSON.stringify({ name: newGift.name.trim(), emoji: newGift.emoji || '🎁', price, active: true }),
+      }, { route: 'admin/gifts/create' })
+      if (!res.ok) await throwFromResponse(res, 'Gift creation failed', 'admin/gifts/create')
+      const data = await res.json()
+      setGifts(rows => [...rows, data.gift])
       setNewGift({ name: '', emoji: '🎁', price: '20' })
-      setNotice('تمت إضافة الهدية')
+      setNotice('تمت إضافة الهدية على السيرفر')
     })
   }
 
