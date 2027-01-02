@@ -496,6 +496,7 @@ export default function OwnerPanel() {
 
   async function loadGiftSplits() {
     if (!API_BASE) { message('عنوان السيرفر غير مضبوط في VITE_API_BASE.'); return }
+    setGiftSplitData(null)
     setGiftSplitLoading(true)
     try {
       const response = await fetch(API_BASE + '/api/admin/gift-splits', { headers: { Authorization: 'Bearer ' + auth.getToken() } })
