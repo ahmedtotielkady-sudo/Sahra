@@ -89,6 +89,7 @@ export default function OwnerPanel() {
   const [edit, setEdit] = useState({})
   const [serverTopups, setServerTopups] = useState([])
   const [serverUsers, setServerUsers] = useState([])
+  const [serverAgencies, setServerAgencies] = useState([])
   const [legacyTargets, setLegacyTargets] = useState({})
   const [legacyReasons, setLegacyReasons] = useState({})
 
@@ -143,6 +144,22 @@ export default function OwnerPanel() {
     }
     void loadPackages()
     const timer = setInterval(loadPackages, 15000)
+    return () => { alive = false; clearInterval(timer) }
+  }, [isOwner])
+
+  useEffect(() => {
+    if (!isOwner) return
+    let alive = true
+    const loadAgencies = async () => {
+      try {
+        const res = await sdkFetch('/api/admin/agencies', { headers: getHeaders() }, { route: 'admin/agencies' })
+        if (!res.ok) await throwFromResponse(res, 'Server agencies load failed', 'admin/agencies')
+        const data = await res.json()
+        if (alive) setServerAgencies(Array.isArray(data.items) ? data.items : [])
+      } catch (error) { if (alive) setErr(error.message || 'تعذر تحميل وكالات السيرفر') }
+    }
+    void loadAgencies()
+    const timer = setInterval(loadAgencies, 15000)
     return () => { alive = false; clearInterval(timer) }
   }, [isOwner])
 
@@ -270,12 +287,22 @@ export default function OwnerPanel() {
     })
   }
 
-  async function setAgencyStatus(_a, _status) {
-    setErr('تغيير حالة الوكالات متوقف مؤقتاً حتى يكتمل ربط إدارة الوكالات بالسيرفر.')
+  async function setAgencyStatus(a, status) {
+    const decision = status === 'active' ? 'approve' : 'suspend'
+    await act('agency-' + a._id, async () => {
+      const res = await sdkFetch('/api/admin/agencies/' + encodeURIComponent(a._id) + '/review', {
+        method: 'POST', headers: getHeaders(),
+        body: JSON.stringify({ decision }),
+      }, { route: 'admin/agencies/review' })
+      if (!res.ok) await throwFromResponse(res, 'Agency review failed', 'admin/agencies/review')
+      const data = await res.json()
+      setServerAgencies(rows => rows.map(row => row._id === a._id ? { ...row, status: data.status } : row))
+      setNotice(status === 'active' ? 'تم تفعيل الوكالة على السيرفر' : 'تم إيقاف الوكالة على السيرفر')
+    })
   }
 
   async function removeAgency(_a) {
-    setErr('حذف الوكالات متوقف مؤقتاً حتى تنتقل إدارة الوكالات إلى السيرفر.')
+    setErr('الحذف النهائي غير متاح؛ استخدم إيقاف الوكالة لحفظ سجلها.')
   }
 
   // country may be changed once by the user — the owner unlocks another change
@@ -834,7 +861,7 @@ export default function OwnerPanel() {
           <div className="space-y-3">
             <div className="rounded-3xl glass p-4">
               <p className="text-sm font-semibold mb-1 flex items-center gap-2">
-                <Building2 size={15} className="text-amber-300" /> الوكالات ({fmt(agencies.length)})
+                <Building2 size={15} className="text-amber-300" /> الوكالات ({fmt(serverAgencies.length)})
               </p>
               <p className="text-[11px] text-white/40 leading-relaxed">
                 طلبات إنشاء الوكالات تصل هنا. الوكالة المفعّلة يستطيع صاحبها تعديل بياناتها، والبيانات لا تظهر لباقي
@@ -842,16 +869,16 @@ export default function OwnerPanel() {
               </p>
             </div>
 
-            {agencies.length === 0 && (
+            {serverAgencies.length === 0 && (
               <p className="text-center text-xs text-white/30 py-8">لا وكالات بعد</p>
             )}
 
-            {agencies.map((a) => (
-              <div key={a.id} className="rounded-2xl glass px-3.5 py-3">
+            {serverAgencies.map((a) => (
+              <div key={a._id} className="rounded-2xl glass px-3.5 py-3">
                 <div className="flex items-center gap-2 mb-1 flex-wrap">
                   <span className="text-sm font-semibold">{a.name || 'وكالة'}</span>
                   <span className="text-[10px] rounded-full bg-white/[0.08] px-2 py-0.5" dir="ltr">
-                    {a.code || '—'}
+                    {a.publicId || '—'}
                   </span>
                   <span
                     className={`ms-auto text-[10px] rounded-full px-2 py-0.5 ${
@@ -866,20 +893,20 @@ export default function OwnerPanel() {
                   </span>
                 </div>
                 <p className="text-[11px] text-white/50">
-                  صاحبها: {a.ownerName || 'وكيل'}
-                  {a.city ? ` · ${a.city}` : ''}
-                  {a.contactPhone ? ` · ${a.contactPhone}` : ''}
+                  صاحبها: {a.ownerId || '—'}
+                  
+                  {a.contact || ''}
                 </p>
-                {a.about && <p className="text-[11px] text-white/35 mt-1 leading-relaxed">{a.about}</p>}
+                
 
                 <div className="flex gap-1.5 mt-2.5">
                   {a.status !== 'active' && (
                     <button
                       onClick={() => setAgencyStatus(a, 'active')}
-                      disabled={busy === 'agency-' + a.id}
+                      disabled={busy === 'agency-' + a._id}
                       className="flex-1 rounded-xl bg-emerald-500/20 text-emerald-200 py-1.5 text-[11px] flex items-center justify-center gap-1"
                     >
-                      {busy === 'agency-' + a.id ? (
+                      {busy === 'agency-' + a._id ? (
                         <Loader2 size={12} className="animate-spin" />
                       ) : (
                         <Check size={12} />
@@ -890,7 +917,7 @@ export default function OwnerPanel() {
                   {a.status !== 'suspended' && (
                     <button
                       onClick={() => setAgencyStatus(a, 'suspended')}
-                      disabled={busy === 'agency-' + a.id}
+                      disabled={busy === 'agency-' + a._id}
                       className="flex-1 rounded-xl bg-amber-400/[0.15] text-amber-200 py-1.5 text-[11px]"
                     >
                       إيقاف
@@ -898,7 +925,7 @@ export default function OwnerPanel() {
                   )}
                   <button
                     onClick={() => removeAgency(a)}
-                    disabled={busy === 'agency-' + a.id}
+                    disabled={busy === 'agency-' + a._id}
                     className="flex-1 rounded-xl bg-rose-500/[0.15] text-rose-200 py-1.5 text-[11px] flex items-center justify-center gap-1"
                   >
                     <Trash2 size={12} /> حذف
