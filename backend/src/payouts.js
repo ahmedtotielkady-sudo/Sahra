@@ -1,4 +1,5 @@
 import mongoose from 'mongoose';
+import { createCipheriv, createDecipheriv, randomBytes } from 'node:crypto';
 import { z } from 'zod';
 
 // Fiat payable balances are separate from the in-app coin wallet.
@@ -54,6 +55,39 @@ const PayoutAudit = mongoose.models.SahraPayoutAudit || mongoose.model('SahraPay
 
 const keySchema = z.string().trim().min(16).max(100).regex(/^[A-Za-z0-9._:-]+$/);
 const isAdmin = role => ['owner', 'admin'].includes(role);
+const ENCRYPTED_PREFIX = 'enc:v1:';
+
+function payoutEncryptionKey() {
+  const raw = process.env.PAYOUT_ENCRYPTION_KEY || '';
+  const key = Buffer.from(raw, 'base64');
+  if (!raw || key.length !== 32 || key.toString('base64').replace(/=+$/, '') !== raw.replace(/=+$/, '')) {
+    const error = new Error('PAYOUT_ENCRYPTION_NOT_CONFIGURED');
+    error.status = 503;
+    throw error;
+  }
+  return key;
+}
+
+export function encryptPayoutDetails(plaintext, key = payoutEncryptionKey()) {
+  const iv = randomBytes(12);
+  const cipher = createCipheriv('aes-256-gcm', key, iv);
+  const ciphertext = Buffer.concat([cipher.update(String(plaintext), 'utf8'), cipher.final()]);
+  const tag = cipher.getAuthTag();
+  return ENCRYPTED_PREFIX + [iv, tag, ciphertext].map(part => part.toString('base64url')).join(':');
+}
+
+export function decryptPayoutDetails(value, key = payoutEncryptionKey()) {
+  const stored = String(value || '');
+  // Backward compatibility: existing records remain readable until migrated.
+  if (!stored.startsWith(ENCRYPTED_PREFIX)) return stored;
+  const parts = stored.slice(ENCRYPTED_PREFIX.length).split(':');
+  if (parts.length !== 3) throw new Error('PAYOUT_CIPHERTEXT_INVALID');
+  const [iv, tag, ciphertext] = parts.map(part => Buffer.from(part, 'base64url'));
+  if (iv.length !== 12 || tag.length !== 16) throw new Error('PAYOUT_CIPHERTEXT_INVALID');
+  const decipher = createDecipheriv('aes-256-gcm', key, iv);
+  decipher.setAuthTag(tag);
+  return Buffer.concat([decipher.update(ciphertext), decipher.final()]).toString('utf8');
+}
 
 // Never return bank/mobile-wallet destination details to the end-user history API.
 // Administrators can still access them through the separately protected review queue.
@@ -93,7 +127,7 @@ export function mountPayoutRoutes(app, { requireAuth }) {
       await session.withTransaction(async () => {
         const prior = await Withdrawal.findOne({ userId, idempotencyKey: data.idempotencyKey }).session(session);
         if (prior) {
-          if (prior.amountMinor !== data.amountMinor || prior.payoutMethod !== data.payoutMethod || prior.payoutDetails !== data.payoutDetails) {
+          if (prior.amountMinor !== data.amountMinor || prior.payoutMethod !== data.payoutMethod || decryptPayoutDetails(prior.payoutDetails) !== data.payoutDetails) {
             const e = new Error('IDEMPOTENCY_CONFLICT'); e.status = 409; throw e;
           }
           result = { withdrawal: prior.toObject(), duplicate: true };
@@ -107,7 +141,7 @@ export function mountPayoutRoutes(app, { requireAuth }) {
         if (!wallet) { const e = new Error('INSUFFICIENT_APPROVED_EARNINGS'); e.status = 409; throw e; }
         const [withdrawal] = await Withdrawal.create([{
           userId, amountMinor: data.amountMinor, payoutMethod: data.payoutMethod,
-          payoutDetails: data.payoutDetails, idempotencyKey: data.idempotencyKey
+          payoutDetails: encryptPayoutDetails(data.payoutDetails), idempotencyKey: data.idempotencyKey
         }], { session });
         await PayableLedger.create([{
           userId, amountMinor: -data.amountMinor, balanceAfterMinor: wallet.balanceMinor,
@@ -170,7 +204,7 @@ export function mountPayoutRoutes(app, { requireAuth }) {
       const status = req.query.status;
       if (status && !['pending', 'approved', 'rejected', 'paid'].includes(status)) return res.status(400).json({ error: 'INVALID_STATUS' });
       const items = await Withdrawal.find(status ? { status } : {}).sort({ createdAt: -1 }).limit(250).lean();
-      res.json({ items });
+      res.json({ items: items.map(item => ({ ...item, payoutDetails: decryptPayoutDetails(item.payoutDetails) })) });
     } catch (e) { next(e); }
   });
 
