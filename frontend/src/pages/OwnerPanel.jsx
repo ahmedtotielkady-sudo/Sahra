@@ -10,6 +10,9 @@ import { auth } from '../lib/auth'
 import { db } from '../lib/db'
 import { useLiveShared } from '../lib/useLive'
 import { useAuthUser, useSettings, APP_GROUP, fmt, timeAgo } from '../hooks/useApp'
+import { getHeaders } from '../lib/_headers'
+import { sdkFetch } from '../lib/_fetch'
+import { throwFromResponse } from '../lib/_errors'
 
 const TABS = [
   { id: 'overview', label: 'نظرة عامة', icon: ShieldCheck },
@@ -86,6 +89,7 @@ export default function OwnerPanel() {
   const [newGift, setNewGift] = useState({ name: '', emoji: '🎁', price: '20' })
   const [newPkg, setNewPkg] = useState({ name: '', coins: '', price: '', bonus: '' })
   const [edit, setEdit] = useState({})
+  const [serverTopups, setServerTopups] = useState([])
 
   useEffect(() => {
     if (!isOwner) return
@@ -103,6 +107,30 @@ export default function OwnerPanel() {
     })()
   }, [isOwner, requests.length])
 
+  useEffect(() => {
+    if (!isOwner) return () => {}
+    let alive = true
+    const load = async () => {
+      try {
+        const res = await sdkFetch('/api/admin/topups?status=pending', { headers: getHeaders() }, { route: 'admin/topups' })
+        if (!res.ok) await throwFromResponse(res, 'Top-up review list failed', 'admin/topups')
+        const data = await res.json()
+        if (alive) setServerTopups(Array.isArray(data.items) ? data.items : [])
+      } catch (error) { if (alive) setErr(error.message || 'تعذر تحميل طلبات الشحن') }
+    }
+    void load()
+    const timer = setInterval(load, 15000)
+    return () => { alive = false; clearInterval(timer) }
+  }, [isOwner])
+
+  async function reviewServerTopup(req, decision) {
+    await act('server-topup-' + req.id, async () => {
+      const res = await sdkFetch('/api/admin/topups/' + encodeURIComponent(req.id) + '/review', { method: 'POST', headers: getHeaders(), body: JSON.stringify({ decision }) }, { route: 'admin/topups/review' })
+      if (!res.ok) await throwFromResponse(res, 'Top-up review failed', 'admin/topups/review')
+      setServerTopups(current => current.filter(item => item.id !== req.id))
+      setNotice(decision === 'approved' ? 'تم اعتماد الشحن وإضافة العملات من السيرفر' : 'تم رفض طلب الشحن')
+    })
+  }
   useEffect(() => {
     if (!notice) return
     const t = setTimeout(() => setNotice(''), 3200)
@@ -607,7 +635,23 @@ export default function OwnerPanel() {
         )}
 
         {tab === 'requests' && (
-          <div className="space-y-2">
+          <div className="space-y-4">
+            <section className="space-y-2">
+              <h2 className="font-display text-base flex items-center gap-2"><Coins size={16} className="text-amber-300" /> طلبات الشحن على السيرفر</h2>
+              {serverTopups.length === 0 && <p className="text-center text-xs text-white/30 py-5">لا توجد طلبات شحن معلّقة</p>}
+              {serverTopups.map((r) => (
+                <div key={r.id} className="rounded-2xl glass px-3.5 py-3">
+                  <div className="flex items-center gap-2"><span className="text-sm font-bold">{r.packageName || 'باقة شحن'}</span><span className="ms-auto text-[10px] text-white/35">{timeAgo(r.createdAt)}</span></div>
+                  <div className="text-xs text-white/60 mt-1">{fmt(r.coins)} عملة · {fmt(r.price)} جنيه</div>
+                  <div className="text-[11px] text-white/40 mt-1">رقم التحويل: <span dir="ltr">{r.payerNumber}</span></div>
+                  <div className="flex gap-2 mt-3">
+                    <button onClick={() => reviewServerTopup(r, 'approved')} disabled={busy === 'server-topup-' + r.id} className="flex-1 rounded-xl bg-emerald-500/20 text-emerald-200 py-2 text-xs flex items-center justify-center gap-1">{busy === 'server-topup-' + r.id ? <Loader2 size={12} className="animate-spin" /> : <Check size={13} />} قبول وإضافة العملات</button>
+                    <button onClick={() => reviewServerTopup(r, 'rejected')} disabled={busy === 'server-topup-' + r.id} className="rounded-xl bg-rose-500/[0.15] text-rose-200 px-4 py-2 text-xs">رفض</button>
+                  </div>
+                </div>
+              ))}
+            </section>
+            <div className="border-t border-white/10 pt-3">
             {requests.length === 0 && (
               <p className="text-center text-xs text-white/30 py-8">لا طلبات</p>
             )}
@@ -819,6 +863,7 @@ export default function OwnerPanel() {
                   })}
                 </div>
               )}
+            </div>
             </div>
           </div>
         )}
