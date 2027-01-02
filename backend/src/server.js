@@ -16,6 +16,7 @@ import { matchesBootstrapSecret } from './security.js';
 import { mountAgencyHostRoutes, initAgencyHostModels } from './agencies-hosts.js';
 import { mountFamilyRoutes } from './families.js';
 import { mountMessagingRoutes } from './messaging.js';
+import { mountPayoutRoutes, initPayoutModels } from './payouts.js';
 
 const required = ['MONGODB_URI', 'JWT_SECRET'];
 for (const key of required) if (!process.env[key]) throw new Error(`Missing required environment variable: ${key}`);
@@ -69,6 +70,7 @@ mountLiveKitRoutes(app, { requireAuth, roomPermission });
 mountAgencyHostRoutes(app, { requireAuth });
 mountFamilyRoutes(app, { requireAuth, User });
 mountMessagingRoutes(app, { requireAuth, User });
+mountPayoutRoutes(app, { requireAuth });
 mountAdminRoutes(app, { requireAuth, User });
 
 async function registerUser(req, res, next) {
@@ -137,4 +139,5 @@ await mongoose.connect(process.env.MONGODB_URI);
 // requests must never be able to create two owner accounts.
 await User.init();
 await initAgencyHostModels();
+await initPayoutModels();
 app.listen(port, '0.0.0.0', () => console.log(`Sahra API listening on ${port}`));
