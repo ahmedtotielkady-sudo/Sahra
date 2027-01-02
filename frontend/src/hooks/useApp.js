@@ -1,4 +1,4 @@
-import { createContext, createElement, useContext, useEffect, useMemo, useState } from 'react'
+import { createContext, createElement, useCallback, useContext, useEffect, useMemo, useState } from 'react'
 import { auth } from '../lib/auth'
 import { db } from '../lib/db'
 import { useLiveShared } from '../lib/useLive'
@@ -243,7 +243,7 @@ function useRoomsRaw(user) {
   const [rooms, setRooms] = useState([])
   const [loading, setLoading] = useState(Boolean(userId))
   const [refreshKey, setRefreshKey] = useState(0)
-  const refreshRooms = () => setRefreshKey(value => value + 1)
+  const refreshRooms = useCallback(() => setRefreshKey(value => value + 1), [])
 
   useEffect(() => {
     let alive = true
