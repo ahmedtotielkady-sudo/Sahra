@@ -345,11 +345,13 @@ export function mountDataRoutes(app, { requireAuth, User }) {
       const collection = collectionFrom(req, res); if (!collection) return;
       const body = z.object({ data: z.record(z.string(), z.unknown()) }).strict().parse(req.body);
       const patch = validateData(body.data);
-      const record = await Record.findOne({ collection, ownerId: req.claims.sub, docId: req.params.id, ...notExpiredFilter() }).lean();
+      const roomAdmin = collection === 'rooms' && ['owner', 'admin'].includes(req.claims.role);
+      const ownerFilter = roomAdmin ? {} : { ownerId: req.claims.sub };
+      const record = await Record.findOne({ collection, ...ownerFilter, docId: req.params.id, ...notExpiredFilter() }).lean();
       if (!record) return res.status(404).json({ error: 'NOT_FOUND' });
       const merged = validateData({ ...record.data, ...patch });
       const updated = await Record.findOneAndUpdate(
-        { _id: record._id, collection, ownerId: req.claims.sub, ...notExpiredFilter() },
+        { _id: record._id, collection, ...ownerFilter, ...notExpiredFilter() },
         { $set: { data: merged } }, { new: true }
       ).lean();
       if (!updated) return res.status(404).json({ error: 'NOT_FOUND' });
@@ -360,10 +362,14 @@ export function mountDataRoutes(app, { requireAuth, User }) {
   app.delete('/api/data/:collection/:id', requireAuth, async (req, res, next) => {
     try {
       const collection = collectionFrom(req, res); if (!collection) return;
-      const room = collection === 'rooms' ? await Record.findOne({ collection, ownerId: req.claims.sub, docId: req.params.id, ...notExpiredFilter() }).select('_id').lean() : null;
-      const result = await Record.deleteOne({ collection, ownerId: req.claims.sub, docId: req.params.id, ...notExpiredFilter() });
+      const roomAdmin = collection === 'rooms' && ['owner', 'admin'].includes(req.claims.role);
+      const ownerFilter = roomAdmin ? {} : { ownerId: req.claims.sub };
+      const room = collection === 'rooms'
+        ? await Record.findOne({ collection, ...ownerFilter, docId: req.params.id, ...notExpiredFilter() }).select('_id ownerId').lean()
+        : null;
+      const result = await Record.deleteOne({ collection, ...ownerFilter, docId: req.params.id, ...notExpiredFilter() });
       if (!result.deletedCount) return res.status(404).json({ error: 'NOT_FOUND' });
-      if (room) await RoomAccess.deleteOne({ roomId: req.params.id, ownerId: req.claims.sub, roomRecordId: room._id });
+      if (room) await RoomAccess.deleteOne({ roomId: req.params.id, ownerId: room.ownerId, roomRecordId: room._id });
       res.json({ deleted: true });
     } catch (e) { next(e); }
   });
