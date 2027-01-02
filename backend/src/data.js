@@ -376,6 +376,18 @@ export function mountDataRoutes(app, { requireAuth, User }) {
       const collection = collectionFrom(req, res); if (!collection) return;
       const parsed = writeSchema.parse(req.body);
       const data = validateData(parsed.data);
+      if (collection === 'rooms' && !['owner', 'admin'].includes(req.claims.role)) {
+        const Host = mongoose.models.SahraHost;
+        const AppSettings = mongoose.models.SahraAppSettings;
+        const activeHost = Host ? await Host.exists({ userId: req.claims.sub, status: 'active' }) : false;
+        const owner = User ? await User.findOne({ role: 'owner', active: true }).select('_id').lean() : null;
+        const settings = owner && AppSettings
+          ? await AppSettings.findOne({ ownerId: owner._id }).select('data.allowRoomCreation').lean()
+          : null;
+        if (!activeHost && settings?.data?.allowRoomCreation !== true) {
+          return res.status(403).json({ error: 'ROOM_CREATION_DISABLED' });
+        }
+      }
       const docId = parsed.id || new mongoose.Types.ObjectId().toString();
       const record = await Record.create({
         collection, ownerId: req.claims.sub, docId, data,
