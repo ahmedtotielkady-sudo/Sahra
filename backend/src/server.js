@@ -10,6 +10,7 @@ import { z } from 'zod';
 import { mountAdminRoutes } from './admin.js';
 import { registerSchema, loginSchema, normalizeRegistrationInput } from './auth-validation.js';
 import { mountWalletRoutes } from './wallet.js';
+import { mountTopupRoutes } from './topups.js';
 import { mountDataRoutes, roomPermission } from './data.js';
 import { mountLiveKitRoutes } from './livekit.js';
 import { matchesBootstrapSecret } from './security.js';
@@ -66,6 +67,7 @@ async function requireAuth(req, res, next) {
 app.get('/api/health', (_req, res) => res.json({ ok: true, service: 'sahra-api' }));
 
 mountWalletRoutes(app, { requireAuth });
+mountTopupRoutes(app, { requireAuth, User });
 mountDataRoutes(app, { requireAuth, User });
 mountLiveKitRoutes(app, { requireAuth, roomPermission });
 mountAgencyHostRoutes(app, { requireAuth });
