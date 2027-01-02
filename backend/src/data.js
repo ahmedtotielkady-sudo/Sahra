@@ -84,6 +84,26 @@ function collectionFrom(req, res) {
 }
 
 export function mountDataRoutes(app, { requireAuth, User }) {
+  // Public active-room directory for the Sahra home screen. Only room display
+  // fields are returned; private membership and moderation state stay server-side.
+  app.get('/api/rooms', requireAuth, async (_req, res, next) => {
+    try {
+      const rows = await Record.find({ collection: 'rooms', 'data.isActive': { $ne: false }, ...notExpiredFilter() })
+        .sort({ createdAt: -1, _id: -1 }).limit(200).lean();
+      const ownerIds = [...new Set(rows.map(row => String(row.ownerId)))];
+      const owners = User ? await User.find({ _id: { $in: ownerIds }, active: true }).select('_id displayName').lean() : [];
+      const ownerMap = new Map(owners.map(owner => [String(owner._id), owner.displayName]));
+      res.json({ items: rows.map(row => ({
+        id: row.docId,
+        ...row.data,
+        hostId: String(row.ownerId),
+        hostName: ownerMap.get(String(row.ownerId)) || row.data.hostName || 'المضيف',
+        createdAt: row.createdAt,
+        updatedAt: row.updatedAt
+      })) });
+    } catch (e) { next(e); }
+  });
+
   // Shared room reads are granted only to the room owner or explicitly added members.
   app.get('/api/rooms/:roomId/shared', requireAuth, async (req, res, next) => {
     try {
