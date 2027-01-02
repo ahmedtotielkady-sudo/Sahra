@@ -57,7 +57,7 @@ const isAdmin = role => ['owner', 'admin'].includes(role);
 
 // Never return bank/mobile-wallet destination details to the end-user history API.
 // Administrators can still access them through the separately protected review queue.
-function publicWithdrawal(item) {
+export function publicWithdrawal(item) {
   if (!item) return item;
   const value = typeof item.toObject === 'function' ? item.toObject() : item;
   const { payoutDetails, ...safe } = value;
