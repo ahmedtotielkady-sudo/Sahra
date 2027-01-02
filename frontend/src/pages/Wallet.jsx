@@ -4,20 +4,9 @@ import {
   Copy, Upload, ImageIcon, Wallet as WalletIcon, ShieldCheck, Headphones, Trash2,
 } from 'lucide-react'
 import { db } from '../lib/db'
-import { auth } from '../lib/auth'
+import { storage } from '../lib/storage'
 import { useLiveShared } from '../lib/useLive'
 import { useAuthUser, useMyProfile, useSettings, useWallet, APP_GROUP, fmt, timeAgo } from '../hooks/useApp'
-
-const MAX_LOCAL_RECEIPT_BYTES = 1024 * 1024
-
-function fileAsDataUrl(file) {
-  return new Promise((resolve, reject) => {
-    const reader = new FileReader()
-    reader.onload = () => resolve(String(reader.result || ''))
-    reader.onerror = () => reject(new Error('تعذر قراءة صورة الإيصال'))
-    reader.readAsDataURL(file)
-  })
-}
 
 const KIND_LABEL = {
   topup: 'شحن رصيد',
@@ -45,53 +34,7 @@ export default function WalletPage() {
   const [msg, setMsg] = useState('')
   const [err, setErr] = useState('')
   const [copied, setCopied] = useState(false)
-  const [payout, setPayout] = useState({ availableMinor: 0, withdrawals: [] })
-  const [payoutAmount, setPayoutAmount] = useState('')
-  const [payoutMethod, setPayoutMethod] = useState('mobile_wallet')
-  const [payoutDetails, setPayoutDetails] = useState('')
-  const [payoutBusy, setPayoutBusy] = useState(false)
-  const [payoutMessage, setPayoutMessage] = useState('')
-  const apiBase = String(import.meta.env.VITE_API_BASE || '').replace(/\\/$/, '')
   const fileRef = useRef(null)
-
-  useEffect(() => {
-    if (!apiBase || !auth.getToken()) return
-    let alive = true
-    const load = async () => {
-      try {
-        const response = await fetch(apiBase + '/api/payouts/me', { headers: { Authorization: 'Bearer ' + auth.getToken() } })
-        const data = await response.json().catch(() => ({}))
-        if (!response.ok) throw new Error(data.error || 'تعذر تحميل المستحقات')
-        if (alive) setPayout({ availableMinor: Number(data.availableMinor) || 0, withdrawals: Array.isArray(data.withdrawals) ? data.withdrawals : [] })
-      } catch (e) { if (alive) setPayoutMessage(e.message || 'تعذر تحميل المستحقات') }
-    }
-    load()
-    return () => { alive = false }
-  }, [apiBase])
-
-  async function requestPayout() {
-    const amount = Math.round(Number(payoutAmount) * 100)
-    if (!apiBase) return setPayoutMessage('السحب غير متاح في نسخة التشغيل المحلية. يلزم ربط التطبيق بسيرفر سهرة.')
-    if (!Number.isSafeInteger(amount) || amount < 100) return setPayoutMessage('الحد الأدنى للسحب جنيه واحد.')
-    if (!payoutDetails.trim() || payoutDetails.trim().length < 5) return setPayoutMessage('اكتب رقم المحفظة أو بيانات الحساب بشكل صحيح.')
-    if (amount > payout.availableMinor) return setPayoutMessage('المبلغ أكبر من المستحقات المتاحة.')
-    setPayoutBusy(true); setPayoutMessage('')
-    try {
-      const response = await fetch(apiBase + '/api/payouts/withdrawals', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + auth.getToken() },
-        body: JSON.stringify({ amountMinor: amount, payoutMethod, payoutDetails: payoutDetails.trim(), idempotencyKey: 'wd-' + (globalThis.crypto?.randomUUID?.() || Date.now() + '-' + Math.random().toString(36).slice(2)) })
-      })
-      const data = await response.json().catch(() => ({}))
-      if (!response.ok) throw new Error(data.error === 'INSUFFICIENT_APPROVED_EARNINGS' ? 'المستحقات المعتمدة غير كافية.' : data.error || 'تعذر إرسال طلب السحب')
-      setPayoutAmount(''); setPayoutDetails('')
-      setPayoutMessage('تم إرسال طلب السحب للإدارة.')
-      const refresh = await fetch(apiBase + '/api/payouts/me', { headers: { Authorization: 'Bearer ' + auth.getToken() } })
-      const latest = await refresh.json().catch(() => ({}))
-      if (refresh.ok) setPayout({ availableMinor: Number(latest.availableMinor) || 0, withdrawals: Array.isArray(latest.withdrawals) ? latest.withdrawals : [] })
-    } catch (e) { setPayoutMessage(e.message || 'تعذر إرسال طلب السحب') }
-    finally { setPayoutBusy(false) }
-  }
 
   const pkgs = (packages || []).filter((p) => p.active !== false)
   const payWallet = String(settings.payWallet || '').trim()
@@ -161,12 +104,9 @@ export default function WalletPage() {
     try {
       let receiptUrl = ''
       if (file) {
-        if (file.size > MAX_LOCAL_RECEIPT_BYTES) {
-          throw new Error('حجم صورة الإيصال يجب ألا يتجاوز 1 ميجابايت في النسخة المحلية')
-        }
-        // Local edition: keep the receipt with the request on this device;
-        // never call the old remote project-storage endpoint.
-        receiptUrl = await fileAsDataUrl(file)
+        const name = file.name && /\.[a-z0-9]{2,5}$/i.test(file.name) ? file.name : 'receipt.jpg'
+        const up = await storage.upload(file, `receipt-${Date.now()}-${name}`, { private: true })
+        receiptUrl = up.url || ''
       }
       await db.insertShared(
         'requests',
@@ -222,35 +162,6 @@ export default function WalletPage() {
             <X size={14} /> {err}
           </div>
         )}
-
-        <section className="rounded-3xl border border-amber-300/20 bg-white/[.035] p-4 md:p-5 mb-6">
-          <div className="flex items-center justify-between gap-3 mb-2">
-            <h2 className="font-display text-lg">المستحقات والسحب</h2>
-            <span className="text-xs text-amber-200">جنيه مصري</span>
-          </div>
-          <p className="text-xs text-white/45 mb-3">الرصيد هنا مستقل عن عملات المحفظة، ويعرض المستحقات المعتمدة فقط.</p>
-          <p className="text-3xl font-bold text-amber-200 mb-4">{(payout.availableMinor / 100).toLocaleString('ar-EG', { minimumFractionDigits: 2 })} ج.م</p>
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 mb-2">
-            <input className="field" type="number" min="1" step="0.01" placeholder="مبلغ السحب بالجنيه" value={payoutAmount} onChange={e => setPayoutAmount(e.target.value)} />
-            <select className="field" value={payoutMethod} onChange={e => setPayoutMethod(e.target.value)}>
-              <option value="mobile_wallet">محفظة إلكترونية</option>
-              <option value="bank_transfer">تحويل بنكي</option>
-            </select>
-          </div>
-          <input className="field w-full mb-2" placeholder="رقم المحفظة أو بيانات الحساب" value={payoutDetails} onChange={e => setPayoutDetails(e.target.value)} />
-          <button onClick={requestPayout} disabled={payoutBusy || !apiBase} className="btn-primary w-full py-3 disabled:opacity-40">
-            {payoutBusy ? 'جارٍ إرسال الطلب…' : 'طلب سحب المستحقات'}
-          </button>
-          {!apiBase && <p className="text-[10px] text-amber-200/70 mt-2">السحب غير متاح في البناء المحلي الحالي؛ يلزم إصدار متصل بالسيرفر.</p>}
-          {payoutMessage && <p className="text-xs text-white/70 mt-2">{payoutMessage}</p>}
-          {payout.withdrawals.length > 0 && <div className="mt-4 space-y-2">
-            <p className="text-xs text-white/50">طلبات السحب السابقة</p>
-            {payout.withdrawals.map(item => <div key={item._id} className="flex items-center justify-between gap-3 rounded-xl bg-black/20 px-3 py-2 text-xs">
-              <span>{(Number(item.amountMinor || 0) / 100).toLocaleString('ar-EG')} ج.م</span>
-              <span className="text-white/55">{({ pending: 'قيد المراجعة', approved: 'موافق عليه', rejected: 'مرفوض', paid: 'تم الدفع' })[item.status] || item.status}</span>
-            </div>)}
-          </div>}
-        </section>
 
         <div className="flex items-center gap-2 mb-3">
           <Sparkles size={16} className="text-amber-300" />

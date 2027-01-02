@@ -1,107 +1,198 @@
 /**
- * Sahra server-backed authentication.
- * Only the short-lived bearer session and a display cache are stored locally;
- * account identity, password verification and authorization live on the API.
+ * Auth helper — Whacka ID authentication for generated apps.
+ * One account across all Whacka apps. auth.signIn() opens a
+ * platform-provided modal that handles sign-up, sign-in, and
+ * password recovery.
  */
-import { clearSupabaseToken } from './_supabase-token.js'
-import { storeGet, storeSet, storeRemove } from './_session-store.js'
-import { clearIdentityCaches } from './_identity-cache.js'
-import { noteIdentityChange } from './_identity-change.js'
 
-const API_BASE = String(import.meta.env.VITE_API_BASE || '').replace(/\/$/, '')
-const TOKEN_KEY = 'sahra_server_session_token'
-const USER_KEY = 'sahra_server_session_user'
+import { showAuthModal } from './auth-modal'
+import { clearSupabaseToken } from './_supabase-token'
+import { storeGet, storeRemove } from './_session-store'
+import { sweepExpiredSession, onSessionExpired } from './_session-expiry'
+import { clearIdentityCaches } from './_identity-cache'
+import { reauthRealtimeClients } from './_realtime-options'
+import { noteIdentityChange } from './_identity-change'
+
+const TOKEN_KEY = '__whacka_auth_token'
+const USER_KEY = '__whacka_auth_user'
+
 const listeners = new Set()
 let currentUser = null
 
-const getStoredToken = () => storeGet(TOKEN_KEY)
+function getStoredToken() {
+  return storeGet(TOKEN_KEY)
+}
+
 function getStoredUser() {
-  try { const value = storeGet(USER_KEY); return value ? JSON.parse(value) : null } catch { return null }
-}
-function notify(user) {
-  for (const fn of listeners) { try { fn(user) } catch (error) { console.error('[auth] listener failed', error) } }
-}
-function setSession(token, user) {
-  const previous = currentUser
-  storeSet(TOKEN_KEY, token)
-  storeSet(USER_KEY, JSON.stringify(user))
-  currentUser = user
-  if (previous?.id && previous.id !== user?.id) clearIdentityCaches(previous.id)
-  notify(currentUser)
-  noteIdentityChange()
-}
-async function request(path, body) {
-  if (!API_BASE) throw new Error('عنوان السيرفر غير مضبوط. يلزم ضبط VITE_API_BASE في إعدادات البناء.')
-  let response
   try {
-    response = await fetch(API_BASE + path, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify(body),
-    })
-  } catch {
-    throw new Error('تعذر الاتصال بسيرفر سهرة. تحقق من اتصال الإنترنت وحالة السيرفر.')
+    const raw = storeGet(USER_KEY)
+    return raw ? JSON.parse(raw) : null
+  } catch { return null }
+}
+
+function notifyListeners(user) {
+  for (const fn of listeners) {
+    try { fn(user) } catch (err) { console.error('[auth] Listener error:', err) }
   }
-  const data = await response.json().catch(() => ({}))
-  if (!response.ok) {
-    const messages = {
-      INVALID_CREDENTIALS: 'البريد الإلكتروني أو كلمة المرور غير صحيحة',
-      EMAIL_IN_USE: 'هذا البريد الإلكتروني مسجل بالفعل',
-      VALIDATION_ERROR: 'راجع البريد الإلكتروني وكلمة المرور. كلمة المرور يجب أن تكون 10 أحرف على الأقل.',
-      UNAUTHORIZED: 'انتهت الجلسة. سجل الدخول مرة أخرى.',
-    }
-    throw new Error(messages[data.error] || data.message || 'تعذر إتمام تسجيل الدخول')
-  }
-  if (!data.token || !data.user?.id) throw new Error('استجابة تسجيل الدخول من السيرفر غير مكتملة')
-  return data
+}
+
+// A session whose token already expired boots signed OUT (the store is cleared
+// before the user is read); one that expires mid-visit signs out on its next
+// request and listeners hear null — same path as auth.signOut().
+try { sweepExpiredSession() } catch {}
+currentUser = getStoredUser()
+onSessionExpired((info) => {
+  const prevId = currentUser && currentUser.id
+  currentUser = null
+  notifyListeners(null)
+  // A seat the owner ended (SESSION_ENDED) also leaves no client caches
+  // behind — the same hygiene as signOut().
+  if (info && info.ended) clearIdentityCaches(prevId)
+  // The realtime sockets were authenticated as the expired session — move them
+  // to the guest identity the requests now go out as (L2 pass, 2026-09-27).
+  void reauthRealtimeClients()
+})
+
+// Every identity change (sign-in, sign-out, team seat login, an OAuth return
+// adopted in place) re-authenticates the page's realtime clients so RLS on the
+// socket follows the identity the requests carry — before this a visitor who
+// signed in kept missing group-visible live events until a reload, and a
+// signed-out device kept receiving the previous account's stream. The live
+// lists and the device's push registration follow the same change
+// (_identity-change.js, P11).
+function identityChanged() {
+  void reauthRealtimeClients()
+  noteIdentityChange()
 }
 
 export const auth = {
-  async signIn() {
-    const { showAuthModal } = await import('./auth-modal.js')
-    const result = await showAuthModal()
-    if (result?.signedOut || result?.accountDeleted) { this.signOut(); return null }
-    return currentUser
-  },
-  async signInLocal(identifier, password, displayName = '', createAccount = false) {
-    const email = String(identifier || '').trim().toLowerCase()
-    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
-      throw new Error('تسجيل الدخول عبر السيرفر متاح بالبريد الإلكتروني حاليًا. أدخل بريدًا إلكترونيًا صحيحًا.')
+  /**
+   * Open the Whacka login modal. Handles sign-up, sign-in, and
+   * password recovery in a single flow.
+   *
+   * @returns {Promise<{ id, email, displayName, avatarUrl } | null>}
+   *   Resolves with user object on success, or null if dismissed.
+   *
+   * @example
+   * const user = await auth.signIn()
+   * if (user) console.log('Welcome', user.displayName)
+   */
+  async signIn(options = {}) {
+    const before = currentUser
+    const result = await showAuthModal(options)
+    if (!result) return null
+
+    // Signed-in sessions open the ACCOUNT sheet instead of the login form —
+    // the modal reports sign-out / account-deletion back here so listeners
+    // (and the app's UI) update without a reload.
+    if (result.signedOut || result.accountDeleted) {
+      currentUser = null
+      notifyListeners(null)
+      // Same hygiene as signOut(): the departing identity's client caches leave
+      // the device, the sockets move to the guest identity.
+      clearIdentityCaches(before && before.id)
+      identityChanged()
+      return null
     }
-    if (String(password || '').length < 10) throw new Error('كلمة المرور يجب ألا تقل عن 10 أحرف')
-    const data = await request(createAccount ? '/api/auth/signup' : '/api/auth/signin', {
-      email, password: String(password), ...(createAccount ? { displayName: String(displayName || '').trim() } : {}),
-    })
-    setSession(data.token, data.user)
+
+    currentUser = result.user
+    notifyListeners(currentUser)
+    identityChanged()
     return currentUser
   },
+
+  /**
+   * Sign out the current user. Clears stored credentials.
+   * After sign-out, data operations fall back to anonymous identity.
+   */
   signOut() {
-    const previousId = currentUser?.id
+    const prevId = currentUser && currentUser.id
     storeRemove(TOKEN_KEY)
     storeRemove(USER_KEY)
     clearSupabaseToken()
     currentUser = null
-    if (previousId) clearIdentityCaches(previousId)
-    notify(null)
-    noteIdentityChange()
+    notifyListeners(null)
+    // Identity-scoped client caches (the read layer's last-good, useOffline's
+    // read cache) are removed for the identity that just left — the next person
+    // on this device can never be shown them (L2 pass, 2026-09-27).
+    clearIdentityCaches(prevId)
+    identityChanged()
   },
-  getCurrentUser() { return currentUser },
-  isAuthenticated() { return !!currentUser && !!getStoredToken() },
+
+  /**
+   * Get the currently signed-in user, or null.
+   * Returns cached data — no network request.
+   *
+   * @returns {{ id, email, displayName, avatarUrl } | null}
+   */
+  getCurrentUser() {
+    return currentUser
+  },
+
+  /**
+   * Check if a user is currently signed in.
+   * @returns {boolean}
+   */
+  isAuthenticated() {
+    return currentUser !== null && getStoredToken() !== null
+  },
+
+  /**
+   * Subscribe to auth state changes. Fires immediately with the
+   * current state, then again on every sign-in or sign-out.
+   *
+   * @param {function} callback - Called with user object or null
+   * @returns {function} unsubscribe
+   *
+   * @example
+   * const unsub = auth.onAuthChange((user) => {
+   *   if (user) console.log('Signed in:', user.email)
+   *   else console.log('Signed out')
+   * })
+   */
   onAuthChange(callback) {
     listeners.add(callback)
-    try { callback(currentUser) } catch (error) { console.error('[auth] initial listener failed', error) }
+    try { callback(currentUser) } catch (err) {
+      console.error('[auth] onAuthChange initial callback error:', err)
+    }
     return () => listeners.delete(callback)
   },
-  isAppOwner() { return currentUser?.role === 'owner' },
-  getToken() { return getStoredToken() },
+
+  /**
+   * Is the signed-in user the BUILDER/owner of this app? True only for the person
+   * who created the app in Whacka. The builder is automatically the highest-privilege
+   * admin of the app's shared data + every group (server-enforced). Use this to gate
+   * admin/manager-only UI — it is a UX hint, NOT a security boundary (the server
+   * enforces the real privilege independently).
+   *
+   * @returns {boolean}
+   * @example if (auth.isAppOwner()) showManagerControls()
+   */
+  isAppOwner() {
+    const ownerId = import.meta.env.VITE_APP_OWNER_ID
+    return !!ownerId && !!currentUser && currentUser.id === ownerId
+  },
+
+  /**
+   * Get the current auth token (for custom API calls).
+   * @returns {string | null}
+   */
+  getToken() {
+    return getStoredToken()
+  },
 }
 
+/**
+ * Adopt an externally-established session. Used by the Teams lib (team.js) after a
+ * seat login / accept-invite: it persists the same __whacka_auth_token /
+ * __whacka_auth_user keys this module reads, then calls this so auth.getCurrentUser()
+ * and onAuthChange() reflect the seat immediately (no reload). The caller writes the
+ * token/user/supabase-token first; this only updates the in-memory state + listeners.
+ *
+ * @param {{ id, email, displayName, avatarUrl } | null} user
+ */
 export function adoptSession(user) {
-  currentUser = user || null
-  notify(currentUser)
-  noteIdentityChange()
+  currentUser = user
+  notifyListeners(currentUser)
+  identityChanged()
 }
-
-// Restore the cached identity only when a server-issued token is present.
-// API authorization remains authoritative and validates the token on each request.
-currentUser = getStoredToken() ? getStoredUser() : null
