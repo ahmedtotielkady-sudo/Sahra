@@ -11,7 +11,7 @@ import { mountAdminRoutes } from './admin.js';
 import { registerSchema, loginSchema, normalizeRegistrationInput } from './auth-validation.js';
 import { mountWalletRoutes } from './wallet.js';
 import { mountTopupRoutes } from './topups.js';
-import { mountDataRoutes, roomPermission } from './data.js';
+import { mountDataRoutes, roomPermission, initDataModels } from './data.js';
 import { mountLiveKitRoutes } from './livekit.js';
 import { matchesBootstrapSecret } from './security.js';
 import { mountAgencyHostRoutes, initAgencyHostModels } from './agencies-hosts.js';
@@ -168,6 +168,7 @@ app.use((err, _req, res, _next) => {
 
 const port = Number(process.env.PORT || 3000);
 await mongoose.connect(process.env.MONGODB_URI);
+await initDataModels();
 // Build the partial unique index before accepting traffic: concurrent bootstrap
 // requests must never be able to create two owner accounts.
 await User.init();
