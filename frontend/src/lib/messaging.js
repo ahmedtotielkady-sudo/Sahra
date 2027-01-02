@@ -458,7 +458,6 @@ export const messaging = {
           callback(msg)
           if (msg.createdAt && msg.createdAt > cursor) cursor = msg.createdAt
         }
-        if (rows.length === 0) cursor = new Date().toISOString()
       } catch (error) {
         console.warn('[messaging] Sahra catch-up failed:', error?.message || error)
       } finally {
