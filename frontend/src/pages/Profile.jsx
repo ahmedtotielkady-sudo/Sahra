@@ -7,6 +7,9 @@ import {
 import { auth } from '../lib/auth'
 import { db } from '../lib/db'
 import { storage } from '../lib/storage'
+import { getHeaders } from '../lib/_headers'
+import { sdkFetch } from '../lib/_fetch'
+import { throwFromResponse } from '../lib/_errors'
 import { useLiveShared } from '../lib/useLive'
 import {
   useAuthUser, useMyProfile, useWallet, roleOf, ROLE_LABEL, APP_GROUP, fmt,
@@ -23,7 +26,7 @@ export default function Profile() {
   const navigate = useNavigate()
   const user = useAuthUser()
   const isOwner = !!user && auth.isAppOwner()
-  const { profile } = useMyProfile()
+  const { profile, refreshProfile } = useMyProfile()
   const { balance } = useWallet()
   const role = roleOf(profile, isOwner)
 
@@ -123,7 +126,13 @@ export default function Profile() {
         patch.country = eCountry
         patch.countryLocked = true
       }
-      await db.updateShared('profiles', (profile && profile.id) || 'u_' + user.id, patch)
+      const res = await sdkFetch('/api/profile/me', {
+        method: 'PATCH',
+        headers: getHeaders(),
+        body: JSON.stringify(patch),
+      }, { route: 'profile/update' })
+      if (!res.ok) await throwFromResponse(res, 'Profile update failed', 'profile/update')
+      refreshProfile()
       setMsg('تم تحديث ملفك الشخصي')
       setEditOpen(false)
       setTimeout(() => setMsg(''), 3200)
@@ -139,10 +148,13 @@ export default function Profile() {
     setSavingCountry(true)
     setErr('')
     try {
-      await db.updateShared('profiles', (profile && profile.id) || 'u_' + user.id, {
-        country: firstCountry,
-        countryLocked: true,
-      })
+      const res = await sdkFetch('/api/profile/me', {
+        method: 'PATCH',
+        headers: getHeaders(),
+        body: JSON.stringify({ country: firstCountry }),
+      }, { route: 'profile/update' })
+      if (!res.ok) await throwFromResponse(res, 'Profile country update failed', 'profile/update')
+      refreshProfile()
       setMsg('تم تحديد بلدك — لا يمكن تغييره إلا بموافقة الإدارة')
       setTimeout(() => setMsg(''), 3600)
     } catch (ex) {
