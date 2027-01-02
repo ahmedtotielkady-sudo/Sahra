@@ -242,6 +242,8 @@ function useRoomsRaw(user) {
   const userId = user && user.id
   const [rooms, setRooms] = useState([])
   const [loading, setLoading] = useState(Boolean(userId))
+  const [refreshKey, setRefreshKey] = useState(0)
+  const refreshRooms = () => setRefreshKey(value => value + 1)
 
   useEffect(() => {
     let alive = true
@@ -251,6 +253,7 @@ function useRoomsRaw(user) {
       setLoading(false)
       return () => {}
     }
+    setLoading(true)
     const load = async (initial = false) => {
       try {
         const res = await sdkFetch('/api/rooms', {
@@ -272,9 +275,9 @@ function useRoomsRaw(user) {
       alive = false
       if (timer) clearInterval(timer)
     }
-  }, [userId])
+  }, [userId, refreshKey])
 
-  return { rooms, loading }
+  return { rooms, loading, refreshRooms }
 }
 
 const AppDataContext = createContext(null)
@@ -286,7 +289,7 @@ export function AppDataProvider({ children }) {
   const { profile, loading: profileLoading } = useProfileRaw(user)
   const { settings, settingsId, loading: settingsLoading } = useSettingsRaw()
   const { rows: walletRows, balance, loading: walletLoading } = useWalletRaw(user)
-  const { rooms, loading: roomsLoading } = useRoomsRaw(user)
+  const { rooms, loading: roomsLoading, refreshRooms } = useRoomsRaw(user)
 
   const value = useMemo(
     () => ({
@@ -302,8 +305,9 @@ export function AppDataProvider({ children }) {
       walletLoading,
       rooms,
       roomsLoading,
+      refreshRooms,
     }),
-    [user, isOwner, profile, profileLoading, settings, settingsId, settingsLoading, walletRows, balance, walletLoading, rooms, roomsLoading]
+    [user, isOwner, profile, profileLoading, settings, settingsId, settingsLoading, walletRows, balance, walletLoading, rooms, roomsLoading, refreshRooms]
   )
 
   return createElement(AppDataContext.Provider, { value }, children)
@@ -346,8 +350,8 @@ export function useMyProfile() {
  *  shows the list (and the room) instantly instead of re-fetching. */
 export function useRooms() {
   const ctx = useAppData()
-  if (ctx) return { rooms: ctx.rooms, loading: ctx.roomsLoading }
-  return { rooms: [], loading: false }
+  if (ctx) return { rooms: ctx.rooms, loading: ctx.roomsLoading, refreshRooms: ctx.refreshRooms }
+  return { rooms: [], loading: false, refreshRooms: () => {} }
 }
 
 export function roleOf(profile, isOwner) {
