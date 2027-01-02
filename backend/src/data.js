@@ -195,6 +195,32 @@ export function mountDataRoutes(app, { requireAuth, User }) {
     } catch (e) { next(e); }
   });
 
+  // Join an active public room and provision a generation-scoped message grant.
+  // A kicked user cannot silently regain access by calling this endpoint.
+  app.post('/api/rooms/:roomId/join', requireAuth, async (req, res, next) => {
+    try {
+      const permission = await roomPermission(req.params.roomId, req.claims.sub);
+      if (!permission.room) return res.status(404).json({ error: 'ROOM_NOT_FOUND' });
+      const isAdmin = ['owner', 'admin'].includes(req.claims.role);
+      if (permission.room.data?.isActive === false && !permission.owner && !isAdmin) {
+        return res.status(403).json({ error: 'ROOM_CLOSED' });
+      }
+      const kickedIds = Array.isArray(permission.room.data?.kickedIds) ? permission.room.data.kickedIds.map(String) : [];
+      if (kickedIds.includes(String(req.claims.sub)) && !permission.owner && !isAdmin) {
+        return res.status(403).json({ error: 'ROOM_ACCESS_REVOKED' });
+      }
+      if (!permission.owner) {
+        const access = await RoomAccess.findOneAndUpdate(
+          { ...roomGrantFilter(permission.room) },
+          { $addToSet: { memberIds: new mongoose.Types.ObjectId(req.claims.sub) } },
+          { new: true, runValidators: true }
+        ).lean();
+        if (!access) return res.status(409).json({ error: 'ROOM_ACCESS_NOT_READY' });
+      }
+      res.json({ joined: true, roomId: req.params.roomId });
+    } catch (e) { next(e); }
+  });
+
   app.get('/api/rooms/:roomId/messages', requireAuth, async (req, res, next) => {
     try {
       const permission = await roomPermission(req.params.roomId, req.claims.sub);
@@ -372,7 +398,12 @@ export function mountDataRoutes(app, { requireAuth, User }) {
         : null;
       const result = await Record.deleteOne({ collection, ...ownerFilter, docId: req.params.id, ...notExpiredFilter() });
       if (!result.deletedCount) return res.status(404).json({ error: 'NOT_FOUND' });
-      if (room) await RoomAccess.deleteOne({ roomId: req.params.id, ownerId: room.ownerId, roomRecordId: room._id });
+      if (room) {
+        await Promise.all([
+          RoomAccess.deleteOne({ roomId: req.params.id, ownerId: room.ownerId, roomRecordId: room._id }),
+          Record.deleteMany({ collection: 'messages', ownerId: room.ownerId, 'data.roomId': req.params.id })
+        ]);
+      }
       res.json({ deleted: true });
     } catch (e) { next(e); }
   });
