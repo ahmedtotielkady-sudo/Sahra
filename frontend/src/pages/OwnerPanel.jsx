@@ -650,7 +650,7 @@ export default function OwnerPanel() {
                   {r.type === 'topup' && (
                     <span className="text-white/50">
                       {' '}
-                      · {fmt(r.coins)} عملة ({fmt(r.price)} ر.س)
+                      · {fmt(r.coins)} عملة ({fmt(r.price)} ج.م)
                     </span>
                   )}
                 </p>
@@ -946,7 +946,7 @@ export default function OwnerPanel() {
                 />
                 <input
                   className="field text-center"
-                  placeholder="السعر (ر.س)"
+                  placeholder="السعر (ج.م)"
                   inputMode="numeric"
                   value={newPkg.price}
                   onChange={(e) => setNewPkg({ ...newPkg, price: e.target.value.replace(/\D/g, '') })}
