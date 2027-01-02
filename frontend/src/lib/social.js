@@ -102,8 +102,15 @@ export const social = {
    * @example const users = await social.searchUsers('alice')
    */
   async searchUsers(query) {
-    const data = await socialAction('searchUsers', { query })
-    return data.users
+    const clean = String(query || '').trim()
+    if (clean.length < 2) return []
+    const res = await sdkFetch(`${API_BASE}/api/users/search?q=${encodeURIComponent(clean)}`, {
+      method: 'GET',
+      headers: getHeaders(),
+    }, { route: 'users-search' })
+    if (!res.ok) await throwFromResponse(res, 'User search failed', 'users-search')
+    const data = await res.json()
+    return Array.isArray(data.users) ? data.users : []
   },
 
   /**
