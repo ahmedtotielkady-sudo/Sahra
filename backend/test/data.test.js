@@ -91,7 +91,7 @@ test('room owner is authorized directly without a membership grant', async () =>
   const room = { _id: '507f1f77bcf86cd799439011', docId: 'room-1', ownerId: '507f1f77bcf86cd799439012' };
   const permission = createRoomPermission({
     RecordModel: { findOne: () => ({ lean: async () => room }) },
-    RoomAccessModel: { exists: async () => { membershipLookups++; return false; } }
+    RoomAccessModel: { findOne: () => ({ lean: async () => { membershipLookups++; return null; } }) }
   });
   assert.deepEqual(await permission('room-1', room.ownerId), { allowed: true, room, owner: true });
   assert.equal(membershipLookups, 0);
@@ -103,7 +103,7 @@ test('room member lookup is constrained to the current room generation', async (
   let observedFilter;
   const permission = createRoomPermission({
     RecordModel: { findOne: () => ({ lean: async () => room }) },
-    RoomAccessModel: { exists: async filter => { observedFilter = filter; return null; } }
+    RoomAccessModel: { findOne: filter => ({ lean: async () => { observedFilter = filter; return null; } }) }
   });
   const result = await permission('room-1', '507f1f77bcf86cd799439013');
   assert.equal(result.allowed, false);
