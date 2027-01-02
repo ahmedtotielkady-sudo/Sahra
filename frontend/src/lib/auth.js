@@ -169,6 +169,9 @@ export const auth = {
    * @example if (auth.isAppOwner()) showManagerControls()
    */
   isAppOwner() {
+    // Sahra API returns the authoritative current database role at sign-in.
+    // Keep the legacy builder-ID fallback only for older published sessions.
+    if (currentUser?.role) return currentUser.role === 'owner'
     const ownerId = import.meta.env.VITE_APP_OWNER_ID
     return !!ownerId && !!currentUser && currentUser.id === ownerId
   },
