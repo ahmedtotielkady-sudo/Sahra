@@ -255,16 +255,41 @@ export default function OwnerPanel() {
   }
 
   async function setRole(profile, role) {
+    if (role === 'agent') {
+      setErr('ترقية الوكيل غير متاحة مؤقتاً حتى يكتمل ربط نظام الوكالات بالسيرفر.')
+      return
+    }
+    const linked = serverUsers.find(row => row.legacyUserId === String(profile.userId))
+    if (!linked) {
+      setErr('اربط الحساب القديم بحساب السيرفر أولاً قبل تغيير الصلاحية.')
+      return
+    }
     await act('role-' + profile.id, async () => {
-      await db.updateShared('profiles', profile.id, { role })
-      setNotice(role === 'agent' ? 'تم تعيين وكيل' : 'تم إرجاع الحساب مستخدماً')
+      const res = await sdkFetch('/api/admin/users/' + encodeURIComponent(linked.id) + '/role', {
+        method: 'PATCH', headers: getHeaders(),
+        body: JSON.stringify({ role, reason: 'تعديل من لوحة المالك بعد ربط الحساب' }),
+      }, { route: 'admin/users/role' })
+      if (!res.ok) await throwFromResponse(res, 'User role update failed', 'admin/users/role')
+      setServerUsers(rows => rows.map(row => row.id === linked.id ? { ...row, role } : row))
+      setNotice('تم تحديث صلاحية حساب السيرفر')
     })
   }
 
   async function toggleBan(profile) {
+    const linked = serverUsers.find(row => row.legacyUserId === String(profile.userId))
+    if (!linked) {
+      setErr('اربط الحساب القديم بحساب السيرفر أولاً قبل الحظر أو فك الحظر.')
+      return
+    }
+    const active = !!profile.banned
     await act('ban-' + profile.id, async () => {
-      await db.updateShared('profiles', profile.id, { banned: !profile.banned })
-      setNotice(profile.banned ? 'تم فك الحظر' : 'تم حظر الحساب')
+      const res = await sdkFetch('/api/admin/users/' + encodeURIComponent(linked.id) + '/status', {
+        method: 'PATCH', headers: getHeaders(),
+        body: JSON.stringify({ active, reason: 'تعديل الحالة من لوحة المالك بعد ربط الحساب' }),
+      }, { route: 'admin/users/status' })
+      if (!res.ok) await throwFromResponse(res, 'User status update failed', 'admin/users/status')
+      setServerUsers(rows => rows.map(row => row.id === linked.id ? { ...row, active } : row))
+      setNotice(active ? 'تم تفعيل حساب السيرفر' : 'تم إيقاف حساب السيرفر')
     })
   }
 
