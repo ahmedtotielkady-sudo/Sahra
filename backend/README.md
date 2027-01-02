@@ -85,6 +85,8 @@ Message sending enforces room closure, kicked-user, mute, and chat-lock rules on
 
 The backend explicitly waits for the room and room-access MongoDB indexes before listening. This is required for the one-active-room-per-account and unique room-access guarantees.
 
+Profile reads and edits use `GET /api/profile/me` and `PATCH /api/profile/me`. The API owns role and ban state; clients can update only display name, HTTPS avatar URL, and an initially selected country. A country becomes locked after the first successful selection.
+
 This is not a production cutover by itself. Validate all routes against a configured staging API and a replica-set-capable MongoDB before release. Existing legacy room records and memberships are not automatically migrated by these routes.
 
 
