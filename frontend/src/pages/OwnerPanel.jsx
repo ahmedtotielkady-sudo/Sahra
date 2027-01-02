@@ -642,7 +642,7 @@ export default function OwnerPanel() {
               {serverTopups.map((r) => (
                 <div key={r.id} className="rounded-2xl glass px-3.5 py-3">
                   <div className="flex items-center gap-2"><span className="text-sm font-bold">{r.packageName || 'باقة شحن'}</span><span className="ms-auto text-[10px] text-white/35">{timeAgo(r.createdAt)}</span></div>
-                  <div className="text-xs text-white/60 mt-1">{fmt(r.coins)} عملة · {fmt(r.price)} جنيه</div>
+                  <div className="text-xs text-white/60 mt-1">{fmt(r.coins)} عملة · السعر {fmt(r.price)}</div>
                   <div className="text-[11px] text-white/40 mt-1">رقم التحويل: <span dir="ltr">{r.payerNumber}</span></div>
                   <div className="flex gap-2 mt-3">
                     <button onClick={() => reviewServerTopup(r, 'approved')} disabled={busy === 'server-topup-' + r.id} className="flex-1 rounded-xl bg-emerald-500/20 text-emerald-200 py-2 text-xs flex items-center justify-center gap-1">{busy === 'server-topup-' + r.id ? <Loader2 size={12} className="animate-spin" /> : <Check size={13} />} قبول وإضافة العملات</button>
