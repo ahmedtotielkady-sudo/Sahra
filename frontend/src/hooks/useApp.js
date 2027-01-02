@@ -1,8 +1,7 @@
-import { createContext, createElement, useCallback, useContext, useEffect, useMemo, useState } from 'react'
+import { createContext, createElement, useContext, useEffect, useMemo, useState } from 'react'
 import { auth } from '../lib/auth'
-import { getHeaders } from '../lib/_headers'
-import { sdkFetch } from '../lib/_fetch'
-import { throwFromResponse } from '../lib/_errors'
+import { db } from '../lib/db'
+import { useLiveShared } from '../lib/useLive'
 
 export const APP_GROUP = 'key:app'
 
@@ -95,71 +94,27 @@ function useAuthUserRaw() {
 }
 
 function useSettingsRaw() {
-  const [remote, setRemote] = useState({})
-  const [loading, setLoading] = useState(true)
-  useEffect(() => {
-    let alive = true
-    let timer
-    const load = async () => {
-      try {
-        const res = await sdkFetch('/api/settings/public', { headers: getHeaders() }, { route: 'settings/public' })
-        if (!res.ok) await throwFromResponse(res, 'Settings load failed', 'settings/public')
-        const body = await res.json()
-        if (alive) setRemote(body.settings && typeof body.settings === 'object' ? body.settings : {})
-      } catch {
-        // Keep safe defaults and retry on the next poll.
-      } finally {
-        if (alive) setLoading(false)
-      }
-    }
-    void load()
-    timer = setInterval(load, 15000)
-    return () => { alive = false; clearInterval(timer) }
-  }, [])
-  const settings = useMemo(() => ({ ...DEFAULT_SETTINGS, ...remote }), [remote])
-  return { settings, settingsId: 'server', loading }
+  const { data, loading } = useLiveShared('settings', { limit: 1 })
+  const row = data && data.length ? data[0] : null
+  const settings = useMemo(() => ({ ...DEFAULT_SETTINGS, ...(row || {}) }), [row])
+  return { settings, settingsId: row ? row.id : 'main', loading }
 }
 
 function useWalletRaw(user) {
   const userId = user && user.id
-  const [rows, setRows] = useState([])
-  const [balance, setBalance] = useState(0)
-  const [loading, setLoading] = useState(!!userId)
-
-  useEffect(() => {
-    let alive = true
-    let timer
-    if (!userId) {
-      setRows([])
-      setBalance(0)
-      setLoading(false)
-      return () => {}
-    }
-    const load = async (initial = false) => {
-      try {
-        const res = await sdkFetch('/api/wallet/me', {
-          method: 'GET',
-          headers: getHeaders(),
-        }, { route: 'wallet' })
-        if (!res.ok) await throwFromResponse(res, 'Wallet request failed', 'wallet')
-        const data = await res.json()
-        if (!alive) return
-        setBalance(Number(data.balance) || 0)
-        setRows(Array.isArray(data.transactions) ? data.transactions : [])
-      } catch (error) {
-        if (initial && alive) console.warn('[wallet] server read failed:', error)
-      } finally {
-        if (initial && alive) setLoading(false)
-      }
-    }
-    void load(true)
-    timer = setInterval(() => { void load(false) }, 15000)
-    return () => {
-      alive = false
-      if (timer) clearInterval(timer)
-    }
-  }, [userId])
-
+  const { data, loading } = useLiveShared('wallet', {
+    filters: userId ? { userId } : { userId: '__none__' },
+    order: '-createdAt',
+    limit: 250,
+  })
+  const rows = useMemo(
+    () => (data || []).filter((r) => userId && r.userId === userId),
+    [data, userId]
+  )
+  const balance = useMemo(
+    () => rows.reduce((sum, r) => sum + (Number(r.amount) || 0), 0),
+    [rows]
+  )
   return { rows, balance, loading }
 }
 
@@ -177,87 +132,69 @@ function useProfileRaw(user) {
   const cached = userId && _profileCache.get(userId)
   const [profile, setProfile] = useState(cached ? cached.row : null)
   const [loading, setLoading] = useState(!cached)
-  const [refreshKey, setRefreshKey] = useState(0)
-  const refreshProfile = useCallback(() => setRefreshKey(value => value + 1), [])
 
   useEffect(() => {
     let alive = true
-    if (!userId) {
+    if (!user) {
       setProfile(null)
       setLoading(false)
       return () => {}
     }
-    const hit = _profileCache.get(userId)
-    if (hit && refreshKey === 0) {
+    const hit = _profileCache.get(user.id)
+    if (hit) {
       setProfile(hit.row)
       setLoading(false)
       if (Date.now() - hit.at < PROFILE_FRESH_MS) return () => {}
     }
-    setLoading(true)
     ;(async () => {
       try {
-        const res = await sdkFetch('/api/profile/me', {
-          headers: getHeaders(),
-        }, { route: 'profile/me' })
-        if (!res.ok) await throwFromResponse(res, 'Profile load failed', 'profile/me')
-        const body = await res.json()
-        const row = body.profile && typeof body.profile === 'object' ? body.profile : null
-        if (row) {
-          _cacheProfile(userId, row)
-          if (alive) setProfile(row)
+        const id = 'u_' + user.id
+        const existing = await db.getShared('profiles', id)
+        if (existing) {
+          _cacheProfile(user.id, existing)
+          if (alive) setProfile(existing)
+        } else {
+          const wanted = stashedName()
+          try {
+            await db.insertShared(
+              'profiles',
+              {
+                userId: user.id,
+                name: wanted || user.displayName || (user.email || '').split('@')[0] || 'مستخدم',
+                email: user.email || '',
+                avatarUrl: user.avatarUrl || '',
+                role: 'user',
+                banned: false,
+                joinedAt: new Date().toISOString(),
+              },
+              id,
+              { groupId: APP_GROUP, visibleTo: 'creator-and-admin' }
+            )
+            clearStashedName()
+          } catch (e) {
+            /* row already created from another device */
+          }
+          const again = await db.getShared('profiles', id)
+          _cacheProfile(user.id, again)
+          if (alive && again) setProfile(again)
         }
-      } catch (error) {
-        if (alive && !hit) console.warn('[profile] server read failed:', error)
-      } finally {
-        if (alive) setLoading(false)
+      } catch (e) {
+        /* offline / read refused */
       }
+      if (alive) setLoading(false)
     })()
-    return () => { alive = false }
-  }, [userId, refreshKey])
-
-  return { profile, loading, refreshProfile }
-}
-
-function useRoomsRaw(user) {
-  const userId = user && user.id
-  const [rooms, setRooms] = useState([])
-  const [loading, setLoading] = useState(Boolean(userId))
-  const [refreshKey, setRefreshKey] = useState(0)
-  const refreshRooms = useCallback(() => setRefreshKey(value => value + 1), [])
-
-  useEffect(() => {
-    let alive = true
-    let timer = null
-    if (!userId) {
-      setRooms([])
-      setLoading(false)
-      return () => {}
-    }
-    setLoading(true)
-    const load = async (initial = false) => {
-      try {
-        const res = await sdkFetch('/api/rooms', {
-          method: 'GET',
-          headers: getHeaders(),
-        }, { route: 'rooms' })
-        if (!res.ok) await throwFromResponse(res, 'Rooms request failed', 'rooms')
-        const data = await res.json()
-        if (alive) setRooms(Array.isArray(data.items) ? data.items : [])
-      } catch (error) {
-        if (initial && alive) console.warn('[rooms] server read failed:', error)
-      } finally {
-        if (initial && alive) setLoading(false)
-      }
-    }
-    void load(true)
-    timer = setInterval(() => { void load(false) }, 15000)
     return () => {
       alive = false
-      if (timer) clearInterval(timer)
     }
-  }, [userId, refreshKey])
+  }, [userId])
 
-  return { rooms, loading, refreshRooms }
+  return { profile, loading }
+}
+
+function useRoomsRaw() {
+  const { data, loading } = useLiveShared('rooms', { order: '-createdAt' })
+  const rooms = useMemo(() => data || [], [data])
+  return { rooms, loading }
 }
 
 const AppDataContext = createContext(null)
@@ -266,10 +203,10 @@ const AppDataContext = createContext(null)
 export function AppDataProvider({ children }) {
   const user = useAuthUserRaw()
   const isOwner = useMemo(() => (user ? auth.isAppOwner() : false), [user])
-  const { profile, loading: profileLoading, refreshProfile } = useProfileRaw(user)
+  const { profile, loading: profileLoading } = useProfileRaw(user)
   const { settings, settingsId, loading: settingsLoading } = useSettingsRaw()
   const { rows: walletRows, balance, loading: walletLoading } = useWalletRaw(user)
-  const { rooms, loading: roomsLoading, refreshRooms } = useRoomsRaw(user)
+  const { rooms, loading: roomsLoading } = useRoomsRaw()
 
   const value = useMemo(
     () => ({
@@ -277,7 +214,6 @@ export function AppDataProvider({ children }) {
       isOwner,
       profile,
       profileLoading,
-      refreshProfile,
       settings,
       settingsId,
       settingsLoading,
@@ -286,9 +222,8 @@ export function AppDataProvider({ children }) {
       walletLoading,
       rooms,
       roomsLoading,
-      refreshRooms,
     }),
-    [user, isOwner, profile, profileLoading, refreshProfile, settings, settingsId, settingsLoading, walletRows, balance, walletLoading, rooms, roomsLoading, refreshRooms]
+    [user, isOwner, profile, profileLoading, settings, settingsId, settingsLoading, walletRows, balance, walletLoading, rooms, roomsLoading]
   )
 
   return createElement(AppDataContext.Provider, { value }, children)
@@ -323,16 +258,16 @@ export function useWallet() {
 
 export function useMyProfile() {
   const ctx = useAppData()
-  if (ctx) return { profile: ctx.profile, loading: ctx.profileLoading, refreshProfile: ctx.refreshProfile }
-  return { profile: null, loading: false, refreshProfile: () => {} }
+  if (ctx) return { profile: ctx.profile, loading: ctx.profileLoading }
+  return { profile: null, loading: false }
 }
 
 /** Rooms are read once for the whole app, so leaving a room or switching a tab
  *  shows the list (and the room) instantly instead of re-fetching. */
 export function useRooms() {
   const ctx = useAppData()
-  if (ctx) return { rooms: ctx.rooms, loading: ctx.roomsLoading, refreshRooms: ctx.refreshRooms }
-  return { rooms: [], loading: false, refreshRooms: () => {} }
+  if (ctx) return { rooms: ctx.rooms, loading: ctx.roomsLoading }
+  return { rooms: [], loading: false }
 }
 
 export function roleOf(profile, isOwner) {

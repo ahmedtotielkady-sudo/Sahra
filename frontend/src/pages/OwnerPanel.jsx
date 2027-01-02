@@ -10,9 +10,6 @@ import { auth } from '../lib/auth'
 import { db } from '../lib/db'
 import { useLiveShared } from '../lib/useLive'
 import { useAuthUser, useSettings, APP_GROUP, fmt, timeAgo } from '../hooks/useApp'
-import { getHeaders } from '../lib/_headers'
-import { sdkFetch } from '../lib/_fetch'
-import { throwFromResponse } from '../lib/_errors'
 
 const TABS = [
   { id: 'overview', label: 'نظرة عامة', icon: ShieldCheck },
@@ -48,7 +45,7 @@ export default function OwnerPanel() {
   const { settings } = useSettings()
 
   const [tab, setTab] = useState('overview')
-  const [stats, setStats] = useState({ users: 0, rooms: 0, messages: 0, coins: 0, giftMsgs: 0 })
+  const [stats, setStats] = useState({ messages: 0, coins: 0, giftMsgs: 0 })
   const [busy, setBusy] = useState('')
   const [notice, setNotice] = useState('')
   const [err, setErr] = useState('')
@@ -59,8 +56,10 @@ export default function OwnerPanel() {
   const rooms = roomRows || []
   const { data: reqRows } = useLiveShared('requests', { order: '-createdAt', limit: 200 })
   const requests = reqRows || []
-  const [gifts, setGifts] = useState([])
-  const [packages, setPackages] = useState([])
+  const { data: giftRows } = useLiveShared('gifts', { order: 'createdAt' })
+  const gifts = giftRows || []
+  const { data: pkgRows } = useLiveShared('packages', { order: 'sortOrder' })
+  const packages = pkgRows || []
   const { data: walletRows } = useLiveShared('wallet', { limit: 800 })
   const { data: agencyRows } = useLiveShared('agencies', { order: '-createdAt' })
   const agencies = agencyRows || []
@@ -87,176 +86,23 @@ export default function OwnerPanel() {
   const [newGift, setNewGift] = useState({ name: '', emoji: '🎁', price: '20' })
   const [newPkg, setNewPkg] = useState({ name: '', coins: '', price: '', bonus: '' })
   const [edit, setEdit] = useState({})
-  const [serverTopups, setServerTopups] = useState([])
-  const [serverUsers, setServerUsers] = useState([])
-  const [serverUsersPage, setServerUsersPage] = useState(1)
-  const [serverUsersPages, setServerUsersPages] = useState(1)
-  const [serverAgencies, setServerAgencies] = useState([])
-  const [serverHosts, setServerHosts] = useState([])
-  const [serverRooms, setServerRooms] = useState([])
-  const [legacyTargets, setLegacyTargets] = useState({})
-  const [legacyReasons, setLegacyReasons] = useState({})
 
   useEffect(() => {
-    if (!isOwner) return () => {}
-    let alive = true
-    const loadOverview = async () => {
+    if (!isOwner) return
+    ;(async () => {
       try {
-        const res = await sdkFetch('/api/admin/overview', { headers: getHeaders() }, { route: 'admin/overview' })
-        if (!res.ok) await throwFromResponse(res, 'Admin overview failed', 'admin/overview')
-        const data = await res.json()
-        if (alive) setStats({
-          users: Number(data.users?.total) || 0,
-          rooms: Number(data.rooms?.total) || 0,
-          messages: Number(data.messages?.total) || 0,
-          coins: Number(data.wallet?.totalBalance) || 0,
-          giftMsgs: Number(data.messages?.gifts) || 0,
-        })
+        const [m, c, g] = await Promise.all([
+          db.countShared('messages'),
+          db.sumShared('wallet', 'amount'),
+          db.countShared('messages', { kind: 'gift' }),
+        ])
+        setStats({ messages: m || 0, coins: c || 0, giftMsgs: g || 0 })
       } catch (e) {
-        if (alive) setErr(e.message || 'تعذر تحميل إحصائيات لوحة المالك')
+        /* ignore */
       }
-    }
-    void loadOverview()
-    const timer = setInterval(loadOverview, 15000)
-    return () => { alive = false; clearInterval(timer) }
-  }, [isOwner])
+    })()
+  }, [isOwner, requests.length])
 
-  useEffect(() => {
-    if (!isOwner) return
-    let alive = true
-    const loadGifts = async () => {
-      try {
-        const res = await sdkFetch('/api/admin/gifts', { headers: getHeaders() }, { route: 'admin/gifts' })
-        if (!res.ok) await throwFromResponse(res, 'Gift catalog load failed', 'admin/gifts')
-        const data = await res.json()
-        if (alive) setGifts(Array.isArray(data.items) ? data.items : [])
-      } catch (error) { if (alive) setErr(error.message || 'تعذر تحميل الهدايا') }
-    }
-    void loadGifts()
-    const timer = setInterval(loadGifts, 15000)
-    return () => { alive = false; clearInterval(timer) }
-  }, [isOwner])
-
-  useEffect(() => {
-    if (!isOwner) return
-    let alive = true
-    const loadPackages = async () => {
-      try {
-        const res = await sdkFetch('/api/admin/packages', { headers: getHeaders() }, { route: 'admin/packages' })
-        if (!res.ok) await throwFromResponse(res, 'Package list failed', 'admin/packages')
-        const data = await res.json()
-        if (alive) setPackages(Array.isArray(data.items) ? data.items : [])
-      } catch (error) { if (alive) setErr(error.message || 'تعذر تحميل الباقات') }
-    }
-    void loadPackages()
-    const timer = setInterval(loadPackages, 15000)
-    return () => { alive = false; clearInterval(timer) }
-  }, [isOwner])
-
-  useEffect(() => {
-    if (!isOwner) return
-    let alive = true
-    const loadAgencies = async () => {
-      try {
-        const res = await sdkFetch('/api/admin/agencies', { headers: getHeaders() }, { route: 'admin/agencies' })
-        if (!res.ok) await throwFromResponse(res, 'Server agencies load failed', 'admin/agencies')
-        const data = await res.json()
-        if (alive) setServerAgencies(Array.isArray(data.items) ? data.items : [])
-      } catch (error) { if (alive) setErr(error.message || 'تعذر تحميل وكالات السيرفر') }
-    }
-    void loadAgencies()
-    const timer = setInterval(loadAgencies, 15000)
-    return () => { alive = false; clearInterval(timer) }
-  }, [isOwner])
-
-  useEffect(() => {
-    if (!isOwner) return
-    let alive = true
-    const loadRooms = async () => {
-      try {
-        const res = await sdkFetch('/api/admin/rooms?limit=200', { headers: getHeaders() }, { route: 'admin/rooms' })
-        if (!res.ok) await throwFromResponse(res, 'Server rooms load failed', 'admin/rooms')
-        const data = await res.json()
-        if (alive) setServerRooms(Array.isArray(data.items) ? data.items : [])
-      } catch (error) { if (alive) setErr(error.message || 'تعذر تحميل غرف السيرفر') }
-    }
-    void loadRooms()
-    const timer = setInterval(loadRooms, 15000)
-    return () => { alive = false; clearInterval(timer) }
-  }, [isOwner])
-
-  useEffect(() => {
-    if (!isOwner) return
-    let alive = true
-    const loadHosts = async () => {
-      try {
-        const res = await sdkFetch('/api/admin/hosts', { headers: getHeaders() }, { route: 'admin/hosts' })
-        if (!res.ok) await throwFromResponse(res, 'Server host applications load failed', 'admin/hosts')
-        const data = await res.json()
-        if (alive) setServerHosts(Array.isArray(data.items) ? data.items : [])
-      } catch (error) { if (alive) setErr(error.message || 'تعذر تحميل طلبات المضيفين') }
-    }
-    void loadHosts()
-    const timer = setInterval(loadHosts, 15000)
-    return () => { alive = false; clearInterval(timer) }
-  }, [isOwner])
-
-  useEffect(() => {
-    if (!isOwner) return
-    let alive = true
-    const loadUsers = async () => {
-      try {
-        const res = await sdkFetch('/api/admin/users?limit=100&page=' + serverUsersPage, { headers: getHeaders() }, { route: 'admin/users' })
-        if (!res.ok) await throwFromResponse(res, 'Server users load failed', 'admin/users')
-        const data = await res.json()
-        if (alive) {
-          setServerUsers(Array.isArray(data.items) ? data.items : [])
-          setServerUsersPages(Math.max(1, Number(data.pages) || 1))
-        }
-      } catch (error) { if (alive) setErr(error.message || 'تعذر تحميل حسابات السيرفر') }
-    }
-    void loadUsers()
-    const timer = setInterval(loadUsers, 15000)
-    return () => { alive = false; clearInterval(timer) }
-  }, [isOwner, serverUsersPage])
-
-  useEffect(() => {
-    if (!isOwner) return () => {}
-    let alive = true
-    const load = async () => {
-      try {
-        const res = await sdkFetch('/api/admin/topups?status=pending', { headers: getHeaders() }, { route: 'admin/topups' })
-        if (!res.ok) await throwFromResponse(res, 'Top-up review list failed', 'admin/topups')
-        const data = await res.json()
-        if (alive) setServerTopups(Array.isArray(data.items) ? data.items : [])
-      } catch (error) { if (alive) setErr(error.message || 'تعذر تحميل طلبات الشحن') }
-    }
-    void load()
-    const timer = setInterval(load, 15000)
-    return () => { alive = false; clearInterval(timer) }
-  }, [isOwner])
-
-  async function reviewServerHost(host, decision) {
-    await act('host-' + host._id, async () => {
-      const res = await sdkFetch('/api/admin/hosts/' + encodeURIComponent(host._id) + '/review', {
-        method: 'POST', headers: getHeaders(),
-        body: JSON.stringify({ decision }),
-      }, { route: 'admin/hosts/review' })
-      if (!res.ok) await throwFromResponse(res, 'Host review failed', 'admin/hosts/review')
-      const data = await res.json()
-      setServerHosts(rows => rows.map(row => row._id === host._id ? { ...row, status: data.status, agencyId: data.agencyId || row.agencyId } : row))
-      setNotice(decision === 'approve' ? 'تم اعتماد المضيف على السيرفر' : decision === 'reject' ? 'تم رفض طلب المضيف' : decision === 'suspend' ? 'تم إيقاف المضيف' : 'تم إنهاء عمل المضيف')
-    })
-  }
-
-  async function reviewServerTopup(req, decision) {
-    await act('server-topup-' + req.id, async () => {
-      const res = await sdkFetch('/api/admin/topups/' + encodeURIComponent(req.id) + '/review', { method: 'POST', headers: getHeaders(), body: JSON.stringify({ decision }) }, { route: 'admin/topups/review' })
-      if (!res.ok) await throwFromResponse(res, 'Top-up review failed', 'admin/topups/review')
-      setServerTopups(current => current.filter(item => item.id !== req.id))
-      setNotice(decision === 'approved' ? 'تم اعتماد الشحن وإضافة العملات من السيرفر' : 'تم رفض طلب الشحن')
-    })
-  }
   useEffect(() => {
     if (!notice) return
     const t = setTimeout(() => setNotice(''), 3200)
@@ -294,181 +140,179 @@ export default function OwnerPanel() {
     }
   }
 
-  async function approveAgent(_req) {
-    setErr('اعتماد الوكلاء متوقف مؤقتاً حتى يكتمل ربط طلبات الوكالات بالسيرفر.')
+  async function approveTopup(req) {
+    await act('req-' + req.id, async () => {
+      await db.batch([
+        {
+          action: 'insertShared',
+          collection: 'wallet',
+          data: {
+            userId: req.userId,
+            amount: Number(req.coins) || 0,
+            kind: 'topup',
+            note:
+              'شحن ' +
+              (req.packageName || 'باقة') +
+              (req.payerNumber ? ' — من ' + req.payerNumber : ''),
+          },
+          groupId: APP_GROUP,
+          visibleTo: 'user:' + req.userId,
+        },
+        {
+          action: 'updateShared',
+          collection: 'requests',
+          id: req.id,
+          data: { status: 'approved', decidedAt: new Date().toISOString(), decidedBy: user.id },
+        },
+      ])
+      setNotice('تم قبول الطلب وإضافة العملات')
+    })
   }
 
-  async function rejectReq(_req) {
-    setErr('تعديل طلبات الوكالات متوقف مؤقتاً حتى تنتقل إدارتها إلى السيرفر.')
+  async function approveAgent(req) {
+    await act('req-' + req.id, async () => {
+      await db.batch([
+        {
+          action: 'updateShared',
+          collection: 'profiles',
+          id: 'u_' + req.userId,
+          data: { role: 'agent' },
+        },
+        {
+          action: 'updateShared',
+          collection: 'requests',
+          id: req.id,
+          data: { status: 'approved', decidedAt: new Date().toISOString(), decidedBy: user.id },
+        },
+      ])
+      setNotice('تمت ترقية المستخدم إلى وكيل')
+    })
+  }
+
+  async function rejectReq(req) {
+    await act('req-' + req.id, async () => {
+      await db.updateShared('requests', req.id, {
+        status: 'rejected',
+        decidedAt: new Date().toISOString(),
+        decidedBy: user.id,
+      })
+      setNotice('تم رفض الطلب')
+    })
   }
 
   async function setRole(profile, role) {
-    if (role === 'agent') {
-      setErr('ترقية الوكيل غير متاحة مؤقتاً حتى يكتمل ربط نظام الوكالات بالسيرفر.')
-      return
-    }
-    const linked = serverUsers.find(row => row.legacyUserId === String(profile.userId))
-    if (!linked) {
-      setErr('اربط الحساب القديم بحساب السيرفر أولاً قبل تغيير الصلاحية.')
-      return
-    }
     await act('role-' + profile.id, async () => {
-      const res = await sdkFetch('/api/admin/users/' + encodeURIComponent(linked.id) + '/role', {
-        method: 'PATCH', headers: getHeaders(),
-        body: JSON.stringify({ role, reason: 'تعديل من لوحة المالك بعد ربط الحساب' }),
-      }, { route: 'admin/users/role' })
-      if (!res.ok) await throwFromResponse(res, 'User role update failed', 'admin/users/role')
-      setServerUsers(rows => rows.map(row => row.id === linked.id ? { ...row, role } : row))
-      setNotice('تم تحديث صلاحية حساب السيرفر')
+      await db.updateShared('profiles', profile.id, { role })
+      setNotice(role === 'agent' ? 'تم تعيين وكيل' : 'تم إرجاع الحساب مستخدماً')
     })
   }
 
   async function toggleBan(profile) {
-    const linked = serverUsers.find(row => row.legacyUserId === String(profile.userId))
-    if (!linked) {
-      setErr('اربط الحساب القديم بحساب السيرفر أولاً قبل الحظر أو فك الحظر.')
-      return
-    }
-    // Use the current server state; legacy profile flags may be stale after an admin action.
-    const active = !linked.active
     await act('ban-' + profile.id, async () => {
-      const res = await sdkFetch('/api/admin/users/' + encodeURIComponent(linked.id) + '/status', {
-        method: 'PATCH', headers: getHeaders(),
-        body: JSON.stringify({ active, reason: 'تعديل الحالة من لوحة المالك بعد ربط الحساب' }),
-      }, { route: 'admin/users/status' })
-      if (!res.ok) await throwFromResponse(res, 'User status update failed', 'admin/users/status')
-      setServerUsers(rows => rows.map(row => row.id === linked.id ? { ...row, active } : row))
-      setNotice(active ? 'تم تفعيل حساب السيرفر' : 'تم إيقاف حساب السيرفر')
+      await db.updateShared('profiles', profile.id, { banned: !profile.banned })
+      setNotice(profile.banned ? 'تم فك الحظر' : 'تم حظر الحساب')
     })
   }
 
   async function setAgencyStatus(a, status) {
-    const decision = status === 'active' ? 'approve' : 'suspend'
-    await act('agency-' + a._id, async () => {
-      const res = await sdkFetch('/api/admin/agencies/' + encodeURIComponent(a._id) + '/review', {
-        method: 'POST', headers: getHeaders(),
-        body: JSON.stringify({ decision }),
-      }, { route: 'admin/agencies/review' })
-      if (!res.ok) await throwFromResponse(res, 'Agency review failed', 'admin/agencies/review')
-      const data = await res.json()
-      setServerAgencies(rows => rows.map(row => row._id === a._id ? { ...row, status: data.status } : row))
-      setNotice(status === 'active' ? 'تم تفعيل الوكالة على السيرفر' : 'تم إيقاف الوكالة على السيرفر')
+    await act('agency-' + a.id, async () => {
+      await db.updateShared('agencies', a.id, {
+        status,
+        decidedAt: new Date().toISOString(),
+        decidedBy: user.id,
+      })
+      setNotice(status === 'active' ? 'تم تفعيل الوكالة' : 'تم إيقاف الوكالة')
     })
   }
 
-  async function removeAgency(_a) {
-    setErr('الحذف النهائي غير متاح؛ استخدم إيقاف الوكالة لحفظ سجلها.')
+  async function removeAgency(a) {
+    await act('agency-' + a.id, async () => {
+      await db.deleteShared('agencies', a.id)
+      setNotice('تم حذف الوكالة')
+    })
   }
 
   // country may be changed once by the user — the owner unlocks another change
-  async function allowCountry(_p) {
-    setErr('تعديل قفل البلد متوقف مؤقتاً حتى يُضاف إلى API السيرفر.')
-  }
-
-  async function linkLegacyAccount(profile) {
-    const targetUserId = legacyTargets[profile.id]
-    const reason = String(legacyReasons[profile.id] || '').trim()
-    if (!targetUserId) { setErr('اختر حساب السيرفر المراد ربطه أولاً'); return }
-    if (reason.length < 8) { setErr('اكتب سبب مراجعة واضحاً لا يقل عن 8 أحرف'); return }
-    await act('link-' + profile.id, async () => {
-      const res = await sdkFetch('/api/admin/users/' + encodeURIComponent(targetUserId) + '/link-legacy', {
-        method: 'POST',
-        headers: getHeaders(),
-        body: JSON.stringify({ legacyUserId: String(profile.userId), reason }),
-      }, { route: 'admin/users/link-legacy' })
-      if (!res.ok) await throwFromResponse(res, 'Legacy account linking failed', 'admin/users/link-legacy')
-      const data = await res.json()
-      setServerUsers(rows => rows.map(row => row.id === targetUserId ? { ...row, legacyUserId: String(profile.userId) } : row))
-      setNotice('تم ربط الحساب القديم بالحساب المحدد على السيرفر')
-      setLegacyTargets(rows => ({ ...rows, [profile.id]: '' }))
-      setLegacyReasons(rows => ({ ...rows, [profile.id]: '' }))
+  async function allowCountry(p) {
+    await act('country-' + p.id, async () => {
+      await db.updateShared('profiles', p.id, { countryLocked: false })
+      setNotice('تم السماح للمستخدم بتغيير البلد مرة أخرى')
     })
   }
 
   async function grantCoins() {
     const amount = parseInt(grantAmount, 10)
-    if (!amount || amount < 1 || !form?.userId) return
+    if (!amount || !form) return
     await act('grant', async () => {
-      const res = await sdkFetch('/api/wallet/adjust', {
-        method: 'POST',
-        headers: getHeaders(),
-        body: JSON.stringify({
-          userId: String(form.userId),
+      await db.insertShared(
+        'wallet',
+        {
+          userId: form.userId,
           amount,
-          reason: 'منحة من الإدارة',
-          idempotencyKey: 'owner-grant:' + crypto.randomUUID(),
-        }),
-      }, { route: 'wallet/adjust' })
-      if (!res.ok) await throwFromResponse(res, 'Wallet grant failed', 'wallet/adjust')
-      setNotice('تم منح العملات وإضافتها إلى سجل المحفظة من السيرفر')
+          kind: 'grant',
+          note: 'منحة من الإدارة',
+        },
+        undefined,
+        { groupId: APP_GROUP, visibleTo: 'user:' + form.userId }
+      )
+      setNotice('تم منح العملات')
       setForm(null)
       setGrantAmount('')
     })
   }
 
-  async function toggleRoom(_room) {
-    setErr('التحكم بحالة الغرف من لوحة المالك متوقف مؤقتاً حتى يُربط بالكامل بالسيرفر.')
+  async function toggleRoom(room) {
+    await act('room-' + room.id, async () => {
+      await db.updateShared('rooms', room.id, { isActive: room.isActive === false })
+      setNotice(room.isActive === false ? 'تم فتح الغرفة' : 'تم إغلاق الغرفة')
+    })
   }
 
-  async function removeRoom(_room) {
-    setErr('حذف الغرف من لوحة المالك متوقف مؤقتاً حتى يُربط بالكامل بالسيرفر.')
+  async function removeRoom(room) {
+    await act('room-' + room.id, async () => {
+      await db.deleteShared('rooms', room.id)
+      setNotice('تم حذف الغرفة')
+    })
   }
 
   async function saveGift(g) {
     await act('gift-' + g.id, async () => {
-      const res = await sdkFetch('/api/admin/gifts/' + encodeURIComponent(g.id), {
-        method: 'PATCH', headers: getHeaders(),
-        body: JSON.stringify({
-          name: edit[g.id + '-name'] ?? g.name,
-          emoji: edit[g.id + '-emoji'] ?? g.emoji,
-          price: Number(edit[g.id + '-price'] ?? g.price),
-        }),
-      }, { route: 'admin/gifts/update' })
-      if (!res.ok) await throwFromResponse(res, 'Gift update failed', 'admin/gifts/update')
-      const data = await res.json()
-      setGifts(rows => rows.map(row => row.id === g.id ? data.gift : row))
-      setNotice('تم تحديث الهدية على السيرفر')
+      await db.updateShared('gifts', g.id, {
+        name: edit[g.id + '-name'] ?? g.name,
+        emoji: edit[g.id + '-emoji'] ?? g.emoji,
+        price: Number(edit[g.id + '-price'] ?? g.price) || 0,
+      })
+      setNotice('تم تحديث الهدية')
     })
   }
 
   async function toggleGift(g) {
     await act('gift-' + g.id, async () => {
-      const res = await sdkFetch('/api/admin/gifts/' + encodeURIComponent(g.id), {
-        method: 'PATCH', headers: getHeaders(),
-        body: JSON.stringify({ active: g.active === false }),
-      }, { route: 'admin/gifts/toggle' })
-      if (!res.ok) await throwFromResponse(res, 'Gift status update failed', 'admin/gifts/toggle')
-      const data = await res.json()
-      setGifts(rows => rows.map(row => row.id === g.id ? data.gift : row))
-      setNotice(g.active === false ? 'تم تشغيل الهدية' : 'تم إيقاف الهدية')
+      await db.updateShared('gifts', g.id, { active: g.active === false })
     })
   }
 
   async function removeGift(g) {
     await act('gift-' + g.id, async () => {
-      const res = await sdkFetch('/api/admin/gifts/' + encodeURIComponent(g.id), {
-        method: 'DELETE', headers: getHeaders(),
-      }, { route: 'admin/gifts/delete' })
-      if (!res.ok) await throwFromResponse(res, 'Gift delete failed', 'admin/gifts/delete')
-      setGifts(rows => rows.map(row => row.id === g.id ? { ...row, active: false } : row))
-      setNotice('تم إيقاف الهدية وحفظ سجلها')
+      await db.deleteShared('gifts', g.id)
+      setNotice('تم حذف الهدية')
     })
   }
 
   async function addGift() {
-    if (!newGift.name.trim()) { setErr('اكتب اسم الهدية'); return }
-    const price = Number(newGift.price)
-    if (!Number.isSafeInteger(price) || price < 1) { setErr('سعر الهدية يجب أن يكون رقمًا صحيحًا أكبر من صفر'); return }
+    if (!newGift.name.trim()) {
+      setErr('اكتب اسم الهدية')
+      return
+    }
     await act('add-gift', async () => {
-      const res = await sdkFetch('/api/admin/gifts', {
-        method: 'POST', headers: getHeaders(),
-        body: JSON.stringify({ name: newGift.name.trim(), emoji: newGift.emoji || '🎁', price, active: true }),
-      }, { route: 'admin/gifts/create' })
-      if (!res.ok) await throwFromResponse(res, 'Gift creation failed', 'admin/gifts/create')
-      const data = await res.json()
-      setGifts(rows => [...rows, data.gift])
+      await db.insertShared('gifts', {
+        name: newGift.name.trim(),
+        emoji: newGift.emoji || '🎁',
+        price: Number(newGift.price) || 10,
+        active: true,
+      })
       setNewGift({ name: '', emoji: '🎁', price: '20' })
-      setNotice('تمت إضافة الهدية على السيرفر')
+      setNotice('تمت إضافة الهدية')
     })
   }
 
@@ -476,82 +320,68 @@ export default function OwnerPanel() {
   async function addPackage() {
     const coins = parseInt(newPkg.coins, 10)
     const price = parseInt(newPkg.price, 10)
-    const bonus = parseInt(newPkg.bonus, 10) || 0
-    if (!Number.isSafeInteger(coins) || coins < 1 || !Number.isSafeInteger(price) || price < 1 || bonus < 0) {
-      setErr('اكتب عدد العملات والسعر بشكل صحيح')
+    if (!coins || !price) {
+      setErr('اكتب عدد العملات والسعر')
       return
     }
     await act('add-pkg', async () => {
-      const res = await sdkFetch('/api/admin/packages', {
-        method: 'POST', headers: getHeaders(),
-        body: JSON.stringify({
-          name: newPkg.name.trim() || `${coins} عملة`, coins, price, bonus,
-          sortOrder: packages.length + 1, active: true,
-        }),
-      }, { route: 'data/packages/create' })
-      if (!res.ok) await throwFromResponse(res, 'Package create failed', 'admin/packages/create')
-      const data = await res.json()
-      setPackages(rows => [...rows, data.item])
+      await db.insertShared(
+        'packages',
+        {
+          name: newPkg.name.trim() || `${coins} عملة`,
+          coins,
+          price,
+          bonus: parseInt(newPkg.bonus, 10) || 0,
+          sortOrder: packages.length + 1,
+          active: true,
+        },
+        undefined,
+        { groupId: APP_GROUP, visibleTo: 'public' }
+      )
       setNewPkg({ name: '', coins: '', price: '', bonus: '' })
-      setNotice('تمت إضافة باقة الشحن على السيرفر')
+      setNotice('تمت إضافة باقة الشحن')
     })
   }
 
   async function savePackage(p) {
     await act('pkg-' + p.id, async () => {
-      const patch = {
+      await db.updateShared('packages', p.id, {
         name: edit[p.id + '-pname'] ?? p.name,
-        coins: Number(edit[p.id + '-coins'] ?? p.coins),
-        price: Number(edit[p.id + '-price'] ?? p.price),
-      }
-      const res = await sdkFetch('/api/admin/packages/' + encodeURIComponent(p.id), {
-        method: 'PATCH', headers: getHeaders(), body: JSON.stringify(patch),
-      }, { route: 'admin/packages/update' })
-      if (!res.ok) await throwFromResponse(res, 'Package update failed', 'admin/packages/update')
-      const data = await res.json()
-      setPackages(rows => rows.map(item => item.id === p.id ? data.item : item))
-      setNotice('تم حفظ الباقة على السيرفر')
+        coins: Number(edit[p.id + '-coins'] ?? p.coins) || 0,
+        price: Number(edit[p.id + '-price'] ?? p.price) || 0,
+      })
+      setNotice('تم حفظ الباقة')
     })
   }
 
   async function togglePackage(p) {
     await act('pkg-' + p.id, async () => {
-      const res = await sdkFetch('/api/admin/packages/' + encodeURIComponent(p.id), {
-        method: 'PATCH', headers: getHeaders(), body: JSON.stringify({ active: p.active === false }),
-      }, { route: 'admin/packages/toggle' })
-      if (!res.ok) await throwFromResponse(res, 'Package status update failed', 'admin/packages/toggle')
-      const data = await res.json()
-      setPackages(rows => rows.map(item => item.id === p.id ? data.item : item))
+      await db.updateShared('packages', p.id, { active: p.active === false })
       setNotice(p.active === false ? 'تم تشغيل الباقة' : 'تم إيقاف الباقة')
     })
   }
 
   async function removePackage(p) {
     await act('pkg-' + p.id, async () => {
-      const res = await sdkFetch('/api/admin/packages/' + encodeURIComponent(p.id), {
-        method: 'DELETE', headers: getHeaders(),
-      }, { route: 'admin/packages/delete' })
-      if (!res.ok) await throwFromResponse(res, 'Package delete failed', 'admin/packages/delete')
-      setPackages(rows => rows.map(item => item.id === p.id ? { ...item, active: false } : item))
-      setNotice('تم إيقاف الباقة وحفظ سجلها')
+      await db.deleteShared('packages', p.id)
+      setNotice('تم حذف الباقة')
     })
   }
 
   async function saveSettings(patch) {
     await act('settings', async () => {
-      const res = await sdkFetch('/api/admin/settings', {
-        method: 'PUT',
-        headers: getHeaders(),
-        body: JSON.stringify(patch),
-      }, { route: 'admin/settings' })
-      if (!res.ok) await throwFromResponse(res, 'Settings save failed', 'admin/settings')
-      setEdit({})
-      setNotice('تم حفظ الإعدادات على سيرفر سهرة')
+      await db.upsertShared(
+        'settings',
+        { ...patch },
+        'main',
+        { groupId: APP_GROUP, visibleTo: 'public' }
+      )
+      setNotice('تم حفظ الإعدادات')
     })
   }
 
-  const pending = serverTopups.length + serverHosts.filter(host => host.status === 'pending').length
-  const agents = serverHosts.filter(host => host.status === 'active')
+  const pending = requests.filter((r) => r.status === 'pending')
+  const agents = profiles.filter((p) => p.role === 'agent')
 
   return (
     <div className="flex-1 min-h-0 overflow-y-auto px-4 md:px-8 pt-[calc(env(safe-area-inset-top,0px)+0.9rem)] pb-28 md:pb-10">
@@ -608,8 +438,8 @@ export default function OwnerPanel() {
         {tab === 'overview' && (
           <div className="space-y-4">
             <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
-              <Stat icon={Users} label="مستخدم" value={fmt(stats.users)} tone="violet" />
-              <Stat icon={Radio} label="غرفة" value={fmt(stats.rooms)} tone="emerald" />
+              <Stat icon={Users} label="مستخدم" value={fmt(profiles.length)} tone="violet" />
+              <Stat icon={Radio} label="غرفة" value={fmt(rooms.length)} tone="emerald" />
               <Stat icon={MessageCircle} label="رسالة" value={fmt(stats.messages)} tone="rose" />
               <Stat icon={Coins} label="عملات متداولة" value={fmt(stats.coins)} tone="amber" />
             </div>
@@ -620,7 +450,7 @@ export default function OwnerPanel() {
                   <BadgeCheck size={15} className="text-violet-300" /> الوكلاء ({fmt(agents.length)})
                 </p>
                 {agents.length === 0 ? (
-                  <p className="text-xs text-white/[0.35]">لا يوجد مضيفون معتمدون على السيرفر بعد.</p>
+                  <p className="text-xs text-white/[0.35]">لا وكلاء بعد — رقّ حساباً من تبويب المستخدمون أو وافق على طلب وكيل.</p>
                 ) : (
                   <div className="space-y-1.5">
                     {agents.slice(0, 6).map((a) => (
@@ -629,7 +459,7 @@ export default function OwnerPanel() {
                           {(a.name || 'و').slice(0, 1)}
                         </span>
                         <span className="truncate flex-1">{a.name || 'وكيل'}</span>
-                        <span className="text-amber-200">{a.publicId || 'مضيف'}</span>
+                        <span className="text-amber-200">{fmt(coinsByUser[a.userId] || 0)}</span>
                       </div>
                     ))}
                   </div>
@@ -640,12 +470,20 @@ export default function OwnerPanel() {
                 <p className="text-sm font-semibold mb-3 flex items-center gap-2">
                   <Inbox size={15} className="text-amber-300" /> طلبات معلّقة ({fmt(pending.length)})
                 </p>
-                {pending === 0 ? (
-                  <p className="text-xs text-white/[0.35]">لا طلبات جديدة على السيرفر.</p>
+                {pending.length === 0 ? (
+                  <p className="text-xs text-white/[0.35]">لا طلبات جديدة.</p>
                 ) : (
                   <div className="space-y-1.5">
-                    <p className="text-xs text-white/60">{fmt(serverTopups.length)} طلب شحن و{fmt(serverHosts.filter(host => host.status === 'pending').length)} طلب مضيف معلّق.</p>
-                    <button onClick={() => setTab('requests')} className="text-amber-200 text-[11px]">عرض الطلبات</button>
+                    {pending.slice(0, 5).map((r) => (
+                      <div key={r.id} className="flex items-center gap-2 text-xs">
+                        <span className="flex-1 truncate">
+                          {r.type === 'topup' ? 'شحن' : 'وكيل'} · {r.userName || 'مستخدم'}
+                        </span>
+                        <button onClick={() => setTab('requests')} className="text-amber-200 text-[11px]">
+                          عرض
+                        </button>
+                      </div>
+                    ))}
                   </div>
                 )}
               </div>
@@ -655,52 +493,41 @@ export default function OwnerPanel() {
 
         {tab === 'rooms' && (
           <div className="space-y-2">
-            <p className="text-[11px] text-white/40">قائمة الغرف الفعلية من السيرفر. العرض حاليًا للمتابعة فقط؛ إغلاق الغرفة يحتاج تنسيقًا آمنًا مع جلسة الصوت.</p>
-            {serverRooms.length === 0 && <p className="text-center text-xs text-white/30 py-8">لا توجد غرف على السيرفر</p>}
-            {serverRooms.map(room => (
-              <div key={room.id} className="rounded-2xl glass px-3.5 py-3 flex items-center gap-3">
-                <span className="text-xl">{room.emoji || '🎙️'}</span>
+            {rooms.length === 0 && (
+              <p className="text-center text-xs text-white/30 py-8">لا غرف بعد</p>
+            )}
+            {rooms.map((r) => (
+              <div key={r.id} className="rounded-2xl glass px-3.5 py-3 flex items-center gap-3">
+                <span className="text-xl">{r.emoji || '🎙️'}</span>
                 <div className="flex-1 min-w-0">
-                  <p className="text-sm font-semibold truncate">{room.name}</p>
-                  <p className="text-[10px] text-white/[0.45] truncate">{room.ownerName || 'مالك غير معروف'} {room.ownerEmail ? '· ' + room.ownerEmail : ''}</p>
+                  <p className="text-sm font-semibold truncate">{r.name}</p>
+                  <p className="text-[10px] text-white/[0.35] truncate">
+                    {r.hostName || 'الإدارة'} · {r.isActive === false ? 'مغلقة' : 'مفتوحة'}
+                  </p>
                 </div>
-                <span className={`text-[10px] rounded-full px-2 py-1 ${room.isActive ? 'bg-emerald-500/15 text-emerald-200' : 'bg-white/10 text-white/50'}`}>{room.isActive ? 'مفتوحة' : 'مغلقة'}</span>
+                <button
+                  onClick={() => toggleRoom(r)}
+                  disabled={busy === 'room-' + r.id}
+                  className="press w-9 h-9 rounded-full bg-white/[0.08] grid place-items-center"
+                  aria-label="فتح/إغلاق"
+                >
+                  {r.isActive === false ? <Lock size={14} /> : <Unlock size={14} />}
+                </button>
+                <button
+                  onClick={() => removeRoom(r)}
+                  disabled={busy === 'room-' + r.id}
+                  className="press w-9 h-9 rounded-full bg-rose-500/[0.15] text-rose-300 grid place-items-center"
+                  aria-label="حذف"
+                >
+                  <Trash2 size={14} />
+                </button>
               </div>
             ))}
           </div>
         )}
 
         {tab === 'users' && (
-          <div className="space-y-3">
-            <section className="rounded-2xl glass p-3">
-              <div className="flex items-center justify-between gap-2 mb-2">
-                <div>
-                  <p className="text-sm font-semibold">حسابات السيرفر</p>
-                  <p className="text-[10px] text-white/40">المصدر الأساسي للمستخدمين الجدد والحالة والصلاحيات.</p>
-                </div>
-                <span className="text-[10px] text-violet-200">صفحة {serverUsersPage} / {serverUsersPages}</span>
-              </div>
-              {serverUsers.length === 0 ? <p className="text-xs text-white/35 py-3 text-center">لا توجد حسابات في هذه الصفحة</p> : (
-                <div className="space-y-1.5">
-                  {serverUsers.map(row => (
-                    <div key={row.id} className="rounded-xl bg-white/[0.04] px-3 py-2 flex items-center gap-2">
-                      <span className="w-8 h-8 rounded-full bg-violet-500/20 grid place-items-center text-xs">{(row.displayName || row.email || 'م').slice(0,1)}</span>
-                      <div className="min-w-0 flex-1">
-                        <p className="text-xs font-semibold truncate">{row.displayName || 'مستخدم'}</p>
-                        <p className="text-[10px] text-white/40 truncate" dir="ltr">{row.email || row.id}</p>
-                      </div>
-                      <span className={`text-[10px] ${row.active ? 'text-emerald-200' : 'text-rose-200'}`}>{row.active ? 'نشط' : 'موقوف'}</span>
-                      <span className="text-[10px] text-amber-200">{row.role === 'owner' ? 'مالك' : row.role === 'admin' ? 'مشرف' : 'مستخدم'}</span>
-                    </div>
-                  ))}
-                </div>
-              )}
-              <div className="flex gap-2 mt-3">
-                <button disabled={serverUsersPage <= 1} onClick={() => setServerUsersPage(p => Math.max(1, p - 1))} className="flex-1 rounded-xl bg-white/[0.06] py-2 text-xs disabled:opacity-30">السابق</button>
-                <button disabled={serverUsersPage >= serverUsersPages} onClick={() => setServerUsersPage(p => Math.min(serverUsersPages, p + 1))} className="flex-1 rounded-xl bg-white/[0.06] py-2 text-xs disabled:opacity-30">التالي</button>
-              </div>
-            </section>
-            <p className="text-[10px] text-white/40">سجلات الحسابات القديمة — للربط والمراجعة فقط</p>
+          <div className="space-y-2">
             {profiles.length === 0 && (
               <p className="text-center text-xs text-white/30 py-8">لا مستخدمين بعد</p>
             )}
@@ -719,78 +546,44 @@ export default function OwnerPanel() {
                       {p.role === 'agent' ? 'وكيل' : 'مستخدم'} · {fmt(coinsByUser[p.userId] || 0)} عملة
                     </p>
                   </div>
-                  {serverUsers.some(row => row.legacyUserId === String(p.userId)) && (
+                  <button
+                    onClick={() => {
+                      setForm({ userId: p.userId, name: p.name })
+                      setGrantAmount('')
+                    }}
+                    className="press px-2.5 py-1.5 rounded-xl bg-amber-400/[0.15] text-amber-200 text-[11px] font-bold flex items-center gap-1"
+                  >
+                    <Plus size={12} /> عملات
+                  </button>
+                </div>
+                <div className="flex gap-1.5 mt-2.5">
+                  {p.role === 'agent' ? (
                     <button
-                      onClick={() => {
-                        const linked = serverUsers.find(row => row.legacyUserId === String(p.userId))
-                        setForm({ userId: linked.id, name: p.name })
-                        setGrantAmount('')
-                      }}
-                      className="press px-2.5 py-1.5 rounded-xl bg-amber-400/[0.15] text-amber-200 text-[11px] font-bold flex items-center gap-1"
+                      onClick={() => setRole(p, 'user')}
+                      disabled={busy === 'role-' + p.id}
+                      className="flex-1 rounded-xl bg-white/[0.06] py-1.5 text-[11px] hover:bg-white/[0.12]"
                     >
-                      <Plus size={12} /> عملات
+                      إرجاع مستخدم
+                    </button>
+                  ) : (
+                    <button
+                      onClick={() => setRole(p, 'agent')}
+                      disabled={busy === 'role-' + p.id}
+                      className="flex-1 rounded-xl bg-violet-500/20 py-1.5 text-[11px] text-violet-100 hover:bg-violet-500/30"
+                    >
+                      ترقية إلى وكيل
                     </button>
                   )}
+                  <button
+                    onClick={() => toggleBan(p)}
+                    disabled={busy === 'ban-' + p.id}
+                    className={`flex-1 rounded-xl py-1.5 text-[11px] flex items-center justify-center gap-1 ${
+                      p.banned ? 'bg-emerald-500/[0.15] text-emerald-200' : 'bg-rose-500/[0.15] text-rose-200'
+                    }`}
+                  >
+                    <Ban size={11} /> {p.banned ? 'فك الحظر' : 'حظر'}
+                  </button>
                 </div>
-                {(() => {
-                  const linkedUser = serverUsers.find(row => row.legacyUserId === String(p.userId))
-                  const candidates = serverUsers.filter(row => !row.legacyUserId)
-                  return (
-                    <div className="mt-2 rounded-xl border border-white/10 bg-white/[0.03] p-2.5">
-                      <p className="text-[10px] text-white/45 mb-1.5">ربط الحساب القديم بحساب السيرفر</p>
-                      {linkedUser ? (
-                        <p className="text-[11px] text-emerald-200">مرتبط بالفعل · {linkedUser.displayName || linkedUser.email || linkedUser.id}</p>
-                      ) : (
-                        <div className="space-y-2">
-                          <select value={legacyTargets[p.id] || ''} onChange={e => setLegacyTargets(rows => ({ ...rows, [p.id]: e.target.value }))} className="w-full rounded-lg bg-black/30 border border-white/10 px-2 py-2 text-xs text-white">
-                            <option value="">اختر حساب السيرفر يدوياً</option>
-                            {candidates.map(row => <option key={row.id} value={row.id}>{row.displayName || row.email || row.id}</option>)}
-                          </select>
-                          <input value={legacyReasons[p.id] || ''} onChange={e => setLegacyReasons(rows => ({ ...rows, [p.id]: e.target.value }))} placeholder="سبب مطابقة الحساب ومراجعة الملكية" className="w-full rounded-lg bg-black/30 border border-white/10 px-2 py-2 text-xs text-white" />
-                          <button onClick={() => linkLegacyAccount(p)} disabled={busy === 'link-' + p.id || !legacyTargets[p.id]} className="w-full rounded-lg bg-emerald-500/15 text-emerald-200 py-2 text-[11px] font-bold disabled:opacity-40">
-                            {busy === 'link-' + p.id ? 'جارٍ الربط...' : 'تأكيد الربط اليدوي'}
-                          </button>
-                          <p className="text-[9px] text-white/30">لا يتم اختيار الحساب تلقائياً بالاسم، ولا تنتقل العملات أثناء الربط.</p>
-                        </div>
-                      )}
-                    </div>
-                  )
-                })()}
-                {(() => {
-                  const linked = serverUsers.find(row => row.legacyUserId === String(p.userId))
-                  return (
-                    <div className="mt-2.5 space-y-1.5">
-                      <div className="flex items-center gap-2 text-[10px] text-white/45">
-                        <span>حالة السيرفر:</span>
-                        <span className={linked?.active ? 'text-emerald-200' : linked ? 'text-rose-200' : 'text-amber-200'}>
-                          {linked ? (linked.active ? 'نشط' : 'موقوف') : 'الحساب غير مربوط'}
-                        </span>
-                        {linked && <span className="ms-auto">{linked.role === 'owner' ? 'مالك' : linked.role === 'admin' ? 'مشرف' : 'مستخدم'}</span>}
-                      </div>
-                      <div className="flex gap-1.5">
-                        {p.role === 'agent' && linked && (
-                          <button
-                            onClick={() => setRole(p, 'user')}
-                            disabled={busy === 'role-' + p.id}
-                            className="flex-1 rounded-xl bg-white/[0.06] py-1.5 text-[11px] disabled:opacity-40"
-                          >
-                            إرجاع مستخدم
-                          </button>
-                        )}
-                        <button
-                          onClick={() => toggleBan(p)}
-                          disabled={!linked || busy === 'ban-' + p.id}
-                          className={`flex-1 rounded-xl py-1.5 text-[11px] flex items-center justify-center gap-1 disabled:opacity-40 ${
-                            linked?.active === false ? 'bg-emerald-500/[0.15] text-emerald-200' : 'bg-rose-500/[0.15] text-rose-200'
-                          }`}
-                        >
-                          <Ban size={11} /> {linked ? (linked.active ? 'حظر' : 'فك الحظر') : 'اربط الحساب أولاً'}
-                        </button>
-                      </div>
-                      <p className="text-[9px] text-white/30">ترقية الوكيل تُدار من نظام المضيفين والوكالات، وليست صلاحية حساب عادية.</p>
-                    </div>
-                  )
-                })()}
                 <div className="flex items-center gap-2 mt-2 text-[10px] text-white/40">
                   <Globe2 size={11} className="text-emerald-300 shrink-0" />
                   <span className="flex-1 truncate">
@@ -814,43 +607,94 @@ export default function OwnerPanel() {
         )}
 
         {tab === 'requests' && (
-          <div className="space-y-4">
-            <section className="space-y-2">
-              <h2 className="font-display text-base flex items-center gap-2"><Radio size={16} className="text-violet-300" /> طلبات المضيفين على السيرفر</h2>
-              {serverHosts.length === 0 && <p className="text-center text-xs text-white/30 py-4">لا توجد طلبات مضيفين</p>}
-              {serverHosts.map(host => (
-                <div key={host._id} className="rounded-2xl glass px-3.5 py-3">
-                  <div className="flex items-center gap-2">
-                    <span className="text-sm font-semibold">{host.displayName || 'مضيف'}</span>
-                    <span className="ms-auto text-[10px] text-white/40">{host.publicId}</span>
-                  </div>
-                  <p className="text-[11px] text-white/50 mt-1">{host.contact || 'بدون وسيلة تواصل'} · {host.requestedMode === 'agency' ? 'تابع لوكالة' : 'مستقل'}</p>
-                  <p className="text-[10px] text-white/40 mt-1">الحالة: {host.status}</p>
-                  {host.status === 'pending' && <div className="flex gap-2 mt-2">
-                    <button onClick={() => reviewServerHost(host, 'approve')} disabled={busy === 'host-' + host._id} className="flex-1 rounded-xl bg-emerald-500/20 text-emerald-200 py-2 text-xs">اعتماد</button>
-                    <button onClick={() => reviewServerHost(host, 'reject')} disabled={busy === 'host-' + host._id} className="flex-1 rounded-xl bg-rose-500/[0.15] text-rose-200 py-2 text-xs">رفض</button>
-                  </div>}
-                  {host.status === 'active' && <button onClick={() => reviewServerHost(host, 'suspend')} disabled={busy === 'host-' + host._id} className="w-full mt-2 rounded-xl bg-amber-400/[0.15] text-amber-200 py-2 text-xs">إيقاف المضيف</button>}
-                  {host.status === 'suspended' && <button onClick={() => reviewServerHost(host, 'deactivate')} disabled={busy === 'host-' + host._id} className="w-full mt-2 rounded-xl bg-rose-500/[0.15] text-rose-200 py-2 text-xs">إنهاء عمل المضيف</button>}
+          <div className="space-y-2">
+            {requests.length === 0 && (
+              <p className="text-center text-xs text-white/30 py-8">لا طلبات</p>
+            )}
+            {requests.map((r) => (
+              <div key={r.id} className="rounded-2xl glass px-3.5 py-3">
+                <div className="flex items-center gap-2 mb-1">
+                  <span className="text-[10px] rounded-full bg-white/[0.08] px-2 py-0.5">
+                    {r.type === 'topup' ? 'شحن عملات' : 'طلب وكيل'}
+                  </span>
+                  <span className="text-[10px] text-white/30">{timeAgo(r.createdAt)}</span>
+                  <span
+                    className={`ms-auto text-[10px] rounded-full px-2 py-0.5 ${
+                      r.status === 'approved'
+                        ? 'bg-emerald-500/[0.15] text-emerald-200'
+                        : r.status === 'rejected'
+                        ? 'bg-rose-500/[0.15] text-rose-200'
+                        : 'bg-amber-400/[0.15] text-amber-200'
+                    }`}
+                  >
+                    {r.status === 'approved' ? 'مقبول' : r.status === 'rejected' ? 'مرفوض' : 'معلّق'}
+                  </span>
                 </div>
-              ))}
-            </section>
-            <section className="space-y-2">
-              <h2 className="font-display text-base flex items-center gap-2"><Coins size={16} className="text-amber-300" /> طلبات الشحن على السيرفر</h2>
-              {serverTopups.length === 0 && <p className="text-center text-xs text-white/30 py-5">لا توجد طلبات شحن معلّقة</p>}
-              {serverTopups.map((r) => (
-                <div key={r.id} className="rounded-2xl glass px-3.5 py-3">
-                  <div className="flex items-center gap-2"><span className="text-sm font-bold">{r.packageName || 'باقة شحن'}</span><span className="ms-auto text-[10px] text-white/35">{timeAgo(r.createdAt)}</span></div>
-                  <div className="text-xs text-white/60 mt-1">{fmt(r.coins)} عملة · السعر {fmt(r.price)}</div>
-                  <div className="text-[11px] text-white/40 mt-1">رقم التحويل: <span dir="ltr">{r.payerNumber}</span></div>
-                  <div className="flex gap-2 mt-3">
-                    <button onClick={() => reviewServerTopup(r, 'approved')} disabled={busy === 'server-topup-' + r.id} className="flex-1 rounded-xl bg-emerald-500/20 text-emerald-200 py-2 text-xs flex items-center justify-center gap-1">{busy === 'server-topup-' + r.id ? <Loader2 size={12} className="animate-spin" /> : <Check size={13} />} قبول وإضافة العملات</button>
-                    <button onClick={() => reviewServerTopup(r, 'rejected')} disabled={busy === 'server-topup-' + r.id} className="rounded-xl bg-rose-500/[0.15] text-rose-200 px-4 py-2 text-xs">رفض</button>
+                <p className="text-sm">
+                  {r.userName || 'مستخدم'}
+                  {r.type === 'topup' && (
+                    <span className="text-white/50">
+                      {' '}
+                      · {fmt(r.coins)} عملة ({fmt(r.price)} ر.س)
+                    </span>
+                  )}
+                </p>
+                {r.type === 'topup' && (r.payerNumber || r.receiptUrl) && (
+                  <div className="mt-2 rounded-xl bg-white/[0.04] border border-white/10 p-2.5 space-y-2">
+                    {r.payerNumber && (
+                      <p className="text-[11px] text-white/60 flex items-center gap-1.5">
+                        <WalletIcon size={12} className="text-amber-300" />
+                        حوّل من الرقم:{' '}
+                        <span dir="ltr" className="text-white font-bold tracking-wide">
+                          {r.payerNumber}
+                        </span>
+                      </p>
+                    )}
+                    {r.receiptUrl ? (
+                      <a
+                        href={r.receiptUrl}
+                        target="_blank"
+                        rel="noreferrer"
+                        className="inline-flex items-center gap-2 rounded-xl bg-violet-500/[0.15] px-2 py-1.5 text-[11px] text-violet-100"
+                      >
+                        <img
+                          src={r.receiptUrl}
+                          alt="إيصال التحويل"
+                          className="w-9 h-9 rounded-lg object-cover bg-white/10"
+                          onError={(e) => {
+                            e.currentTarget.style.display = 'none'
+                          }}
+                        />
+                        <span className="flex items-center gap-1">
+                          <ImageIcon size={11} /> عرض الإيصال
+                        </span>
+                      </a>
+                    ) : (
+                      <p className="text-[10px] text-white/30">لا يوجد إيصال مُرفق</p>
+                    )}
                   </div>
-                </div>
-              ))}
-            </section>
-
+                )}
+                {r.status === 'pending' && (
+                  <div className="flex gap-1.5 mt-2.5">
+                    <button
+                      onClick={() => (r.type === 'topup' ? approveTopup(r) : approveAgent(r))}
+                      disabled={busy === 'req-' + r.id}
+                      className="flex-1 rounded-xl bg-emerald-500/20 text-emerald-200 py-1.5 text-[11px] flex items-center justify-center gap-1"
+                    >
+                      {busy === 'req-' + r.id ? <Loader2 size={12} className="animate-spin" /> : <Check size={12} />}
+                      قبول
+                    </button>
+                    <button
+                      onClick={() => rejectReq(r)}
+                      disabled={busy === 'req-' + r.id}
+                      className="flex-1 rounded-xl bg-rose-500/[0.15] text-rose-200 py-1.5 text-[11px] flex items-center justify-center gap-1"
+                    >
+                      <X size={12} /> رفض
+                    </button>
+                  </div>
+                )}
+              </div>
+            ))}
           </div>
         )}
 
@@ -858,7 +702,7 @@ export default function OwnerPanel() {
           <div className="space-y-3">
             <div className="rounded-3xl glass p-4">
               <p className="text-sm font-semibold mb-1 flex items-center gap-2">
-                <Building2 size={15} className="text-amber-300" /> الوكالات ({fmt(serverAgencies.length)})
+                <Building2 size={15} className="text-amber-300" /> الوكالات ({fmt(agencies.length)})
               </p>
               <p className="text-[11px] text-white/40 leading-relaxed">
                 طلبات إنشاء الوكالات تصل هنا. الوكالة المفعّلة يستطيع صاحبها تعديل بياناتها، والبيانات لا تظهر لباقي
@@ -866,16 +710,16 @@ export default function OwnerPanel() {
               </p>
             </div>
 
-            {serverAgencies.length === 0 && (
+            {agencies.length === 0 && (
               <p className="text-center text-xs text-white/30 py-8">لا وكالات بعد</p>
             )}
 
-            {serverAgencies.map((a) => (
-              <div key={a._id} className="rounded-2xl glass px-3.5 py-3">
+            {agencies.map((a) => (
+              <div key={a.id} className="rounded-2xl glass px-3.5 py-3">
                 <div className="flex items-center gap-2 mb-1 flex-wrap">
                   <span className="text-sm font-semibold">{a.name || 'وكالة'}</span>
                   <span className="text-[10px] rounded-full bg-white/[0.08] px-2 py-0.5" dir="ltr">
-                    {a.publicId || '—'}
+                    {a.code || '—'}
                   </span>
                   <span
                     className={`ms-auto text-[10px] rounded-full px-2 py-0.5 ${
@@ -890,19 +734,20 @@ export default function OwnerPanel() {
                   </span>
                 </div>
                 <p className="text-[11px] text-white/50">
-                  صاحبها: {serverUsers.find(row => row.id === String(a.ownerId))?.displayName || serverUsers.find(row => row.id === String(a.ownerId))?.email || 'حساب غير ظاهر في القائمة الحالية'}
-                  {a.contact ? ' · ' + a.contact : ''}
+                  صاحبها: {a.ownerName || 'وكيل'}
+                  {a.city ? ` · ${a.city}` : ''}
+                  {a.contactPhone ? ` · ${a.contactPhone}` : ''}
                 </p>
-                
+                {a.about && <p className="text-[11px] text-white/35 mt-1 leading-relaxed">{a.about}</p>}
 
                 <div className="flex gap-1.5 mt-2.5">
                   {a.status !== 'active' && (
                     <button
                       onClick={() => setAgencyStatus(a, 'active')}
-                      disabled={busy === 'agency-' + a._id}
+                      disabled={busy === 'agency-' + a.id}
                       className="flex-1 rounded-xl bg-emerald-500/20 text-emerald-200 py-1.5 text-[11px] flex items-center justify-center gap-1"
                     >
-                      {busy === 'agency-' + a._id ? (
+                      {busy === 'agency-' + a.id ? (
                         <Loader2 size={12} className="animate-spin" />
                       ) : (
                         <Check size={12} />
@@ -913,7 +758,7 @@ export default function OwnerPanel() {
                   {a.status !== 'suspended' && (
                     <button
                       onClick={() => setAgencyStatus(a, 'suspended')}
-                      disabled={busy === 'agency-' + a._id}
+                      disabled={busy === 'agency-' + a.id}
                       className="flex-1 rounded-xl bg-amber-400/[0.15] text-amber-200 py-1.5 text-[11px]"
                     >
                       إيقاف
@@ -921,7 +766,7 @@ export default function OwnerPanel() {
                   )}
                   <button
                     onClick={() => removeAgency(a)}
-                    disabled={busy === 'agency-' + a._id}
+                    disabled={busy === 'agency-' + a.id}
                     className="flex-1 rounded-xl bg-rose-500/[0.15] text-rose-200 py-1.5 text-[11px] flex items-center justify-center gap-1"
                   >
                     <Trash2 size={12} /> حذف
@@ -1085,7 +930,7 @@ export default function OwnerPanel() {
                 />
                 <input
                   className="field text-center"
-                  placeholder="السعر (ج.م)"
+                  placeholder="السعر (ر.س)"
                   inputMode="numeric"
                   value={newPkg.price}
                   onChange={(e) => setNewPkg({ ...newPkg, price: e.target.value.replace(/\D/g, '') })}

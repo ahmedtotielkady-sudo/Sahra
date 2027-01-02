@@ -1,12 +1,12 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import {
   Coins, ArrowDownLeft, ArrowUpRight, Gift, Loader2, Check, Clock, X, Sparkles,
-  Copy, Wallet as WalletIcon, ShieldCheck, Headphones,
+  Copy, Upload, ImageIcon, Wallet as WalletIcon, ShieldCheck, Headphones, Trash2,
 } from 'lucide-react'
-import { useAuthUser, useSettings, useWallet, fmt, timeAgo } from '../hooks/useApp'
-import { getHeaders } from '../lib/_headers'
-import { sdkFetch } from '../lib/_fetch'
-import { throwFromResponse } from '../lib/_errors'
+import { db } from '../lib/db'
+import { storage } from '../lib/storage'
+import { useLiveShared } from '../lib/useLive'
+import { useAuthUser, useMyProfile, useSettings, useWallet, APP_GROUP, fmt, timeAgo } from '../hooks/useApp'
 
 const KIND_LABEL = {
   topup: 'شحن رصيد',
@@ -14,24 +14,27 @@ const KIND_LABEL = {
   gift_sent: 'هدية مُرسلة',
   gift_received: 'هدية مستلمة',
   refund: 'استرجاع',
-  credit: 'إضافة رصيد',
-  debit: 'خصم رصيد',
 }
 
 export default function WalletPage() {
   const user = useAuthUser()
+  const { profile } = useMyProfile(user)
   const { balance, rows } = useWallet()
   const { settings } = useSettings()
 
-  const [packages, setPackages] = useState([])
-  const [myRequests, setMyRequests] = useState([])
+  const { data: packages } = useLiveShared('packages', { order: 'sortOrder' })
+  const { data: reqRows } = useLiveShared('requests', { order: '-createdAt', limit: 50 })
+  const myRequests = (reqRows || []).filter((r) => r.type === 'topup' && r.userId === user?.id)
 
   const [selected, setSelected] = useState(null)
   const [payerNumber, setPayerNumber] = useState('')
+  const [file, setFile] = useState(null)
+  const [preview, setPreview] = useState('')
   const [busy, setBusy] = useState(false)
   const [msg, setMsg] = useState('')
   const [err, setErr] = useState('')
   const [copied, setCopied] = useState(false)
+  const fileRef = useRef(null)
 
   const pkgs = (packages || []).filter((p) => p.active !== false)
   const payWallet = String(settings.payWallet || '').trim()
@@ -39,26 +42,14 @@ export default function WalletPage() {
   const payChannel = String(settings.payChannel || '').trim()
 
   useEffect(() => {
-    if (!user?.id) { setPackages([]); setMyRequests([]); return () => {} }
-    let alive = true
-    const load = async () => {
-      try {
-        const [packageRes, requestRes] = await Promise.all([
-          sdkFetch('/api/topups/packages', { headers: getHeaders() }, { route: 'topups/packages' }),
-          sdkFetch('/api/topups/me', { headers: getHeaders() }, { route: 'topups/me' }),
-        ])
-        if (!packageRes.ok) await throwFromResponse(packageRes, 'Packages request failed', 'topups/packages')
-        if (!requestRes.ok) await throwFromResponse(requestRes, 'Top-up requests failed', 'topups/me')
-        const [packageData, requestData] = await Promise.all([packageRes.json(), requestRes.json()])
-        if (!alive) return
-        setPackages(Array.isArray(packageData.items) ? packageData.items : [])
-        setMyRequests(Array.isArray(requestData.items) ? requestData.items : [])
-      } catch (error) { if (alive) setErr(error.message || 'تعذر تحميل بيانات الشحن') }
+    if (!file) {
+      setPreview('')
+      return () => {}
     }
-    void load()
-    const timer = setInterval(load, 15000)
-    return () => { alive = false; clearInterval(timer) }
-  }, [user?.id])
+    const url = URL.createObjectURL(file)
+    setPreview(url)
+    return () => URL.revokeObjectURL(url)
+  }, [file])
 
   useEffect(() => {
     if (!msg) return
@@ -69,12 +60,14 @@ export default function WalletPage() {
   function openSheet(pkg) {
     setSelected(pkg)
     setPayerNumber('')
+    setFile(null)
     setErr('')
   }
 
   function closeSheet() {
     setSelected(null)
     setPayerNumber('')
+    setFile(null)
     setErr('')
   }
 
@@ -109,14 +102,30 @@ export default function WalletPage() {
     setErr('')
     setMsg('')
     try {
-      const res = await sdkFetch('/api/topups', {
-        method: 'POST',
-        headers: getHeaders(),
-        body: JSON.stringify({ packageId: String(selected.id), payerNumber: payer }),
-      }, { route: 'topups/create' })
-      if (!res.ok) await throwFromResponse(res, 'Top-up request failed', 'topups/create')
-      const data = await res.json()
-      if (data.item) setMyRequests(current => [data.item, ...current])
+      let receiptUrl = ''
+      if (file) {
+        const name = file.name && /\.[a-z0-9]{2,5}$/i.test(file.name) ? file.name : 'receipt.jpg'
+        const up = await storage.upload(file, `receipt-${Date.now()}-${name}`, { private: true })
+        receiptUrl = up.url || ''
+      }
+      await db.insertShared(
+        'requests',
+        {
+          type: 'topup',
+          userId: user.id,
+          userName: profile?.name || user?.displayName || 'مستخدم',
+          packageId: selected.id,
+          packageName: selected.name || '',
+          coins: Number(selected.coins) || 0,
+          price: Number(selected.price) || 0,
+          payerNumber: payer,
+          receiptUrl,
+          hasReceipt: !!receiptUrl,
+          status: 'pending',
+        },
+        undefined,
+        { groupId: APP_GROUP, visibleTo: 'creator-and-admin' }
+      )
       setMsg('تم إرسال طلب الشحن مع بيانات التحويل — بانتظار تأكيد الإدارة')
       closeSheet()
     } catch (e) {
@@ -176,7 +185,7 @@ export default function WalletPage() {
               </div>
               <p className="font-display text-xl leading-none">{fmt(p.coins)}</p>
               <p className="text-[11px] text-white/40 mt-1">{p.name || 'عملة'}</p>
-              <p className="text-sm font-bold text-white mt-2">{fmt(p.price)} ج.م</p>
+              <p className="text-sm font-bold text-white mt-2">{fmt(p.price)} ر.س</p>
             </button>
           ))}
           {pkgs.length === 0 && (
@@ -214,9 +223,18 @@ export default function WalletPage() {
                       {r.status === 'approved' ? 'مقبول' : r.status === 'rejected' ? 'مرفوض' : 'قيد المراجعة'}
                     </span>
                   </div>
-                  {r.payerNumber && (
-                    <div className="mt-2 ps-7 text-[10px] text-white/50">
-                      من الرقم: <span dir="ltr">{r.payerNumber}</span>
+                  {(r.payerNumber || r.receiptUrl) && (
+                    <div className="flex flex-wrap items-center gap-2 mt-2 ps-7">
+                      {r.payerNumber && (
+                        <span className="text-[10px] rounded-full bg-white/[0.06] text-white/50 px-2 py-1">
+                          من الرقم: <span dir="ltr">{r.payerNumber}</span>
+                        </span>
+                      )}
+                      {r.receiptUrl && (
+                        <span className="text-[10px] rounded-full bg-violet-500/[0.15] text-violet-200 px-2 py-1 flex items-center gap-1">
+                          <ImageIcon size={10} /> إيصال مُرفق
+                        </span>
+                      )}
                     </div>
                   )}
                 </div>
@@ -283,7 +301,7 @@ export default function WalletPage() {
                 <div>
                   <p className="font-display text-lg leading-tight">شحن {fmt(selected.coins)} عملة</p>
                   <p className="text-[11px] text-white/45 mt-1">
-                    المبلغ المطلوب: <span className="text-amber-200 font-bold">{fmt(selected.price)} ج.م</span>
+                    المبلغ المطلوب: <span className="text-amber-200 font-bold">{fmt(selected.price)} ر.س</span>
                   </p>
                 </div>
                 <button
@@ -350,10 +368,48 @@ export default function WalletPage() {
                   value={payerNumber}
                   onChange={(e) => setPayerNumber(e.target.value.replace(/[^\d+\s-]/g, ''))}
                 />
-                <p className="text-[10px] text-white/30 mt-1">رقم محفظتك أو حسابك الذي أرسلت منه المبلغ.</p>
+                <p className="text-[10px] text-white/30 mt-1">رقم محفظتك أو حسابك الذي أرسلت منه المبلغ</p>
               </div>
 
-
+              <div>
+                <label className="text-xs text-white/[0.5] mb-1.5 block">مرفق التحويل (صورة الإيصال)</label>
+                <input
+                  ref={fileRef}
+                  type="file"
+                  accept="image/*"
+                  className="hidden"
+                  onChange={(e) => {
+                    const f = e.target.files && e.target.files[0]
+                    if (f) setFile(f)
+                    e.target.value = ''
+                  }}
+                />
+                {file && preview ? (
+                  <div className="flex items-center gap-3 rounded-2xl border border-white/10 bg-white/[0.04] p-2.5">
+                    <img src={preview} alt="الإيصال" className="w-14 h-14 rounded-xl object-cover" />
+                    <div className="flex-1 min-w-0">
+                      <p className="text-xs truncate">{file.name || 'صورة الإيصال'}</p>
+                      <p className="text-[10px] text-white/35">{Math.round((file.size || 0) / 1024)} كيلوبايت</p>
+                    </div>
+                    <button
+                      onClick={() => setFile(null)}
+                      className="press w-9 h-9 rounded-xl bg-rose-500/[0.15] text-rose-300 grid place-items-center"
+                      aria-label="إزالة"
+                    >
+                      <Trash2 size={14} />
+                    </button>
+                  </div>
+                ) : (
+                  <button
+                    onClick={() => fileRef.current && fileRef.current.click()}
+                    className="press w-full rounded-2xl border border-dashed border-white/20 bg-white/[0.03] py-4 flex flex-col items-center gap-1.5 text-white/45"
+                  >
+                    <Upload size={18} />
+                    <span className="text-xs">ارفع صورة الإيصال من جهازك</span>
+                    <span className="text-[10px] text-white/25">اختياري لكنه يسرّع التأكيد</span>
+                  </button>
+                )}
+              </div>
 
               {err && (
                 <div className="flex items-center gap-2 rounded-2xl bg-rose-500/[0.15] border border-rose-400/25 px-3 py-2 text-[11px] text-rose-200">

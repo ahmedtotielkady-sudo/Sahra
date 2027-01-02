@@ -6,12 +6,12 @@ import {
   ShieldBan, VolumeX, Volume2, Settings2, PlayCircle, UserX, Megaphone,
 } from 'lucide-react'
 import { auth } from '../lib/auth'
-import { getHeaders } from '../lib/_headers'
-import { sdkFetch } from '../lib/_fetch'
+import { db } from '../lib/db'
+import { useLiveShared } from '../lib/useLive'
 import { realtime } from '../lib/realtime'
 import { audio } from '../lib/audio'
 import {
-  useAuthUser, useMyProfile, useSettings, useWallet, useRooms, fmt,
+  useAuthUser, useMyProfile, useSettings, useWallet, useRooms, roleOf, APP_GROUP, fmt,
   roomCode, clockOf, initialsOf,
 } from '../hooks/useApp'
 import TopBar from '../components/TopBar'
@@ -72,90 +72,21 @@ export default function Room() {
   const { settings } = useSettings()
   const { profile } = useMyProfile(user)
   const { balance } = useWallet(user)
+  const role = roleOf(profile, isOwner)
   const myName = profile?.name || user?.displayName || 'مستخدم'
 
-  const { rooms, loading: roomsLoading, refreshRooms } = useRooms()
+  const { rooms, loading: roomsLoading } = useRooms()
   const room = (rooms || []).find((r) => r.id === id)
 
-  const [messages, setMessages] = useState([])
-  const [msgLoading, setMsgLoading] = useState(true)
-  const [roomAccessReady, setRoomAccessReady] = useState(false)
-  useEffect(() => {
-    let alive = true
-    setRoomAccessReady(false)
-    setMessages([])
-    setMsgLoading(true)
-    if (!id || !user) {
-      setMessages([])
-      setMsgLoading(false)
-      return () => { alive = false }
-    }
-    const join = async () => {
-      try {
-        const res = await sdkFetch('/api/rooms/' + encodeURIComponent(id) + '/join', {
-          method: 'POST',
-          headers: getHeaders(),
-        }, { route: 'rooms/join' })
-        if (!res.ok) await throwFromResponse(res, 'Room join failed', 'rooms/join')
-        if (alive) setRoomAccessReady(true)
-      } catch (error) {
-        if (alive) {
-          setMsgLoading(false)
-          setErr(error.message || 'تعذر دخول الغرفة')
-        }
-      }
-    }
-    void join()
-    return () => { alive = false }
-  }, [id, user && user.id])
+  const { data: msgRows, loading: msgLoading } = useLiveShared('messages', {
+    filters: { roomId: id },
+    order: '-createdAt',
+    limit: 120,
+  })
+  const messages = useMemo(() => [...(msgRows || [])].reverse(), [msgRows])
 
-  useEffect(() => {
-    if (!id || !user || !roomAccessReady) {
-      if (!user) setMsgLoading(false)
-      return () => {}
-    }
-    let alive = true
-    let timer = null
-    const load = async (initial = false) => {
-      try {
-        const res = await sdkFetch('/api/rooms/' + encodeURIComponent(id) + '/messages?limit=100', {
-          headers: getHeaders(),
-        }, { route: 'rooms/messages' })
-        if (!res.ok) await throwFromResponse(res, 'Room messages load failed', 'rooms/messages')
-        const data = await res.json()
-        if (alive) setMessages(Array.isArray(data.items) ? data.items : [])
-      } catch (error) {
-        if (initial && alive) console.warn('[rooms/messages] server read failed:', error)
-      } finally {
-        if (initial && alive) setMsgLoading(false)
-      }
-    }
-    void load(true)
-    timer = setInterval(() => { void load(false) }, 5000)
-    return () => {
-      alive = false
-      if (timer) clearInterval(timer)
-    }
-  }, [id, user && user.id, roomAccessReady])
-
-  const [gifts, setGifts] = useState([])
-  useEffect(() => {
-    let alive = true
-    let timer
-    const loadGifts = async () => {
-      try {
-        const res = await sdkFetch('/api/gifts/catalog', { headers: getHeaders() }, { route: 'gifts/catalog' })
-        if (!res.ok) await throwFromResponse(res, 'Gift catalog load failed', 'gifts/catalog')
-        const data = await res.json()
-        if (alive) setGifts(Array.isArray(data.items) ? data.items : [])
-      } catch {
-        if (alive) setGifts([])
-      }
-    }
-    void loadGifts()
-    timer = setInterval(loadGifts, 15000)
-    return () => { alive = false; clearInterval(timer) }
-  }, [])
+  const { data: giftRows } = useLiveShared('gifts', { order: 'createdAt' })
+  const gifts = (giftRows || []).filter((g) => g.active !== false)
 
   const [listeners, setListeners] = useState([])
   const [text, setText] = useState('')
@@ -177,7 +108,7 @@ export default function Room() {
   const scrollRef = useRef(null)
 
   useEffect(() => {
-    if (!user || !id || !roomAccessReady) return
+    if (!user || !id) return
     let live
     try {
       live = realtime.presence('sawti-room-' + id, {
@@ -192,7 +123,7 @@ export default function Room() {
     return () => {
       if (live) live.leave()
     }
-  }, [id, myName, profile && profile.avatarUrl, user && user.id, roomAccessReady])
+  }, [id, myName, profile && profile.avatarUrl, user && user.id])
 
   useEffect(() => {
     const el = scrollRef.current
@@ -239,14 +170,19 @@ export default function Room() {
   }
 
   async function sendMessage(payload) {
-    const res = await sdkFetch('/api/rooms/' + encodeURIComponent(id) + '/messages', {
-      method: 'POST',
-      headers: getHeaders(),
-      body: JSON.stringify(payload),
-    }, { route: 'rooms/messages/send' })
-    if (!res.ok) await throwFromResponse(res, 'Room message send failed', 'rooms/messages/send')
-    const message = await res.json()
-    setMessages(previous => previous.some(item => item.id === message.id) ? previous : [...previous, message])
+    await db.insertShared(
+      'messages',
+      {
+        roomId: id,
+        userId: user.id,
+        userName: myName,
+        avatarUrl: profile?.avatarUrl || '',
+        role,
+        ...payload,
+      },
+      undefined,
+      { groupId: APP_GROUP, visibleTo: 'public', writableBy: 'anyone' }
+    )
   }
 
   async function sendText() {
@@ -325,23 +261,67 @@ export default function Room() {
   }
 
   async function sendGift(gift) {
-    if (!settings.giftEnabled || giftBusy) return
+    if (!settings.giftEnabled) return
+    const price = Number(gift.price) || 0
+    if (balance < price) {
+      fail('رصيد العملات غير كافٍ — اشحن محفظتك')
+      return
+    }
     setGiftBusy(gift.id)
     setErr('')
     try {
-      const res = await sdkFetch('/api/gifts/send', {
-        method: 'POST',
-        headers: getHeaders(),
-        body: JSON.stringify({ roomId: id, giftId: String(gift.id) }),
-      }, { route: 'gifts/send' })
-      if (!res.ok) {
-        let data = {}
-        try { data = await res.json() } catch (e) { /* ignore invalid error body */ }
-        if (data.error === 'GIFT_SENDING_NOT_READY') {
-          throw new Error('إرسال الهدايا متوقف مؤقتاً لحماية رصيدك حتى يكتمل ربط كتالوج الهدايا ونظام التوزيع بالسيرفر')
-        }
-        throw new Error(data.error || 'تعذر إرسال الهدية')
+      const hostId = room && room.hostId && room.hostId !== user.id ? room.hostId : null
+      const ops = [
+        {
+          action: 'insertShared',
+          collection: 'wallet',
+          data: {
+            userId: user.id,
+            amount: -price,
+            kind: 'gift_sent',
+            note: 'هدية ' + (gift.name || ''),
+            roomId: id,
+            roomName: (room && room.name) || '',
+          },
+          groupId: APP_GROUP,
+          visibleTo: 'user:' + user.id,
+        },
+      ]
+      if (hostId) {
+        ops.push({
+          action: 'insertShared',
+          collection: 'wallet',
+          data: {
+            userId: hostId,
+            amount: Math.max(1, Math.round(price * 0.6)),
+            kind: 'gift_received',
+            note: `هدية ${gift.emoji || ''} ${gift.name || ''} من ${myName}`,
+            roomId: id,
+            roomName: (room && room.name) || '',
+          },
+          groupId: APP_GROUP,
+          visibleTo: 'user:' + hostId,
+        })
       }
+      ops.push({
+        action: 'insertShared',
+        collection: 'messages',
+        data: {
+          roomId: id,
+          userId: user.id,
+          userName: myName,
+          avatarUrl: profile?.avatarUrl || '',
+          role,
+          kind: 'gift',
+          giftName: gift.name || '',
+          giftEmoji: gift.emoji || '🎁',
+          text: `${gift.emoji || '🎁'} أرسل ${gift.name || 'هدية'}`,
+        },
+        groupId: APP_GROUP,
+        visibleTo: 'public',
+        writableBy: 'anyone',
+      })
+      await db.batch(ops)
       setShowGifts(false)
     } catch (e) {
       fail(e.message || 'تعذر إرسال الهدية')
@@ -354,12 +334,9 @@ export default function Room() {
     if (!m || !m.id) return
     setErr('')
     try {
-      const res = await sdkFetch('/api/rooms/' + encodeURIComponent(id) + '/messages/' + encodeURIComponent(m.id), {
-        method: 'DELETE',
-        headers: getHeaders(),
-      }, { route: 'rooms/messages/delete' })
-      if (!res.ok) await throwFromResponse(res, 'Room message delete failed', 'rooms/messages/delete')
-      setMessages(previous => previous.filter(item => item.id !== m.id))
+      // the author removes their own row; a moderator hides someone else's
+      if (m.userId === user.id) await db.deleteShared('messages', m.id)
+      else await db.updateShared('messages', m.id, { hidden: true })
     } catch (e) {
       fail(e.message || 'تعذر حذف الرسالة')
     }
@@ -369,13 +346,7 @@ export default function Room() {
     setSaving(true)
     setErr('')
     try {
-      const res = await sdkFetch('/api/data/rooms/' + encodeURIComponent(id), {
-        method: 'PATCH',
-        headers: getHeaders(),
-        body: JSON.stringify({ data: patch }),
-      }, { route: 'rooms/update' })
-      if (!res.ok) await throwFromResponse(res, 'Room update failed', 'rooms/update')
-      refreshRooms()
+      await db.updateShared('rooms', id, patch)
       if (okMsg) setErr('')
       return true
     } catch (e) {
@@ -401,12 +372,7 @@ export default function Room() {
 
   async function deleteRoom() {
     try {
-      const res = await sdkFetch('/api/data/rooms/' + encodeURIComponent(id), {
-        method: 'DELETE',
-        headers: getHeaders(),
-      }, { route: 'rooms/delete' })
-      if (!res.ok) await throwFromResponse(res, 'Room deletion failed', 'rooms/delete')
-      refreshRooms()
+      await db.deleteShared('rooms', id)
       setShowMenu(false)
       navigate('/')
     } catch (e) {

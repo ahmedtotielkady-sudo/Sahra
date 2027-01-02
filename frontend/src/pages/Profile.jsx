@@ -7,9 +7,6 @@ import {
 import { auth } from '../lib/auth'
 import { db } from '../lib/db'
 import { storage } from '../lib/storage'
-import { getHeaders } from '../lib/_headers'
-import { sdkFetch } from '../lib/_fetch'
-import { throwFromResponse } from '../lib/_errors'
 import { useLiveShared } from '../lib/useLive'
 import {
   useAuthUser, useMyProfile, useWallet, roleOf, ROLE_LABEL, APP_GROUP, fmt,
@@ -26,7 +23,7 @@ export default function Profile() {
   const navigate = useNavigate()
   const user = useAuthUser()
   const isOwner = !!user && auth.isAppOwner()
-  const { profile, refreshProfile } = useMyProfile()
+  const { profile } = useMyProfile()
   const { balance } = useWallet()
   const role = roleOf(profile, isOwner)
 
@@ -40,12 +37,11 @@ export default function Profile() {
     let alive = true
     ;(async () => {
       try {
-        const res = await sdkFetch('/api/profile/stats', {
-          headers: getHeaders(),
-        }, { route: 'profile/stats' })
-        if (!res.ok) await throwFromResponse(res, 'Profile statistics load failed', 'profile/stats')
-        const data = await res.json()
-        if (alive) setMyStats({ messages: Number(data.messages) || 0, voice: Number(data.voice) || 0 })
+        const [total, voice] = await Promise.all([
+          db.countShared('messages', { userId: user.id }),
+          db.countShared('messages', { userId: user.id, kind: 'voice' }),
+        ])
+        if (alive) setMyStats({ messages: total || 0, voice: voice || 0 })
       } catch (e) {
         /* ignore */
       }
@@ -127,13 +123,7 @@ export default function Profile() {
         patch.country = eCountry
         patch.countryLocked = true
       }
-      const res = await sdkFetch('/api/profile/me', {
-        method: 'PATCH',
-        headers: getHeaders(),
-        body: JSON.stringify(patch),
-      }, { route: 'profile/update' })
-      if (!res.ok) await throwFromResponse(res, 'Profile update failed', 'profile/update')
-      refreshProfile()
+      await db.updateShared('profiles', (profile && profile.id) || 'u_' + user.id, patch)
       setMsg('تم تحديث ملفك الشخصي')
       setEditOpen(false)
       setTimeout(() => setMsg(''), 3200)
@@ -149,13 +139,10 @@ export default function Profile() {
     setSavingCountry(true)
     setErr('')
     try {
-      const res = await sdkFetch('/api/profile/me', {
-        method: 'PATCH',
-        headers: getHeaders(),
-        body: JSON.stringify({ country: firstCountry }),
-      }, { route: 'profile/update' })
-      if (!res.ok) await throwFromResponse(res, 'Profile country update failed', 'profile/update')
-      refreshProfile()
+      await db.updateShared('profiles', (profile && profile.id) || 'u_' + user.id, {
+        country: firstCountry,
+        countryLocked: true,
+      })
       setMsg('تم تحديد بلدك — لا يمكن تغييره إلا بموافقة الإدارة')
       setTimeout(() => setMsg(''), 3600)
     } catch (ex) {

@@ -12,36 +12,21 @@ const PERKS = [
 export default function Landing() {
   const { settings } = useSettings()
   const [name, setName] = useState(() => stashedName())
-  const [email, setEmail] = useState('')
-  const [password, setPassword] = useState('')
-  const [mode, setMode] = useState('login')
-  const [error, setError] = useState('')
   const [busy, setBusy] = useState('')
 
   async function enter() {
-    setError('')
-    if (!email.trim() || !password) {
-      setError('اكتب البريد الإلكتروني وكلمة المرور')
-      return
-    }
-    if (mode === 'signup' && password.length < 10) {
-      setError('كلمة المرور يجب ألا تقل عن 10 أحرف')
-      return
+    const clean = name.trim()
+    try {
+      if (clean) localStorage.setItem(PENDING_NAME_KEY, clean.slice(0, 24))
+      else localStorage.removeItem(PENDING_NAME_KEY)
+    } catch (e) {
+      /* ignore */
     }
     setBusy('go')
     try {
-      await auth.signInWithCredentials({ email, password, displayName: name, mode })
+      await auth.signIn()
     } catch (e) {
-      const code = e?.code
-      setError(
-        code === 'email_taken' || code === 'EMAIL_IN_USE' || e?.status === 409
-          ? 'البريد الإلكتروني مستخدم بالفعل'
-          : e?.status === 401
-            ? 'البريد الإلكتروني أو كلمة المرور غير صحيحة'
-            : code === 'VALIDATION_ERROR' || e?.status === 400
-              ? 'راجع البيانات المدخلة؛ الاسم مطلوب وكلمة المرور 10 أحرف على الأقل'
-              : 'تعذر الاتصال بسيرفر سهرة. حاول مرة أخرى'
-      )
+      /* the modal reports its own errors */
     } finally {
       setBusy('')
     }
@@ -73,31 +58,45 @@ export default function Landing() {
           </div>
 
           <div className="animate-fade-up" style={{ animationDelay: '120ms' }}>
-            <div className="flex rounded-2xl bg-white/[0.05] border border-white/10 p-1 mb-4">
-              <button type="button" onClick={() => { setMode('login'); setError('') }} className={`flex-1 rounded-xl py-2 text-xs font-bold ${mode === 'login' ? 'btn-primary' : 'text-white/50'}`}>تسجيل الدخول</button>
-              <button type="button" onClick={() => { setMode('signup'); setError('') }} className={`flex-1 rounded-xl py-2 text-xs font-bold ${mode === 'signup' ? 'btn-primary' : 'text-white/50'}`}>حساب جديد</button>
+            <label className="text-[11px] text-white/40 mb-1.5 block px-1">اسم المستخدم</label>
+            <div className="relative mb-3">
+              <User size={17} className="absolute top-1/2 -translate-y-1/2 right-4 text-white/35" />
+              <input
+                value={name}
+                onChange={(e) => setName(e.target.value)}
+                placeholder="اكتب اسمك في التطبيق"
+                maxLength={24}
+                className="field pe-4 ps-11 text-right"
+              />
             </div>
 
-            {mode === 'signup' && <>
-              <label className="text-[11px] text-white/40 mb-1.5 block px-1">اسم المستخدم</label>
-              <div className="relative mb-3">
-                <User size={17} className="absolute top-1/2 -translate-y-1/2 right-4 text-white/35" />
-                <input value={name} onChange={(e) => setName(e.target.value)} placeholder="اكتب اسمك في التطبيق" maxLength={60} className="field pe-4 ps-11 text-right" />
-              </div>
-            </>}
+            <p className="text-[10.5px] text-white/30 leading-relaxed px-1 mb-5">
+              الدخول آمن عبر حسابك: البريد الإلكتروني، أو متابعة باستخدام Google / Apple. لا نطلب كلمة مرور داخل
+              التطبيق ولا نحتفظ بها.
+            </p>
 
-            <label className="text-[11px] text-white/40 mb-1.5 block px-1">البريد الإلكتروني</label>
-            <input type="email" value={email} onChange={(e) => setEmail(e.target.value)} placeholder="name@example.com" autoComplete="email" className="field mb-3 text-left" dir="ltr" />
+            <button
+              onClick={enter}
+              disabled={!!busy}
+              className="btn-primary w-full py-3.5 flex items-center justify-center gap-2 text-base"
+            >
+              {busy ? <Loader2 size={18} className="animate-spin" /> : <LogIn size={18} />}
+              تسجيل الدخول
+            </button>
 
-            <label className="text-[11px] text-white/40 mb-1.5 block px-1">كلمة المرور</label>
-            <input type="password" value={password} onChange={(e) => setPassword(e.target.value)} placeholder={mode === 'signup' ? '10 أحرف على الأقل' : 'كلمة المرور'} autoComplete={mode === 'signup' ? 'new-password' : 'current-password'} className="field mb-3 text-left" dir="ltr" />
+            <div className="flex items-center gap-3 my-4">
+              <span className="h-px flex-1 bg-white/10" />
+              <span className="text-[10px] text-white/30">أو</span>
+              <span className="h-px flex-1 bg-white/10" />
+            </div>
 
-            {error && <p role="alert" className="text-xs text-rose-300 mb-3">{error}</p>}
-            <p className="text-[10.5px] text-white/30 leading-relaxed px-1 mb-4">يتم التحقق من الحساب وحفظ بياناته على سيرفر سهرة.</p>
-
-            <button onClick={enter} disabled={!!busy} className="btn-primary w-full py-3.5 flex items-center justify-center gap-2 text-base">
-              {busy ? <Loader2 size={18} className="animate-spin" /> : mode === 'signup' ? <UserPlus size={18} /> : <LogIn size={18} />}
-              {mode === 'signup' ? 'إنشاء الحساب' : 'تسجيل الدخول'}
+            <button
+              onClick={enter}
+              disabled={!!busy}
+              className="btn-outline-gold w-full py-3.5 flex items-center justify-center gap-2 text-sm font-bold"
+            >
+              <UserPlus size={17} />
+              إنشاء حساب جديد
             </button>
 
             <div className="flex flex-wrap items-center justify-center gap-2 mt-6">

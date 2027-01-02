@@ -6,13 +6,11 @@ import {
 } from 'lucide-react'
 import { auth } from '../lib/auth'
 import { db } from '../lib/db'
-import { getHeaders } from '../lib/_headers'
-import { sdkFetch } from '../lib/_fetch'
-import { throwFromResponse } from '../lib/_errors'
 import {
   useAuthUser, useMyProfile, useSettings, useWallet, useRooms, roleOf, APP_GROUP, fmt,
   roomImage, roomCode, EAGLE_ART, PHOTO_CREDITS,
 } from '../hooks/useApp'
+import TopBar from '../components/TopBar'
 
 const EMOJIS = ['🌙', '🎼', '🎧', '🎮', '💬', '👑', '🎤', '🔥', '🌸', '⚽']
 const TABS = [
@@ -54,12 +52,10 @@ export default function Home() {
   const { profile } = useMyProfile(user)
   const { balance } = useWallet(user)
   const role = roleOf(profile, isOwner)
-  const { rooms, loading, refreshRooms } = useRooms()
+  const canCreate = isOwner || role === 'agent' || settings.allowRoomCreation
+
+  const { rooms, loading } = useRooms()
   const list = (rooms || []).filter((r) => r.isActive !== false)
-  // A user may own only one active room. Keep this check in the UI and
-  // re-check immediately before creating; the API must enforce it atomically too.
-  const ownedRoom = list.find((r) => r.hostId === user?.id)
-  const canCreate = !ownedRoom && (isOwner || role === 'agent' || settings.allowRoomCreation)
 
   // the owner badge count comes from one aggregate, not a full list subscription
   const [pending, setPending] = useState(0)
@@ -86,12 +82,11 @@ export default function Home() {
     if (fresh) setActivity(_activityCache.map)
     ;(async () => {
       try {
-        const res = await sdkFetch('/api/rooms/activity', {
-          headers: getHeaders(),
-        }, { route: 'rooms/activity' })
-        if (!res.ok) await throwFromResponse(res, 'Room activity load failed', 'rooms/activity')
-        const data = await res.json()
-        const map = data.activity && typeof data.activity === 'object' ? data.activity : {}
+        const buckets = await db.groupByShared('messages', 'roomId', { limit: 50 })
+        const map = {}
+        ;(buckets || []).forEach((b) => {
+          map[b.key] = b.count
+        })
         _activityCache = { map, at: Date.now() }
         if (alive) setActivity(map)
       } catch (e) {
@@ -150,11 +145,6 @@ export default function Home() {
   const displayName = profile?.name || user?.displayName || 'مستخدم'
 
   async function createRoom() {
-    if (ownedRoom) {
-      setShowCreate(false)
-      navigate('/room/' + ownedRoom.id)
-      return
-    }
     if (!form.name.trim()) {
       setErr('اكتب اسماً للغرفة')
       return
@@ -162,26 +152,28 @@ export default function Home() {
     setSaving(true)
     setErr('')
     try {
-      const res = await sdkFetch('/api/data/rooms', {
-        method: 'POST',
-        headers: getHeaders(),
-        body: JSON.stringify({
-          data: {
-            name: form.name.trim(),
-            topic: form.topic.trim() || 'غرفة صوتية مفتوحة',
-            emoji: form.emoji,
-            code: String(100 + Math.floor(Math.random() * 900)),
-            seats: 8,
-            isActive: true,
-          },
-        }),
-      }, { route: 'rooms/create' })
-      if (!res.ok) await throwFromResponse(res, 'Room creation failed', 'rooms/create')
-      const created = await res.json()
-      const newId = created && created.id
+      const res = await db.insertShared(
+        'rooms',
+        {
+          name: form.name.trim(),
+          topic: form.topic.trim() || 'غرفة صوتية مفتوحة',
+          emoji: form.emoji,
+          code: String(100 + Math.floor(Math.random() * 900)),
+          seats: 8,
+          hostId: user.id,
+          hostName: displayName,
+          isActive: true,
+        },
+        undefined,
+        { groupId: APP_GROUP, visibleTo: 'public' }
+      )
+      const newId = Array.isArray(res)
+        ? res[0] && res[0].id
+        : res && typeof res === 'object'
+        ? res.id || (res.record && res.record.id)
+        : res
       setShowCreate(false)
       setForm({ name: '', topic: '', emoji: '🌙' })
-      refreshRooms()
       if (newId && typeof newId === 'string') navigate('/room/' + newId)
     } catch (e) {
       setErr(e.message || 'تعذر إنشاء الغرفة')
@@ -199,9 +191,9 @@ export default function Home() {
       </div>
 
       <div className="relative max-w-6xl mx-auto w-full px-4 md:px-8 pt-[calc(env(safe-area-inset-top,0px)+0.75rem)] pb-28 md:pb-10">
-        {/* Keep the original header space so removing the account/coin strip
-            does not move the remaining home content. */}
-        <div aria-hidden="true" className="mb-5 h-[40px]" />
+        <header className="mb-5">
+          <TopBar user={user} profile={profile} balance={balance} role={role} badge={isOwner ? pending : 0} />
+        </header>
 
         <div className="flex items-center justify-between gap-3 mb-4">
           <div className="min-w-0">
