@@ -190,16 +190,35 @@ export function mountPayoutRoutes(app, { requireAuth }) {
   });
 
   app.post('/api/admin/payouts/withdrawals/:id/mark-paid', requireAuth, async (req, res, next) => {
+    const session = await mongoose.startSession();
     try {
       if (!isAdmin(req.claims.role)) return res.status(403).json({ error: 'FORBIDDEN' });
+      if (!/^[a-f0-9]{24}$/i.test(String(req.params.id || ''))) return res.status(400).json({ error: 'INVALID_WITHDRAWAL_ID' });
       const data = z.object({ paymentReference: z.string().trim().min(3).max(120) }).strict().parse(req.body);
-      const item = await Withdrawal.findOneAndUpdate(
-        { _id: req.params.id, status: 'approved' },
-        { $set: { status: 'paid', paymentReference: data.paymentReference, paidBy: req.claims.sub, paidAt: new Date() } },
-        { new: true, runValidators: true }
-      );
-      if (!item) return res.status(409).json({ error: 'WITHDRAWAL_NOT_APPROVED' });
+      const withdrawalId = new mongoose.Types.ObjectId(req.params.id);
+      const actorId = new mongoose.Types.ObjectId(req.claims.sub);
+      let item;
+      await session.withTransaction(async () => {
+        const withdrawal = await Withdrawal.findOneAndUpdate(
+          { _id: withdrawalId, status: 'approved' },
+          { $set: { status: 'paid', paymentReference: data.paymentReference, paidBy: actorId, paidAt: new Date() } },
+          { new: true, runValidators: true, session }
+        );
+        if (!withdrawal) { const e = new Error('WITHDRAWAL_NOT_APPROVED'); e.status = 409; throw e; }
+        const wallet = await PayableWallet.findOne({ userId: withdrawal.userId }).session(session).lean();
+        if (!wallet) throw new Error('PAYABLE_WALLET_MISSING');
+        await PayableLedger.create([{
+          userId: withdrawal.userId, amountMinor: 0, balanceAfterMinor: wallet.balanceMinor,
+          type: 'payout_paid', currency: 'EGP', reference: withdrawal.id, actorId,
+          idempotencyKey: `payout-paid:${withdrawal.id}`
+        }], { session });
+        item = withdrawal.toObject();
+      });
       res.json({ withdrawal: item });
-    } catch (e) { next(e); }
+    } catch (e) {
+      if (e?.status === 409) return res.status(409).json({ error: e.message });
+      if (e?.code === 11000) return res.status(409).json({ error: 'PAYOUT_ALREADY_RECORDED' });
+      next(e);
+    } finally { await session.endSession(); }
   });
 }
