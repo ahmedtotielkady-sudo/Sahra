@@ -43,11 +43,20 @@ const PayableWallet = mongoose.models.SahraPayableWallet || mongoose.model('Sahr
 const PayableLedger = mongoose.models.SahraPayableLedger || mongoose.model('SahraPayableLedger', payableLedgerSchema);
 const Withdrawal = mongoose.models.SahraWithdrawal || mongoose.model('SahraWithdrawal', withdrawalSchema);
 
+const payoutAuditSchema = new mongoose.Schema({
+  actorId: { type: mongoose.Schema.Types.ObjectId, required: true, index: true },
+  withdrawalId: { type: mongoose.Schema.Types.ObjectId, required: true, index: true },
+  action: { type: String, required: true, enum: ['withdrawal.approved', 'withdrawal.rejected', 'withdrawal.paid'] },
+  note: { type: String, default: '', maxlength: 300 },
+  paymentReference: { type: String, default: '', maxlength: 120 }
+}, { timestamps: true, versionKey: false, strict: 'throw' });
+const PayoutAudit = mongoose.models.SahraPayoutAudit || mongoose.model('SahraPayoutAudit', payoutAuditSchema);
+
 const keySchema = z.string().trim().min(16).max(100).regex(/^[A-Za-z0-9._:-]+$/);
 const isAdmin = role => ['owner', 'admin'].includes(role);
 
 export async function initPayoutModels() {
-  await Promise.all([PayableWallet.init(), PayableLedger.init(), Withdrawal.init()]);
+  await Promise.all([PayableWallet.init(), PayableLedger.init(), Withdrawal.init(), PayoutAudit.init()]);
 }
 
 export function mountPayoutRoutes(app, { requireAuth }) {
@@ -170,6 +179,11 @@ export function mountPayoutRoutes(app, { requireAuth }) {
         withdrawal.reviewedBy = reviewerId;
         withdrawal.reviewedAt = new Date();
         await withdrawal.save({ session });
+        await PayoutAudit.create([{
+          actorId: reviewerId, withdrawalId: withdrawal._id,
+          action: data.decision === 'approve' ? 'withdrawal.approved' : 'withdrawal.rejected',
+          note: data.note
+        }], { session });
         if (data.decision === 'reject') {
           const wallet = await PayableWallet.findOneAndUpdate(
             { userId: withdrawal.userId }, { $inc: { balanceMinor: withdrawal.amountMinor }, $set: { updatedAt: new Date() } },
@@ -211,6 +225,10 @@ export function mountPayoutRoutes(app, { requireAuth }) {
           userId: withdrawal.userId, amountMinor: 0, balanceAfterMinor: wallet.balanceMinor,
           type: 'payout_paid', currency: 'EGP', reference: withdrawal.id, actorId,
           idempotencyKey: `payout-paid:${withdrawal.id}`
+        }], { session });
+        await PayoutAudit.create([{
+          actorId, withdrawalId: withdrawal._id, action: 'withdrawal.paid',
+          paymentReference: data.paymentReference
         }], { session });
         item = withdrawal.toObject();
       });
