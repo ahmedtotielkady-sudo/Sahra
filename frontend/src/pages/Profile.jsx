@@ -40,11 +40,12 @@ export default function Profile() {
     let alive = true
     ;(async () => {
       try {
-        const [total, voice] = await Promise.all([
-          db.countShared('messages', { userId: user.id }),
-          db.countShared('messages', { userId: user.id, kind: 'voice' }),
-        ])
-        if (alive) setMyStats({ messages: total || 0, voice: voice || 0 })
+        const res = await sdkFetch('/api/profile/stats', {
+          headers: getHeaders(),
+        }, { route: 'profile/stats' })
+        if (!res.ok) await throwFromResponse(res, 'Profile statistics load failed', 'profile/stats')
+        const data = await res.json()
+        if (alive) setMyStats({ messages: Number(data.messages) || 0, voice: Number(data.voice) || 0 })
       } catch (e) {
         /* ignore */
       }
