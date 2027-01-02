@@ -54,7 +54,7 @@ export default function Home() {
   const { profile } = useMyProfile(user)
   const { balance } = useWallet(user)
   const role = roleOf(profile, isOwner)
-  const { rooms, loading } = useRooms()
+  const { rooms, loading, refreshRooms } = useRooms()
   const list = (rooms || []).filter((r) => r.isActive !== false)
   // A user may own only one active room. Keep this check in the UI and
   // re-check immediately before creating; the API must enforce it atomically too.
@@ -180,6 +180,7 @@ export default function Home() {
       const newId = created && created.id
       setShowCreate(false)
       setForm({ name: '', topic: '', emoji: '🌙' })
+      refreshRooms()
       if (newId && typeof newId === 'string') navigate('/room/' + newId)
     } catch (e) {
       setErr(e.message || 'تعذر إنشاء الغرفة')
