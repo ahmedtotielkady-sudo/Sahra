@@ -90,6 +90,7 @@ export default function OwnerPanel() {
   const [serverTopups, setServerTopups] = useState([])
   const [serverUsers, setServerUsers] = useState([])
   const [serverAgencies, setServerAgencies] = useState([])
+  const [serverHosts, setServerHosts] = useState([])
   const [legacyTargets, setLegacyTargets] = useState({})
   const [legacyReasons, setLegacyReasons] = useState({})
 
@@ -166,6 +167,22 @@ export default function OwnerPanel() {
   useEffect(() => {
     if (!isOwner) return
     let alive = true
+    const loadHosts = async () => {
+      try {
+        const res = await sdkFetch('/api/admin/hosts', { headers: getHeaders() }, { route: 'admin/hosts' })
+        if (!res.ok) await throwFromResponse(res, 'Server host applications load failed', 'admin/hosts')
+        const data = await res.json()
+        if (alive) setServerHosts(Array.isArray(data.items) ? data.items : [])
+      } catch (error) { if (alive) setErr(error.message || 'تعذر تحميل طلبات المضيفين') }
+    }
+    void loadHosts()
+    const timer = setInterval(loadHosts, 15000)
+    return () => { alive = false; clearInterval(timer) }
+  }, [isOwner])
+
+  useEffect(() => {
+    if (!isOwner) return
+    let alive = true
     const loadUsers = async () => {
       try {
         const res = await sdkFetch('/api/admin/users?limit=100', { headers: getHeaders() }, { route: 'admin/users' })
@@ -194,6 +211,19 @@ export default function OwnerPanel() {
     const timer = setInterval(load, 15000)
     return () => { alive = false; clearInterval(timer) }
   }, [isOwner])
+
+  async function reviewServerHost(host, decision) {
+    await act('host-' + host._id, async () => {
+      const res = await sdkFetch('/api/admin/hosts/' + encodeURIComponent(host._id) + '/review', {
+        method: 'POST', headers: getHeaders(),
+        body: JSON.stringify({ decision }),
+      }, { route: 'admin/hosts/review' })
+      if (!res.ok) await throwFromResponse(res, 'Host review failed', 'admin/hosts/review')
+      const data = await res.json()
+      setServerHosts(rows => rows.map(row => row._id === host._id ? { ...row, status: data.status, agencyId: data.agencyId || row.agencyId } : row))
+      setNotice(decision === 'approve' ? 'تم اعتماد المضيف على السيرفر' : decision === 'reject' ? 'تم رفض طلب المضيف' : decision === 'suspend' ? 'تم إيقاف المضيف' : 'تم إنهاء عمل المضيف')
+    })
+  }
 
   async function reviewServerTopup(req, decision) {
     await act('server-topup-' + req.id, async () => {
@@ -750,6 +780,26 @@ export default function OwnerPanel() {
 
         {tab === 'requests' && (
           <div className="space-y-4">
+            <section className="space-y-2">
+              <h2 className="font-display text-base flex items-center gap-2"><Radio size={16} className="text-violet-300" /> طلبات المضيفين على السيرفر</h2>
+              {serverHosts.length === 0 && <p className="text-center text-xs text-white/30 py-4">لا توجد طلبات مضيفين</p>}
+              {serverHosts.map(host => (
+                <div key={host._id} className="rounded-2xl glass px-3.5 py-3">
+                  <div className="flex items-center gap-2">
+                    <span className="text-sm font-semibold">{host.displayName || 'مضيف'}</span>
+                    <span className="ms-auto text-[10px] text-white/40">{host.publicId}</span>
+                  </div>
+                  <p className="text-[11px] text-white/50 mt-1">{host.contact || 'بدون وسيلة تواصل'} · {host.requestedMode === 'agency' ? 'تابع لوكالة' : 'مستقل'}</p>
+                  <p className="text-[10px] text-white/40 mt-1">الحالة: {host.status}</p>
+                  {host.status === 'pending' && <div className="flex gap-2 mt-2">
+                    <button onClick={() => reviewServerHost(host, 'approve')} disabled={busy === 'host-' + host._id} className="flex-1 rounded-xl bg-emerald-500/20 text-emerald-200 py-2 text-xs">اعتماد</button>
+                    <button onClick={() => reviewServerHost(host, 'reject')} disabled={busy === 'host-' + host._id} className="flex-1 rounded-xl bg-rose-500/[0.15] text-rose-200 py-2 text-xs">رفض</button>
+                  </div>}
+                  {host.status === 'active' && <button onClick={() => reviewServerHost(host, 'suspend')} disabled={busy === 'host-' + host._id} className="w-full mt-2 rounded-xl bg-amber-400/[0.15] text-amber-200 py-2 text-xs">إيقاف المضيف</button>}
+                  {host.status === 'suspended' && <button onClick={() => reviewServerHost(host, 'deactivate')} disabled={busy === 'host-' + host._id} className="w-full mt-2 rounded-xl bg-rose-500/[0.15] text-rose-200 py-2 text-xs">إنهاء عمل المضيف</button>}
+                </div>
+              ))}
+            </section>
             <section className="space-y-2">
               <h2 className="font-display text-base flex items-center gap-2"><Coins size={16} className="text-amber-300" /> طلبات الشحن على السيرفر</h2>
               {serverTopups.length === 0 && <p className="text-center text-xs text-white/30 py-5">لا توجد طلبات شحن معلّقة</p>}
