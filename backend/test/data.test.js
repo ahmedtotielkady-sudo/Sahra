@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { validateData } from '../src/data.js';
+import { validateData, roomMessageSchema } from '../src/data.js';
 
 test('validateData returns a detached JSON-safe copy', () => {
   const input = { title: 'Room', settings: { locked: false }, tags: ['voice', 'live'] };
@@ -117,4 +117,17 @@ test('room member lookup is constrained to the current room generation', async (
 test('production room permission handler is exported for LiveKit route wiring', async () => {
   const { roomPermission } = await import('../src/data.js');
   assert.equal(typeof roomPermission, 'function');
+});
+
+
+test('room message schema accepts bounded text messages and rejects extra fields', () => {
+  assert.equal(roomMessageSchema.safeParse({ kind: 'text', text: 'مرحبا' }).success, true);
+  assert.equal(roomMessageSchema.safeParse({ kind: 'text', text: 'x'.repeat(2001) }).success, false);
+  assert.equal(roomMessageSchema.safeParse({ kind: 'text', text: 'مرحبا', userId: 'forged' }).success, false);
+});
+
+test('room message schema requires a valid URL for voice messages', () => {
+  assert.equal(roomMessageSchema.safeParse({ kind: 'voice', text: '🎙️ رسالة صوتية', audioUrl: 'https://media.example.test/voice.ogg' }).success, true);
+  assert.equal(roomMessageSchema.safeParse({ kind: 'voice', text: '🎙️ رسالة صوتية' }).success, false);
+  assert.equal(roomMessageSchema.safeParse({ kind: 'voice', text: '🎙️ رسالة صوتية', audioUrl: 'javascript:alert(1)' }).success, false);
 });
