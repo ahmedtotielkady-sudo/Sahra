@@ -241,20 +241,20 @@ export default function OwnerPanel() {
 
   async function grantCoins() {
     const amount = parseInt(grantAmount, 10)
-    if (!amount || !form) return
+    if (!amount || amount < 1 || !form?.userId) return
     await act('grant', async () => {
-      await db.insertShared(
-        'wallet',
-        {
-          userId: form.userId,
+      const res = await sdkFetch('/api/wallet/adjust', {
+        method: 'POST',
+        headers: getHeaders(),
+        body: JSON.stringify({
+          userId: String(form.userId),
           amount,
-          kind: 'grant',
-          note: 'منحة من الإدارة',
-        },
-        undefined,
-        { groupId: APP_GROUP, visibleTo: 'user:' + form.userId }
-      )
-      setNotice('تم منح العملات')
+          reason: 'منحة من الإدارة',
+          idempotencyKey: 'owner-grant:' + crypto.randomUUID(),
+        }),
+      }, { route: 'wallet/adjust' })
+      if (!res.ok) await throwFromResponse(res, 'Wallet grant failed', 'wallet/adjust')
+      setNotice('تم منح العملات وإضافتها إلى سجل المحفظة من السيرفر')
       setForm(null)
       setGrantAmount('')
     })
