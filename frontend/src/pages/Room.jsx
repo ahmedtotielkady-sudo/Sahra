@@ -87,8 +87,24 @@ export default function Room() {
   })
   const messages = useMemo(() => [...(msgRows || [])].reverse(), [msgRows])
 
-  const { data: giftRows } = useLiveShared('gifts', { order: 'createdAt' })
-  const gifts = (giftRows || []).filter((g) => g.active !== false)
+  const [gifts, setGifts] = useState([])
+  useEffect(() => {
+    let alive = true
+    let timer
+    const loadGifts = async () => {
+      try {
+        const res = await sdkFetch('/api/gifts/catalog', { headers: getHeaders() }, { route: 'gifts/catalog' })
+        if (!res.ok) await throwFromResponse(res, 'Gift catalog load failed', 'gifts/catalog')
+        const data = await res.json()
+        if (alive) setGifts(Array.isArray(data.items) ? data.items : [])
+      } catch {
+        if (alive) setGifts([])
+      }
+    }
+    void loadGifts()
+    timer = setInterval(loadGifts, 15000)
+    return () => { alive = false; clearInterval(timer) }
+  }, [])
 
   const [listeners, setListeners] = useState([])
   const [text, setText] = useState('')
