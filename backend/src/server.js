@@ -17,6 +17,7 @@ import { mountAgencyHostRoutes, initAgencyHostModels } from './agencies-hosts.js
 import { mountFamilyRoutes } from './families.js';
 import { mountMessagingRoutes } from './messaging.js';
 import { mountPayoutRoutes, initPayoutModels } from './payouts.js';
+import { mountGiftAccountingRoutes, initGiftAccountingModels } from './gift-accounting.js';
 
 const required = ['MONGODB_URI', 'JWT_SECRET'];
 for (const key of required) if (!process.env[key]) throw new Error(`Missing required environment variable: ${key}`);
@@ -71,6 +72,7 @@ mountAgencyHostRoutes(app, { requireAuth });
 mountFamilyRoutes(app, { requireAuth, User });
 mountMessagingRoutes(app, { requireAuth, User });
 mountPayoutRoutes(app, { requireAuth });
+mountGiftAccountingRoutes(app, { requireAuth });
 mountAdminRoutes(app, { requireAuth, User });
 
 async function registerUser(req, res, next) {
@@ -140,4 +142,5 @@ await mongoose.connect(process.env.MONGODB_URI);
 await User.init();
 await initAgencyHostModels();
 await initPayoutModels();
+await initGiftAccountingModels();
 app.listen(port, '0.0.0.0', () => console.log(`Sahra API listening on ${port}`));
