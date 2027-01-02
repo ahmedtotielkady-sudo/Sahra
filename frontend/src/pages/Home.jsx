@@ -10,7 +10,6 @@ import {
   useAuthUser, useMyProfile, useSettings, useWallet, useRooms, roleOf, APP_GROUP, fmt,
   roomImage, roomCode, EAGLE_ART, PHOTO_CREDITS,
 } from '../hooks/useApp'
-import TopBar from '../components/TopBar'
 
 const EMOJIS = ['🌙', '🎼', '🎧', '🎮', '💬', '👑', '🎤', '🔥', '🌸', '⚽']
 const TABS = [
@@ -52,10 +51,12 @@ export default function Home() {
   const { profile } = useMyProfile(user)
   const { balance } = useWallet(user)
   const role = roleOf(profile, isOwner)
-  const canCreate = isOwner || role === 'agent' || settings.allowRoomCreation
-
   const { rooms, loading } = useRooms()
   const list = (rooms || []).filter((r) => r.isActive !== false)
+  // A user may own only one active room. Keep this check in the UI and
+  // re-check immediately before creating; the API must enforce it atomically too.
+  const ownedRoom = list.find((r) => r.hostId === user?.id)
+  const canCreate = !ownedRoom && (isOwner || role === 'agent' || settings.allowRoomCreation)
 
   // the owner badge count comes from one aggregate, not a full list subscription
   const [pending, setPending] = useState(0)
@@ -145,6 +146,11 @@ export default function Home() {
   const displayName = profile?.name || user?.displayName || 'مستخدم'
 
   async function createRoom() {
+    if (ownedRoom) {
+      setShowCreate(false)
+      navigate('/room/' + ownedRoom.id)
+      return
+    }
     if (!form.name.trim()) {
       setErr('اكتب اسماً للغرفة')
       return
@@ -191,9 +197,9 @@ export default function Home() {
       </div>
 
       <div className="relative max-w-6xl mx-auto w-full px-4 md:px-8 pt-[calc(env(safe-area-inset-top,0px)+0.75rem)] pb-28 md:pb-10">
-        <header className="mb-5">
-          <TopBar user={user} profile={profile} balance={balance} role={role} badge={isOwner ? pending : 0} />
-        </header>
+        {/* Keep the original header space so removing the account/coin strip
+            does not move the remaining home content. */}
+        <div aria-hidden="true" className="mb-5 h-[40px]" />
 
         <div className="flex items-center justify-between gap-3 mb-4">
           <div className="min-w-0">
