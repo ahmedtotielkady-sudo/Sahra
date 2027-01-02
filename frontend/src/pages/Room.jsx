@@ -83,6 +83,8 @@ export default function Room() {
   useEffect(() => {
     let alive = true
     setRoomAccessReady(false)
+    setMessages([])
+    setMsgLoading(true)
     if (!id || !user) {
       setMessages([])
       setMsgLoading(false)
@@ -134,7 +136,7 @@ export default function Room() {
       alive = false
       if (timer) clearInterval(timer)
     }
-  }, [id, user && user.id])
+  }, [id, user && user.id, roomAccessReady])
 
   const [gifts, setGifts] = useState([])
   useEffect(() => {
