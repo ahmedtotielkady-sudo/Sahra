@@ -182,13 +182,22 @@ export function mountPayoutRoutes(app, { requireAuth }) {
       const reviewerId = new mongoose.Types.ObjectId(req.claims.sub);
       let item;
       await session.withTransaction(async () => {
-        const withdrawal = await Withdrawal.findById(req.params.id).session(session);
-        if (!withdrawal || withdrawal.status !== 'pending') { const e = new Error('WITHDRAWAL_NOT_PENDING'); e.status = 409; throw e; }
-        withdrawal.status = data.decision === 'approve' ? 'approved' : 'rejected';
-        withdrawal.reviewNote = data.note;
-        withdrawal.reviewedBy = reviewerId;
-        withdrawal.reviewedAt = new Date();
-        await withdrawal.save({ session });
+        if (!/^[a-f0-9]{24}$/i.test(String(req.params.id || ''))) {
+          const e = new Error('INVALID_WITHDRAWAL_ID'); e.status = 400; throw e;
+        }
+        // Conditional atomic transition prevents two admins from reviewing the
+        // same pending request and releasing its reserved amount twice.
+        const withdrawal = await Withdrawal.findOneAndUpdate(
+          { _id: new mongoose.Types.ObjectId(req.params.id), status: 'pending' },
+          { $set: {
+            status: data.decision === 'approve' ? 'approved' : 'rejected',
+            reviewNote: data.note,
+            reviewedBy: reviewerId,
+            reviewedAt: new Date()
+          } },
+          { new: true, runValidators: true, session }
+        );
+        if (!withdrawal) { const e = new Error('WITHDRAWAL_NOT_PENDING'); e.status = 409; throw e; }
         await PayoutAudit.create([{
           actorId: reviewerId, withdrawalId: withdrawal._id,
           action: data.decision === 'approve' ? 'withdrawal.approved' : 'withdrawal.rejected',
@@ -209,7 +218,7 @@ export function mountPayoutRoutes(app, { requireAuth }) {
         item = withdrawal.toObject();
       });
       res.json({ withdrawal: item });
-    } catch (e) { if (e?.status === 409) return res.status(409).json({ error: e.message }); next(e); }
+    } catch (e) { if (e?.status === 400 || e?.status === 409) return res.status(e.status).json({ error: e.message }); next(e); }
     finally { await session.endSession(); }
   });
 
