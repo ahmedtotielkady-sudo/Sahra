@@ -19,6 +19,7 @@ import { mountFamilyRoutes } from './families.js';
 import { mountMessagingRoutes } from './messaging.js';
 import { mountPayoutRoutes, initPayoutModels } from './payouts.js';
 import { mountGiftAccountingRoutes, initGiftAccountingModels } from './gift-accounting.js';
+import { mountGiftSendRoutes } from './gift-send.js';
 
 const required = ['MONGODB_URI', 'JWT_SECRET'];
 for (const key of required) if (!process.env[key]) throw new Error(`Missing required environment variable: ${key}`);
@@ -75,6 +76,7 @@ mountFamilyRoutes(app, { requireAuth, User });
 mountMessagingRoutes(app, { requireAuth, User });
 mountPayoutRoutes(app, { requireAuth });
 mountGiftAccountingRoutes(app, { requireAuth });
+mountGiftSendRoutes(app, { requireAuth });
 mountAdminRoutes(app, { requireAuth, User });
 
 async function registerUser(req, res, next) {
