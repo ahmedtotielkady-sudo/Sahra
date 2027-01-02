@@ -77,10 +77,12 @@ export function mountAdminRoutes(app, { requireAuth, User }) {
       const Wallet = mongoose.model('Wallet');
       const Agency = mongoose.model('SahraAgency');
       const Host = mongoose.model('SahraHost');
-      const [users, activeUsers, rooms, agencies, activeAgencies, hosts, activeHosts, wallets, ledger, database] = await Promise.all([
+      const [users, activeUsers, rooms, messages, giftMessages, agencies, activeAgencies, hosts, activeHosts, wallets, ledger, database] = await Promise.all([
         User.countDocuments(),
         User.countDocuments({ active: true }),
         Record.countDocuments({ collection: 'rooms' }),
+        Record.countDocuments({ collection: 'messages' }),
+        Record.countDocuments({ collection: 'messages', 'data.kind': 'gift' }),
         Agency.countDocuments(),
         Agency.countDocuments({ status: 'active' }),
         Host.countDocuments(),
@@ -92,6 +94,7 @@ export function mountAdminRoutes(app, { requireAuth, User }) {
       res.json({
         users: { total: users, active: activeUsers },
         rooms: { total: rooms },
+        messages: { total: messages, gifts: giftMessages },
         agencies: { total: agencies, active: activeAgencies },
         hosts: { total: hosts, active: activeHosts },
         wallet: { totalBalance: wallets[0]?.totalBalance || 0, wallets: wallets[0]?.walletCount || 0, ledgerCredits: ledger[0]?.credits || 0, ledgerDebits: ledger[0]?.debits || 0 },
