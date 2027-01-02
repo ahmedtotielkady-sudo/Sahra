@@ -270,7 +270,6 @@ export function mountDataRoutes(app, { requireAuth, User }) {
       if (!message) return res.status(404).json({ error: 'MESSAGE_NOT_FOUND' });
       const isAuthor = String(message.data?.senderId) === String(req.claims.sub);
       const isRoomOwner = permission.owner;
-      const isAdmin = ['owner', 'admin'].includes(req.claims.role);
       if (!isAuthor && !isRoomOwner && !isAdmin) return res.status(403).json({ error: 'FORBIDDEN' });
       await Record.deleteOne({ _id: message._id, ownerId: permission.room.ownerId });
       res.json({ deleted: true });
