@@ -264,6 +264,14 @@ export function mountDataRoutes(app, { requireAuth, User }) {
       const permission = await roomPermission(req.params.roomId, req.claims.sub);
       const isAdmin = ['owner', 'admin'].includes(req.claims.role);
       if (!permission.room || (!permission.allowed && !isAdmin)) return res.status(404).json({ error: 'ROOM_NOT_FOUND' });
+      const isRoomOwner = permission.owner;
+      const roomData = permission.room.data || {};
+      const kickedIds = Array.isArray(roomData.kickedIds) ? roomData.kickedIds.map(String) : [];
+      const mutedIds = Array.isArray(roomData.mutedIds) ? roomData.mutedIds.map(String) : [];
+      if (!isRoomOwner && !isAdmin && roomData.isActive === false) return res.status(403).json({ error: 'ROOM_CLOSED' });
+      if (!isRoomOwner && !isAdmin && kickedIds.includes(String(req.claims.sub))) return res.status(403).json({ error: 'ROOM_ACCESS_REVOKED' });
+      if (!isRoomOwner && !isAdmin && mutedIds.includes(String(req.claims.sub))) return res.status(403).json({ error: 'ROOM_MUTED' });
+      if (!isRoomOwner && !isAdmin && roomData.chatLocked === true) return res.status(403).json({ error: 'ROOM_CHAT_LOCKED' });
       const payload = roomMessageSchema.parse(req.body);
       const record = await Record.create({
         collection: 'messages', ownerId: permission.room.ownerId,
