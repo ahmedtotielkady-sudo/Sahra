@@ -2,6 +2,9 @@ import { createContext, createElement, useContext, useEffect, useMemo, useState 
 import { auth } from '../lib/auth'
 import { db } from '../lib/db'
 import { useLiveShared } from '../lib/useLive'
+import { getHeaders } from '../lib/_headers'
+import { sdkFetch } from '../lib/_fetch'
+import { throwFromResponse } from '../lib/_errors'
 
 export const APP_GROUP = 'key:app'
 
@@ -102,19 +105,44 @@ function useSettingsRaw() {
 
 function useWalletRaw(user) {
   const userId = user && user.id
-  const { data, loading } = useLiveShared('wallet', {
-    filters: userId ? { userId } : { userId: '__none__' },
-    order: '-createdAt',
-    limit: 250,
-  })
-  const rows = useMemo(
-    () => (data || []).filter((r) => userId && r.userId === userId),
-    [data, userId]
-  )
-  const balance = useMemo(
-    () => rows.reduce((sum, r) => sum + (Number(r.amount) || 0), 0),
-    [rows]
-  )
+  const [rows, setRows] = useState([])
+  const [balance, setBalance] = useState(0)
+  const [loading, setLoading] = useState(!!userId)
+
+  useEffect(() => {
+    let alive = true
+    let timer
+    if (!userId) {
+      setRows([])
+      setBalance(0)
+      setLoading(false)
+      return () => {}
+    }
+    const load = async (initial = false) => {
+      try {
+        const res = await sdkFetch('/api/wallet/me', {
+          method: 'GET',
+          headers: getHeaders(),
+        }, { route: 'wallet' })
+        if (!res.ok) await throwFromResponse(res, 'Wallet request failed', 'wallet')
+        const data = await res.json()
+        if (!alive) return
+        setBalance(Number(data.balance) || 0)
+        setRows(Array.isArray(data.transactions) ? data.transactions : [])
+      } catch (error) {
+        if (initial && alive) console.warn('[wallet] server read failed:', error)
+      } finally {
+        if (initial && alive) setLoading(false)
+      }
+    }
+    void load(true)
+    timer = setInterval(() => { void load(false) }, 15000)
+    return () => {
+      alive = false
+      if (timer) clearInterval(timer)
+    }
+  }, [userId])
+
   return { rows, balance, loading }
 }
 
