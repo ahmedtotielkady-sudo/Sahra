@@ -239,4 +239,24 @@ export function mountPayoutRoutes(app, { requireAuth }) {
       next(e);
     } finally { await session.endSession(); }
   });
+
+  // Audit history is restricted to administrators and never includes payoutDetails.
+  app.get('/api/admin/payouts/audit', requireAuth, async (req, res, next) => {
+    try {
+      if (!isAdmin(req.claims.role)) return res.status(403).json({ error: 'FORBIDDEN' });
+      const filter = {};
+      if (req.query.withdrawalId !== undefined) {
+        if (!/^[a-f0-9]{24}$/i.test(String(req.query.withdrawalId))) {
+          return res.status(400).json({ error: 'INVALID_WITHDRAWAL_ID' });
+        }
+        filter.withdrawalId = new mongoose.Types.ObjectId(String(req.query.withdrawalId));
+      }
+      const items = await PayoutAudit.find(filter)
+        .sort({ createdAt: -1, _id: -1 })
+        .limit(250)
+        .select({ actorId: 1, withdrawalId: 1, action: 1, note: 1, paymentReference: 1, createdAt: 1 })
+        .lean();
+      res.json({ items });
+    } catch (e) { next(e); }
+  });
 }
