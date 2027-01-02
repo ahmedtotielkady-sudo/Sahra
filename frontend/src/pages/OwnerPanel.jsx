@@ -692,7 +692,7 @@ export default function OwnerPanel() {
                 {r.status === 'pending' && r.type !== 'topup' && (
                   <div className="flex gap-1.5 mt-2.5">
                     <button
-                      onClick={() => (r.type === 'topup' ? approveTopup(r) : approveAgent(r))}
+                      onClick={() => approveAgent(r)}
                       disabled={busy === 'req-' + r.id}
                       className="flex-1 rounded-xl bg-emerald-500/20 text-emerald-200 py-1.5 text-[11px] flex items-center justify-center gap-1"
                     >
@@ -710,6 +710,7 @@ export default function OwnerPanel() {
                 )}
               </div>
             ))}
+            </div>
           </div>
         )}
 
