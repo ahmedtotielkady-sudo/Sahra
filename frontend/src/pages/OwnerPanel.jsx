@@ -168,35 +168,6 @@ export default function OwnerPanel() {
     }
   }
 
-  async function approveTopup(req) {
-    await act('req-' + req.id, async () => {
-      await db.batch([
-        {
-          action: 'insertShared',
-          collection: 'wallet',
-          data: {
-            userId: req.userId,
-            amount: Number(req.coins) || 0,
-            kind: 'topup',
-            note:
-              'شحن ' +
-              (req.packageName || 'باقة') +
-              (req.payerNumber ? ' — من ' + req.payerNumber : ''),
-          },
-          groupId: APP_GROUP,
-          visibleTo: 'user:' + req.userId,
-        },
-        {
-          action: 'updateShared',
-          collection: 'requests',
-          id: req.id,
-          data: { status: 'approved', decidedAt: new Date().toISOString(), decidedBy: user.id },
-        },
-      ])
-      setNotice('تم قبول الطلب وإضافة العملات')
-    })
-  }
-
   async function approveAgent(req) {
     await act('req-' + req.id, async () => {
       await db.batch([
@@ -718,7 +689,7 @@ export default function OwnerPanel() {
                     )}
                   </div>
                 )}
-                {r.status === 'pending' && (
+                {r.status === 'pending' && r.type !== 'topup' && (
                   <div className="flex gap-1.5 mt-2.5">
                     <button
                       onClick={() => (r.type === 'topup' ? approveTopup(r) : approveAgent(r))}
