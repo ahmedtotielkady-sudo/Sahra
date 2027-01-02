@@ -191,6 +191,34 @@ export function mountDataRoutes(app, { requireAuth, User }) {
       res.status(201).json({ id: record.docId, data: record.data, createdAt: record.createdAt });
     } catch (e) { next(e); }
   });
+  // Admin room inventory is read-only: moderation actions require a separate
+  // coordinated LiveKit shutdown flow and are intentionally not exposed here.
+  app.get('/api/admin/rooms', requireAuth, async (req, res, next) => {
+    try {
+      if (!['owner', 'admin'].includes(req.claims.role)) return res.status(403).json({ error: 'FORBIDDEN' });
+      const limit = Math.min(Math.max(Number(req.query.limit) || 100, 1), 200);
+      const rows = await Record.find({ collection: 'rooms', ...notExpiredFilter() })
+        .sort({ createdAt: -1, _id: -1 }).limit(limit).lean();
+      const ownerIds = [...new Set(rows.map(row => String(row.ownerId)))];
+      const owners = User ? await User.find({ _id: { $in: ownerIds } }).select('_id displayName email').lean() : [];
+      const ownerMap = new Map(owners.map(owner => [String(owner._id), owner]));
+      res.json({ items: rows.map(row => {
+        const owner = ownerMap.get(String(row.ownerId));
+        return {
+          id: row.docId,
+          ownerId: String(row.ownerId),
+          ownerName: owner?.displayName || '',
+          ownerEmail: owner?.email || '',
+          name: String(row.data?.name || 'غرفة بدون اسم').slice(0, 120),
+          emoji: String(row.data?.emoji || '🎙️').slice(0, 8),
+          isActive: row.data?.isActive !== false,
+          createdAt: row.createdAt,
+          updatedAt: row.updatedAt
+        };
+      }) });
+    } catch (e) { next(e); }
+  });
+
   app.post('/api/data/:collection', requireAuth, async (req, res, next) => {
     try {
       const collection = collectionFrom(req, res); if (!collection) return;
