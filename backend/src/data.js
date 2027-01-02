@@ -116,7 +116,8 @@ export function mountDataRoutes(app, { requireAuth, User }) {
   app.get('/api/rooms/:roomId/shared', requireAuth, async (req, res, next) => {
     try {
       const permission = await roomPermission(req.params.roomId, req.claims.sub);
-      if (!permission.allowed) return res.status(404).json({ error: 'ROOM_NOT_FOUND' });
+      const isAdmin = ['owner', 'admin'].includes(req.claims.role);
+      if (!permission.room || (!permission.allowed && !isAdmin)) return res.status(404).json({ error: 'ROOM_NOT_FOUND' });
       res.json({ id: permission.room.docId, data: permission.room.data, owner: permission.owner });
     } catch (e) { next(e); }
   });
@@ -197,7 +198,8 @@ export function mountDataRoutes(app, { requireAuth, User }) {
   app.get('/api/rooms/:roomId/messages', requireAuth, async (req, res, next) => {
     try {
       const permission = await roomPermission(req.params.roomId, req.claims.sub);
-      if (!permission.allowed) return res.status(404).json({ error: 'ROOM_NOT_FOUND' });
+      const isAdmin = ['owner', 'admin'].includes(req.claims.role);
+      if (!permission.room || (!permission.allowed && !isAdmin)) return res.status(404).json({ error: 'ROOM_NOT_FOUND' });
       const limit = Math.min(Math.max(Number(req.query.limit) || 50, 1), 100);
       const rows = await Record.find({
         collection: 'messages', ownerId: permission.room.ownerId, 'data.roomId': req.params.roomId, ...notExpiredFilter()
@@ -229,7 +231,8 @@ export function mountDataRoutes(app, { requireAuth, User }) {
   app.post('/api/rooms/:roomId/messages', requireAuth, async (req, res, next) => {
     try {
       const permission = await roomPermission(req.params.roomId, req.claims.sub);
-      if (!permission.allowed) return res.status(404).json({ error: 'ROOM_NOT_FOUND' });
+      const isAdmin = ['owner', 'admin'].includes(req.claims.role);
+      if (!permission.room || (!permission.allowed && !isAdmin)) return res.status(404).json({ error: 'ROOM_NOT_FOUND' });
       const payload = roomMessageSchema.parse(req.body);
       const record = await Record.create({
         collection: 'messages', ownerId: permission.room.ownerId,
@@ -255,7 +258,8 @@ export function mountDataRoutes(app, { requireAuth, User }) {
   app.delete('/api/rooms/:roomId/messages/:messageId', requireAuth, async (req, res, next) => {
     try {
       const permission = await roomPermission(req.params.roomId, req.claims.sub);
-      if (!permission.allowed) return res.status(404).json({ error: 'ROOM_NOT_FOUND' });
+      const isAdmin = ['owner', 'admin'].includes(req.claims.role);
+      if (!permission.room || (!permission.allowed && !isAdmin)) return res.status(404).json({ error: 'ROOM_NOT_FOUND' });
       const message = await Record.findOne({
         collection: 'messages',
         ownerId: permission.room.ownerId,
