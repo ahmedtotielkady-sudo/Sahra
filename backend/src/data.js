@@ -13,6 +13,8 @@ const recordSchema = new mongoose.Schema({
   expiresAt: { type: Date, default: null }
 }, { timestamps: true, versionKey: false, strict: 'throw' });
 recordSchema.index({ collection: 1, ownerId: 1, docId: 1 }, { unique: true });
+// Enforce one active room per account at the database layer (race-safe).
+recordSchema.index({ ownerId: 1 }, { unique: true, partialFilterExpression: { collection: 'rooms', 'data.isActive': true } });
 // Room IDs are used by shared-room and LiveKit routes, so they must be globally unique.
 recordSchema.index({ collection: 1, docId: 1 }, { unique: true, partialFilterExpression: { collection: 'rooms' } });
 recordSchema.index({ collection: 1, ownerId: 1, 'data.roomId': 1, createdAt: -1 });
@@ -210,7 +212,13 @@ export function mountDataRoutes(app, { requireAuth, User }) {
         );
       }
       res.status(201).json({ id: record.docId, data: record.data, createdAt: record.createdAt });
-    } catch (e) { if (e?.code === 11000) return res.status(409).json({ error: 'ID_ALREADY_EXISTS' }); next(e); }
+    } catch (e) {
+      if (e?.code === 11000) {
+        if (collection === 'rooms' && e?.keyPattern?.ownerId) return res.status(409).json({ error: 'ROOM_LIMIT_REACHED' });
+        return res.status(409).json({ error: 'ID_ALREADY_EXISTS' });
+      }
+      next(e);
+    }
   });
 
   app.get('/api/data/:collection', requireAuth, async (req, res, next) => {
