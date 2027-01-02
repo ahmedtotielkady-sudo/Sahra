@@ -6,6 +6,9 @@ import {
 } from 'lucide-react'
 import { auth } from '../lib/auth'
 import { db } from '../lib/db'
+import { getHeaders } from '../lib/_headers'
+import { sdkFetch } from '../lib/_fetch'
+import { throwFromResponse } from '../lib/_errors'
 import {
   useAuthUser, useMyProfile, useSettings, useWallet, useRooms, roleOf, APP_GROUP, fmt,
   roomImage, roomCode, EAGLE_ART, PHOTO_CREDITS,
@@ -158,26 +161,23 @@ export default function Home() {
     setSaving(true)
     setErr('')
     try {
-      const res = await db.insertShared(
-        'rooms',
-        {
-          name: form.name.trim(),
-          topic: form.topic.trim() || 'غرفة صوتية مفتوحة',
-          emoji: form.emoji,
-          code: String(100 + Math.floor(Math.random() * 900)),
-          seats: 8,
-          hostId: user.id,
-          hostName: displayName,
-          isActive: true,
-        },
-        undefined,
-        { groupId: APP_GROUP, visibleTo: 'public' }
-      )
-      const newId = Array.isArray(res)
-        ? res[0] && res[0].id
-        : res && typeof res === 'object'
-        ? res.id || (res.record && res.record.id)
-        : res
+      const res = await sdkFetch('/api/data/rooms', {
+        method: 'POST',
+        headers: getHeaders(),
+        body: JSON.stringify({
+          data: {
+            name: form.name.trim(),
+            topic: form.topic.trim() || 'غرفة صوتية مفتوحة',
+            emoji: form.emoji,
+            code: String(100 + Math.floor(Math.random() * 900)),
+            seats: 8,
+            isActive: true,
+          },
+        }),
+      }, { route: 'rooms/create' })
+      if (!res.ok) await throwFromResponse(res, 'Room creation failed', 'rooms/create')
+      const created = await res.json()
+      const newId = created && created.id
       setShowCreate(false)
       setForm({ name: '', topic: '', emoji: '🌙' })
       if (newId && typeof newId === 'string') navigate('/room/' + newId)
