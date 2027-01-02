@@ -9,7 +9,6 @@ import { auth } from '../lib/auth'
 import { getHeaders } from '../lib/_headers'
 import { sdkFetch } from '../lib/_fetch'
 import { db } from '../lib/db'
-import { useLiveShared } from '../lib/useLive'
 import { realtime } from '../lib/realtime'
 import { audio } from '../lib/audio'
 import {
@@ -80,12 +79,37 @@ export default function Room() {
   const { rooms, loading: roomsLoading } = useRooms()
   const room = (rooms || []).find((r) => r.id === id)
 
-  const { data: msgRows, loading: msgLoading } = useLiveShared('messages', {
-    filters: { roomId: id },
-    order: '-createdAt',
-    limit: 120,
-  })
-  const messages = useMemo(() => [...(msgRows || [])].reverse(), [msgRows])
+  const [messages, setMessages] = useState([])
+  const [msgLoading, setMsgLoading] = useState(true)
+  useEffect(() => {
+    if (!id || !user) {
+      setMessages([])
+      setMsgLoading(false)
+      return () => {}
+    }
+    let alive = true
+    let timer = null
+    const load = async (initial = false) => {
+      try {
+        const res = await sdkFetch('/api/rooms/' + encodeURIComponent(id) + '/messages?limit=100', {
+          headers: getHeaders(),
+        }, { route: 'rooms/messages' })
+        if (!res.ok) await throwFromResponse(res, 'Room messages load failed', 'rooms/messages')
+        const data = await res.json()
+        if (alive) setMessages(Array.isArray(data.items) ? data.items : [])
+      } catch (error) {
+        if (initial && alive) console.warn('[rooms/messages] server read failed:', error)
+      } finally {
+        if (initial && alive) setMsgLoading(false)
+      }
+    }
+    void load(true)
+    timer = setInterval(() => { void load(false) }, 5000)
+    return () => {
+      alive = false
+      if (timer) clearInterval(timer)
+    }
+  }, [id, user && user.id])
 
   const [gifts, setGifts] = useState([])
   useEffect(() => {
@@ -188,19 +212,14 @@ export default function Room() {
   }
 
   async function sendMessage(payload) {
-    await db.insertShared(
-      'messages',
-      {
-        roomId: id,
-        userId: user.id,
-        userName: myName,
-        avatarUrl: profile?.avatarUrl || '',
-        role,
-        ...payload,
-      },
-      undefined,
-      { groupId: APP_GROUP, visibleTo: 'public', writableBy: 'anyone' }
-    )
+    const res = await sdkFetch('/api/rooms/' + encodeURIComponent(id) + '/messages', {
+      method: 'POST',
+      headers: getHeaders(),
+      body: JSON.stringify(payload),
+    }, { route: 'rooms/messages/send' })
+    if (!res.ok) await throwFromResponse(res, 'Room message send failed', 'rooms/messages/send')
+    const message = await res.json()
+    setMessages(previous => previous.some(item => item.id === message.id) ? previous : [...previous, message])
   }
 
   async function sendText() {
@@ -308,9 +327,12 @@ export default function Room() {
     if (!m || !m.id) return
     setErr('')
     try {
-      // the author removes their own row; a moderator hides someone else's
-      if (m.userId === user.id) await db.deleteShared('messages', m.id)
-      else await db.updateShared('messages', m.id, { hidden: true })
+      const res = await sdkFetch('/api/rooms/' + encodeURIComponent(id) + '/messages/' + encodeURIComponent(m.id), {
+        method: 'DELETE',
+        headers: getHeaders(),
+      }, { route: 'rooms/messages/delete' })
+      if (!res.ok) await throwFromResponse(res, 'Room message delete failed', 'rooms/messages/delete')
+      setMessages(previous => previous.filter(item => item.id !== m.id))
     } catch (e) {
       fail(e.message || 'تعذر حذف الرسالة')
     }
