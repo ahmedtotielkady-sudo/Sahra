@@ -45,6 +45,9 @@ const ownerBootstrapLimiter = rateLimit({
 const userSchema = new mongoose.Schema({
   email: { type: String, required: true, unique: true, lowercase: true, trim: true },
   displayName: { type: String, required: true, trim: true, maxlength: 60 },
+  avatarUrl: { type: String, default: '', maxlength: 2048 },
+  country: { type: String, default: '', trim: true, maxlength: 60 },
+  countryLocked: { type: Boolean, default: false },
   passwordHash: { type: String, required: true, select: false },
   role: { type: String, enum: ['owner', 'admin', 'user'], default: 'user' },
   legacyUserId: { type: String, index: true, sparse: true },
@@ -54,7 +57,18 @@ userSchema.index({ role: 1 }, { unique: true, partialFilterExpression: { role: '
 const User = mongoose.model('User', userSchema);
 
 const tokenFor = user => jwt.sign({ sub: user.id, role: user.role }, process.env.JWT_SECRET, { expiresIn: '12h', issuer: 'sahra-api', audience: 'sahra-app' });
-const publicUser = user => ({ id: user.id, email: user.email, displayName: user.displayName, role: user.role });
+const publicUser = user => ({
+  id: String(user.id || user._id),
+  email: user.email,
+  displayName: user.displayName,
+  name: user.displayName,
+  avatarUrl: user.avatarUrl || '',
+  country: user.country || '',
+  countryLocked: Boolean(user.countryLocked),
+  joinedAt: user.createdAt || null,
+  role: user.role,
+  banned: !user.active
+});
 
 async function requireAuth(req, res, next) {
   const token = (req.headers.authorization || '').replace(/^Bearer\s+/i, '');
@@ -134,6 +148,39 @@ app.get('/api/users/search', requireAuth, async (req, res, next) => {
       ]
     }).select('_id displayName').sort({ displayName: 1 }).limit(20).lean();
     res.json({ users: users.map(user => ({ id: String(user._id), displayName: user.displayName, avatarUrl: '' })) });
+  } catch (e) { next(e); }
+});
+
+const profilePatchSchema = z.object({
+  name: z.string().trim().min(1).max(60).optional(),
+  avatarUrl: z.string().max(2048).refine(value => value === '' || (() => { try { return new URL(value).protocol === 'https:'; } catch { return false; } })(), 'HTTPS avatar URL required').optional(),
+  country: z.string().trim().min(2).max(60).optional()
+}).strict();
+
+app.get('/api/profile/me', requireAuth, async (req, res, next) => {
+  try {
+    const user = await User.findById(req.claims.sub);
+    if (!user || !user.active) return res.status(401).json({ error: 'UNAUTHORIZED' });
+    res.json({ profile: publicUser(user) });
+  } catch (e) { next(e); }
+});
+
+app.patch('/api/profile/me', requireAuth, async (req, res, next) => {
+  try {
+    const patch = profilePatchSchema.parse(req.body);
+    const user = await User.findById(req.claims.sub);
+    if (!user || !user.active) return res.status(401).json({ error: 'UNAUTHORIZED' });
+    if (patch.country !== undefined && user.countryLocked && patch.country !== user.country) {
+      return res.status(403).json({ error: 'COUNTRY_LOCKED' });
+    }
+    if (patch.name !== undefined) user.displayName = patch.name;
+    if (patch.avatarUrl !== undefined) user.avatarUrl = patch.avatarUrl;
+    if (patch.country !== undefined && patch.country !== user.country) {
+      user.country = patch.country;
+      user.countryLocked = true;
+    }
+    await user.save();
+    res.json({ profile: publicUser(user) });
   } catch (e) { next(e); }
 });
 
