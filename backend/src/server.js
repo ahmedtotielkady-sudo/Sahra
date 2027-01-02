@@ -22,6 +22,7 @@ import { mountGiftAccountingRoutes, initGiftAccountingModels } from './gift-acco
 import { mountGiftSendRoutes } from './gift-send.js';
 import { mountGiftCatalogRoutes, initGiftCatalogModels } from './gift-catalog.js';
 import { mountPackageRoutes, initPackageModels } from './package-catalog.js';
+import { mountLegacyLinkRoutes, initLegacyLinkModels } from './legacy-linking.js';
 
 const required = ['MONGODB_URI', 'JWT_SECRET'];
 for (const key of required) if (!process.env[key]) throw new Error(`Missing required environment variable: ${key}`);
@@ -82,6 +83,11 @@ mountGiftSendRoutes(app, { requireAuth });
 mountGiftCatalogRoutes(app, { requireAuth });
 mountPackageRoutes(app, { requireAuth });
 mountAdminRoutes(app, { requireAuth, User });
+mountLegacyLinkRoutes(app, { requireAuth, User, recordAudit: async (req, action, targetType, targetId, changes = {}) => {
+  const Audit = mongoose.models.SahraAdminAudit;
+  if (!Audit) throw new Error('ADMIN_AUDIT_MODEL_NOT_READY');
+  await Audit.create({ actorId: req.claims.sub, action, targetType, targetId: String(targetId), changes, ip: String(req.headers['x-forwarded-for'] || req.socket?.remoteAddress || '').slice(0, 120) });
+} });
 
 async function registerUser(req, res, next) {
   try {
@@ -170,4 +176,5 @@ await initPayoutModels();
 await initGiftAccountingModels();
 await initGiftCatalogModels();
 await initPackageModels();
+await initLegacyLinkModels();
 app.listen(port, '0.0.0.0', () => console.log(`Sahra API listening on ${port}`));
