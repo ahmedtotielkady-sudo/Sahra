@@ -1,7 +1,5 @@
 import { createContext, createElement, useCallback, useContext, useEffect, useMemo, useState } from 'react'
 import { auth } from '../lib/auth'
-import { db } from '../lib/db'
-import { useLiveShared } from '../lib/useLive'
 import { getHeaders } from '../lib/_headers'
 import { sdkFetch } from '../lib/_fetch'
 import { throwFromResponse } from '../lib/_errors'
@@ -179,63 +177,45 @@ function useProfileRaw(user) {
   const cached = userId && _profileCache.get(userId)
   const [profile, setProfile] = useState(cached ? cached.row : null)
   const [loading, setLoading] = useState(!cached)
+  const [refreshKey, setRefreshKey] = useState(0)
+  const refreshProfile = useCallback(() => setRefreshKey(value => value + 1), [])
 
   useEffect(() => {
     let alive = true
-    if (!user) {
+    if (!userId) {
       setProfile(null)
       setLoading(false)
       return () => {}
     }
-    const hit = _profileCache.get(user.id)
-    if (hit) {
+    const hit = _profileCache.get(userId)
+    if (hit && refreshKey === 0) {
       setProfile(hit.row)
       setLoading(false)
       if (Date.now() - hit.at < PROFILE_FRESH_MS) return () => {}
     }
+    setLoading(true)
     ;(async () => {
       try {
-        const id = 'u_' + user.id
-        const existing = await db.getShared('profiles', id)
-        if (existing) {
-          _cacheProfile(user.id, existing)
-          if (alive) setProfile(existing)
-        } else {
-          const wanted = stashedName()
-          try {
-            await db.insertShared(
-              'profiles',
-              {
-                userId: user.id,
-                name: wanted || user.displayName || (user.email || '').split('@')[0] || 'مستخدم',
-                email: user.email || '',
-                avatarUrl: user.avatarUrl || '',
-                role: 'user',
-                banned: false,
-                joinedAt: new Date().toISOString(),
-              },
-              id,
-              { groupId: APP_GROUP, visibleTo: 'creator-and-admin' }
-            )
-            clearStashedName()
-          } catch (e) {
-            /* row already created from another device */
-          }
-          const again = await db.getShared('profiles', id)
-          _cacheProfile(user.id, again)
-          if (alive && again) setProfile(again)
+        const res = await sdkFetch('/api/profile/me', {
+          headers: getHeaders(),
+        }, { route: 'profile/me' })
+        if (!res.ok) await throwFromResponse(res, 'Profile load failed', 'profile/me')
+        const body = await res.json()
+        const row = body.profile && typeof body.profile === 'object' ? body.profile : null
+        if (row) {
+          _cacheProfile(userId, row)
+          if (alive) setProfile(row)
         }
-      } catch (e) {
-        /* offline / read refused */
+      } catch (error) {
+        if (alive && !hit) console.warn('[profile] server read failed:', error)
+      } finally {
+        if (alive) setLoading(false)
       }
-      if (alive) setLoading(false)
     })()
-    return () => {
-      alive = false
-    }
-  }, [userId])
+    return () => { alive = false }
+  }, [userId, refreshKey])
 
-  return { profile, loading }
+  return { profile, loading, refreshProfile }
 }
 
 function useRoomsRaw(user) {
@@ -286,7 +266,7 @@ const AppDataContext = createContext(null)
 export function AppDataProvider({ children }) {
   const user = useAuthUserRaw()
   const isOwner = useMemo(() => (user ? auth.isAppOwner() : false), [user])
-  const { profile, loading: profileLoading } = useProfileRaw(user)
+  const { profile, loading: profileLoading, refreshProfile } = useProfileRaw(user)
   const { settings, settingsId, loading: settingsLoading } = useSettingsRaw()
   const { rows: walletRows, balance, loading: walletLoading } = useWalletRaw(user)
   const { rooms, loading: roomsLoading, refreshRooms } = useRoomsRaw(user)
@@ -297,6 +277,7 @@ export function AppDataProvider({ children }) {
       isOwner,
       profile,
       profileLoading,
+      refreshProfile,
       settings,
       settingsId,
       settingsLoading,
@@ -307,7 +288,7 @@ export function AppDataProvider({ children }) {
       roomsLoading,
       refreshRooms,
     }),
-    [user, isOwner, profile, profileLoading, settings, settingsId, settingsLoading, walletRows, balance, walletLoading, rooms, roomsLoading, refreshRooms]
+    [user, isOwner, profile, profileLoading, refreshProfile, settings, settingsId, settingsLoading, walletRows, balance, walletLoading, rooms, roomsLoading, refreshRooms]
   )
 
   return createElement(AppDataContext.Provider, { value }, children)
@@ -342,8 +323,8 @@ export function useWallet() {
 
 export function useMyProfile() {
   const ctx = useAppData()
-  if (ctx) return { profile: ctx.profile, loading: ctx.profileLoading }
-  return { profile: null, loading: false }
+  if (ctx) return { profile: ctx.profile, loading: ctx.profileLoading, refreshProfile: ctx.refreshProfile }
+  return { profile: null, loading: false, refreshProfile: () => {} }
 }
 
 /** Rooms are read once for the whole app, so leaving a room or switching a tab
