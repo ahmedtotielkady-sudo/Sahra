@@ -97,10 +97,29 @@ function useAuthUserRaw() {
 }
 
 function useSettingsRaw() {
-  const { data, loading } = useLiveShared('settings', { limit: 1 })
-  const row = data && data.length ? data[0] : null
-  const settings = useMemo(() => ({ ...DEFAULT_SETTINGS, ...(row || {}) }), [row])
-  return { settings, settingsId: row ? row.id : 'main', loading }
+  const [remote, setRemote] = useState({})
+  const [loading, setLoading] = useState(true)
+  useEffect(() => {
+    let alive = true
+    let timer
+    const load = async () => {
+      try {
+        const res = await sdkFetch('/api/settings/public', { headers: getHeaders() }, { route: 'settings/public' })
+        if (!res.ok) await throwFromResponse(res, 'Settings load failed', 'settings/public')
+        const body = await res.json()
+        if (alive) setRemote(body.settings && typeof body.settings === 'object' ? body.settings : {})
+      } catch {
+        // Keep safe defaults and retry on the next poll.
+      } finally {
+        if (alive) setLoading(false)
+      }
+    }
+    void load()
+    timer = setInterval(load, 15000)
+    return () => { alive = false; clearInterval(timer) }
+  }, [])
+  const settings = useMemo(() => ({ ...DEFAULT_SETTINGS, ...remote }), [remote])
+  return { settings, settingsId: 'server', loading }
 }
 
 function useWalletRaw(user) {
