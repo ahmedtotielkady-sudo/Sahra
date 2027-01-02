@@ -324,7 +324,8 @@ export default function OwnerPanel() {
       setErr('اربط الحساب القديم بحساب السيرفر أولاً قبل الحظر أو فك الحظر.')
       return
     }
-    const active = !!profile.banned
+    // Use the current server state; legacy profile flags may be stale after an admin action.
+    const active = !linked.active
     await act('ban-' + profile.id, async () => {
       const res = await sdkFetch('/api/admin/users/' + encodeURIComponent(linked.id) + '/status', {
         method: 'PATCH', headers: getHeaders(),
