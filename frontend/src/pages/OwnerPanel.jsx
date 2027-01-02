@@ -118,6 +118,8 @@ export default function OwnerPanel() {
   const [settingsForm, setSettingsForm] = useState({ appName: 'سهرة', announcement: '', payChannel: '', payName: '', payWallet: '', topupNote: '', minTopup: '50' })
   const [payoutItems, setPayoutItems] = useState([])
   const [payoutLoading, setPayoutLoading] = useState(false)
+  const [payoutAuditItems, setPayoutAuditItems] = useState([])
+  const [payoutAuditLoading, setPayoutAuditLoading] = useState(false)
 
   const refresh = useCallback(() => {
     const next = {}
@@ -498,6 +500,17 @@ export default function OwnerPanel() {
     } catch (error) { message(error.message || 'تعذر تحميل طلبات السحب.') }
     finally { setPayoutLoading(false) }
   }
+  async function loadPayoutAudit() {
+    if (!API_BASE) return
+    setPayoutAuditLoading(true)
+    try {
+      const response = await fetch(API_BASE + '/api/admin/payouts/audit', { headers: { Authorization: 'Bearer ' + auth.getToken() } })
+      const payload = await response.json().catch(() => ({}))
+      if (!response.ok) throw new Error(payload.error || 'تعذر تحميل سجل تدقيق السحب')
+      setPayoutAuditItems(Array.isArray(payload.items) ? payload.items : [])
+    } catch (error) { message(error.message || 'تعذر تحميل سجل تدقيق السحب.') }
+    finally { setPayoutAuditLoading(false) }
+  }
   async function reviewPayout(item, decision) {
     const note = window.prompt(decision === 'approve' ? 'ملاحظة اعتماد الطلب (اختياري)' : 'سبب رفض الطلب (اختياري)', '')
     if (note === null) return
@@ -524,7 +537,7 @@ export default function OwnerPanel() {
     } catch (error) { message(error.message || 'تعذر تسجيل الدفع.') }
     finally { setBusy('') }
   }
-  useEffect(() => { if (isOwner && tab === 'payouts') loadPayouts() }, [isOwner, tab])
+  useEffect(() => { if (isOwner && tab === 'payouts') { loadPayouts(); loadPayoutAudit() } }, [isOwner, tab])
 
   if (!isOwner) return <div className="flex-1 grid place-items-center p-6"><div className="max-w-sm text-center"><Lock size={32} className="mx-auto mb-4 text-rose-300"/><h2 className="mb-2 text-xl font-bold">هذه الصفحة للمالك فقط</h2><p className="mb-5 text-sm text-white/45">صلاحية المالك محفوظة محليًا على هذا الجهاز.</p><button onClick={() => navigate('/')} className={PRIMARY}>العودة</button></div></div>
 
@@ -643,6 +656,11 @@ export default function OwnerPanel() {
         {item.status === 'approved' && <button className={PRIMARY} disabled={!!busy} onClick={() => markPayoutPaid(item)}>تسجيل التحويل كمدفوع</button>}
       </article>)}
       {!payoutItems.length && !payoutLoading && API_BASE && <Empty text="لا توجد طلبات سحب مسجلة على السيرفر."/>}
+      <div className="mt-5 rounded-2xl border border-white/10 bg-white/[.035] p-4">
+        <div className="mb-3 flex items-center justify-between gap-3"><div><h3 className="font-bold">سجل تدقيق قرارات السحب</h3><p className="mt-1 text-xs text-white/40">سجل إداري للقبول والرفض وتسجيل الدفع.</p></div><button className={BTN} onClick={loadPayoutAudit} disabled={payoutAuditLoading}><RefreshCw size={14} className={payoutAuditLoading ? 'inline animate-spin' : 'inline'}/> تحديث السجل</button></div>
+        {payoutAuditItems.map(entry => <article key={entry._id} className="mb-2 rounded-xl border border-white/10 bg-black/10 p-3"><div className="flex flex-wrap items-center justify-between gap-2"><b className="text-sm">{({ 'withdrawal.approved':'اعتماد طلب سحب', 'withdrawal.rejected':'رفض طلب سحب', 'withdrawal.paid':'تسجيل الدفع' })[entry.action] || entry.action}</b><span className="text-[11px] text-white/40">{dateOf(entry.createdAt)}</span></div><p className="mt-1 break-all text-[11px] text-white/40">رقم الطلب: {String(entry.withdrawalId || '—')} · المسؤول: {String(entry.actorId || '—')}</p>{entry.note && <p className="mt-2 text-xs text-white/65">الملاحظة: {entry.note}</p>}{entry.paymentReference && <p className="mt-1 break-all text-xs text-emerald-200">مرجع الدفع: {entry.paymentReference}</p>}</article>)}
+        {!payoutAuditItems.length && !payoutAuditLoading && API_BASE && <Empty text="لا توجد قرارات مسجلة في سجل التدقيق."/>}
+      </div>
     </section>}
 
     {tab === 'wallet' && <section className="space-y-3"><div className="rounded-2xl border border-white/10 bg-white/[.04] p-4"><h3 className="mb-3 font-bold">تعديل رصيد مستخدم</h3><div className="grid gap-3 sm:grid-cols-2"><Field label="ID المستخدم" value={walletUserId} onChange={setWalletUserId} placeholder="أدخل ID المستخدم"/><SelectField label="العملية" value={walletMode} onChange={setWalletMode}><option value="grant">إضافة عملات</option><option value="deduct">خصم عملات</option></SelectField><Field label="عدد العملات" value={walletAmount} onChange={setWalletAmount} type="number"/><Field label="سبب العملية" value={walletReason} onChange={setWalletReason}/></div><button className={PRIMARY + ' mt-3 w-full'} onClick={adjustWallet}><Coins size={14} className="inline"/> تنفيذ وتسجيل الحركة</button></div><div className="space-y-2">{walletRows.filter(r => JSON.stringify(r).toLowerCase().includes(query.toLowerCase())).slice().reverse().map(r => <article key={r.id} className="flex items-center justify-between gap-2 rounded-xl border border-white/10 bg-white/[.035] p-3"><div className="min-w-0"><b>{nameFor(r.userId)}</b><p className="mt-1 text-xs text-white/45">{r.kind || 'حركة'} · {r.note || '—'} · {dateOf(r.createdAt)}</p></div><b className={Number(r.amount) < 0 ? 'text-rose-300' : 'text-emerald-300'} dir="ltr">{Number(r.amount) > 0 ? '+' : ''}{Number(r.amount || 0).toLocaleString('en-US')}</b></article>)}{!walletRows.length && <Empty text="لا توجد حركات محفظة."/>}</div></section>}
