@@ -126,10 +126,10 @@ export default function OwnerPanel() {
     let alive = true
     const loadPackages = async () => {
       try {
-        const res = await sdkFetch('/api/data/packages?limit=100', { headers: getHeaders() }, { route: 'data/packages' })
-        if (!res.ok) await throwFromResponse(res, 'Package list failed', 'data/packages')
+        const res = await sdkFetch('/api/admin/packages', { headers: getHeaders() }, { route: 'admin/packages' })
+        if (!res.ok) await throwFromResponse(res, 'Package list failed', 'admin/packages')
         const data = await res.json()
-        if (alive) setPackages((Array.isArray(data.items) ? data.items : []).map(row => ({ id: row.id, ...row.data })))
+        if (alive) setPackages(Array.isArray(data.items) ? data.items : [])
       } catch (error) { if (alive) setErr(error.message || 'تعذر تحميل الباقات') }
     }
     void loadPackages()
@@ -372,16 +372,16 @@ export default function OwnerPanel() {
       return
     }
     await act('add-pkg', async () => {
-      const res = await sdkFetch('/api/data/packages', {
+      const res = await sdkFetch('/api/admin/packages', {
         method: 'POST', headers: getHeaders(),
-        body: JSON.stringify({ data: {
+        body: JSON.stringify({
           name: newPkg.name.trim() || `${coins} عملة`, coins, price, bonus,
           sortOrder: packages.length + 1, active: true,
-        } }),
+        }),
       }, { route: 'data/packages/create' })
-      if (!res.ok) await throwFromResponse(res, 'Package create failed', 'data/packages/create')
-      const row = await res.json()
-      setPackages(rows => [...rows, { id: row.id, ...row.data }])
+      if (!res.ok) await throwFromResponse(res, 'Package create failed', 'admin/packages/create')
+      const data = await res.json()
+      setPackages(rows => [...rows, data.item])
       setNewPkg({ name: '', coins: '', price: '', bonus: '' })
       setNotice('تمت إضافة باقة الشحن على السيرفر')
     })
@@ -394,36 +394,36 @@ export default function OwnerPanel() {
         coins: Number(edit[p.id + '-coins'] ?? p.coins),
         price: Number(edit[p.id + '-price'] ?? p.price),
       }
-      const res = await sdkFetch('/api/data/packages/' + encodeURIComponent(p.id), {
-        method: 'PATCH', headers: getHeaders(), body: JSON.stringify({ data: patch }),
-      }, { route: 'data/packages/update' })
-      if (!res.ok) await throwFromResponse(res, 'Package update failed', 'data/packages/update')
-      const row = await res.json()
-      setPackages(rows => rows.map(item => item.id === p.id ? { id: row.id, ...row.data } : item))
+      const res = await sdkFetch('/api/admin/packages/' + encodeURIComponent(p.id), {
+        method: 'PATCH', headers: getHeaders(), body: JSON.stringify(patch),
+      }, { route: 'admin/packages/update' })
+      if (!res.ok) await throwFromResponse(res, 'Package update failed', 'admin/packages/update')
+      const data = await res.json()
+      setPackages(rows => rows.map(item => item.id === p.id ? data.item : item))
       setNotice('تم حفظ الباقة على السيرفر')
     })
   }
 
   async function togglePackage(p) {
     await act('pkg-' + p.id, async () => {
-      const res = await sdkFetch('/api/data/packages/' + encodeURIComponent(p.id), {
-        method: 'PATCH', headers: getHeaders(), body: JSON.stringify({ data: { active: p.active === false } }),
-      }, { route: 'data/packages/toggle' })
-      if (!res.ok) await throwFromResponse(res, 'Package status update failed', 'data/packages/toggle')
-      const row = await res.json()
-      setPackages(rows => rows.map(item => item.id === p.id ? { id: row.id, ...row.data } : item))
+      const res = await sdkFetch('/api/admin/packages/' + encodeURIComponent(p.id), {
+        method: 'PATCH', headers: getHeaders(), body: JSON.stringify({ active: p.active === false }),
+      }, { route: 'admin/packages/toggle' })
+      if (!res.ok) await throwFromResponse(res, 'Package status update failed', 'admin/packages/toggle')
+      const data = await res.json()
+      setPackages(rows => rows.map(item => item.id === p.id ? data.item : item))
       setNotice(p.active === false ? 'تم تشغيل الباقة' : 'تم إيقاف الباقة')
     })
   }
 
   async function removePackage(p) {
     await act('pkg-' + p.id, async () => {
-      const res = await sdkFetch('/api/data/packages/' + encodeURIComponent(p.id), {
+      const res = await sdkFetch('/api/admin/packages/' + encodeURIComponent(p.id), {
         method: 'DELETE', headers: getHeaders(),
-      }, { route: 'data/packages/delete' })
-      if (!res.ok) await throwFromResponse(res, 'Package delete failed', 'data/packages/delete')
-      setPackages(rows => rows.filter(item => item.id !== p.id))
-      setNotice('تم حذف الباقة')
+      }, { route: 'admin/packages/delete' })
+      if (!res.ok) await throwFromResponse(res, 'Package delete failed', 'admin/packages/delete')
+      setPackages(rows => rows.map(item => item.id === p.id ? { ...item, active: false } : item))
+      setNotice('تم إيقاف الباقة وحفظ سجلها')
     })
   }
 
