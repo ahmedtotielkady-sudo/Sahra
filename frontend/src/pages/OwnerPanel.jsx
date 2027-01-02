@@ -836,7 +836,6 @@ export default function OwnerPanel() {
                 </div>
               )}
             </div>
-            </div>
           </div>
         )}
 
