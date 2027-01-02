@@ -36,7 +36,7 @@ const memberSchema = z.object({ userId: z.string().regex(/^[a-f0-9]{24}$/i) }).s
 export const roomMessageSchema = z.object({
   kind: z.enum(['text', 'voice']).default('text'),
   text: z.string().trim().min(1).max(2000),
-  audioUrl: z.string().url().max(2048).optional()
+  audioUrl: z.string().url().max(2048).refine(value => { try { return new URL(value).protocol === 'https:'; } catch { return false; } }, 'HTTPS audio URL required').optional()
 }).strict().superRefine((value, ctx) => {
   if (value.kind === 'voice' && !value.audioUrl) {
     ctx.addIssue({ code: 'custom', path: ['audioUrl'], message: 'A voice message URL is required' });
