@@ -75,7 +75,6 @@ export default function WalletPage() {
   function closeSheet() {
     setSelected(null)
     setPayerNumber('')
-    setFile(null)
     setErr('')
   }
 
@@ -215,18 +214,9 @@ export default function WalletPage() {
                       {r.status === 'approved' ? 'مقبول' : r.status === 'rejected' ? 'مرفوض' : 'قيد المراجعة'}
                     </span>
                   </div>
-                  {(r.payerNumber || r.receiptUrl) && (
-                    <div className="flex flex-wrap items-center gap-2 mt-2 ps-7">
-                      {r.payerNumber && (
-                        <span className="text-[10px] rounded-full bg-white/[0.06] text-white/50 px-2 py-1">
-                          من الرقم: <span dir="ltr">{r.payerNumber}</span>
-                        </span>
-                      )}
-                      {r.receiptUrl && (
-                        <span className="text-[10px] rounded-full bg-violet-500/[0.15] text-violet-200 px-2 py-1 flex items-center gap-1">
-                          <ImageIcon size={10} /> إيصال مُرفق
-                        </span>
-                      )}
+                  {r.payerNumber && (
+                    <div className="mt-2 ps-7 text-[10px] text-white/50">
+                      من الرقم: <span dir="ltr">{r.payerNumber}</span>
                     </div>
                   )}
                 </div>
