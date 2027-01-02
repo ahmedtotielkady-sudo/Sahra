@@ -542,8 +542,8 @@ export default function OwnerPanel() {
     })
   }
 
-  const pending = requests.filter((r) => r.status === 'pending')
-  const agents = profiles.filter((p) => p.role === 'agent')
+  const pending = serverTopups.length + serverHosts.filter(host => host.status === 'pending').length
+  const agents = serverHosts.filter(host => host.status === 'active')
 
   return (
     <div className="flex-1 min-h-0 overflow-y-auto px-4 md:px-8 pt-[calc(env(safe-area-inset-top,0px)+0.9rem)] pb-28 md:pb-10">
@@ -600,7 +600,7 @@ export default function OwnerPanel() {
         {tab === 'overview' && (
           <div className="space-y-4">
             <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
-              <Stat icon={Users} label="مستخدم" value={fmt(profiles.length)} tone="violet" />
+              <Stat icon={Users} label="مستخدم" value={fmt(serverUsers.length)} tone="violet" />
               <Stat icon={Radio} label="غرفة" value={fmt(serverRooms.length)} tone="emerald" />
               <Stat icon={MessageCircle} label="رسالة" value={fmt(stats.messages)} tone="rose" />
               <Stat icon={Coins} label="عملات متداولة" value={fmt(stats.coins)} tone="amber" />
@@ -612,7 +612,7 @@ export default function OwnerPanel() {
                   <BadgeCheck size={15} className="text-violet-300" /> الوكلاء ({fmt(agents.length)})
                 </p>
                 {agents.length === 0 ? (
-                  <p className="text-xs text-white/[0.35]">لا وكلاء بعد — رقّ حساباً من تبويب المستخدمون أو وافق على طلب وكيل.</p>
+                  <p className="text-xs text-white/[0.35]">لا يوجد مضيفون معتمدون على السيرفر بعد.</p>
                 ) : (
                   <div className="space-y-1.5">
                     {agents.slice(0, 6).map((a) => (
@@ -621,7 +621,7 @@ export default function OwnerPanel() {
                           {(a.name || 'و').slice(0, 1)}
                         </span>
                         <span className="truncate flex-1">{a.name || 'وكيل'}</span>
-                        <span className="text-amber-200">{fmt(coinsByUser[a.userId] || 0)}</span>
+                        <span className="text-amber-200">{a.publicId || 'مضيف'}</span>
                       </div>
                     ))}
                   </div>
@@ -942,9 +942,8 @@ export default function OwnerPanel() {
                   </span>
                 </div>
                 <p className="text-[11px] text-white/50">
-                  صاحبها: {a.ownerId || '—'}
-                  
-                  {a.contact || ''}
+                  صاحبها: {serverUsers.find(row => row.id === String(a.ownerId))?.displayName || serverUsers.find(row => row.id === String(a.ownerId))?.email || 'حساب غير ظاهر في القائمة الحالية'}
+                  {a.contact ? ' · ' + a.contact : ''}
                 </p>
                 
 
