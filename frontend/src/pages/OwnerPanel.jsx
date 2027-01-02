@@ -369,13 +369,14 @@ export default function OwnerPanel() {
 
   async function saveSettings(patch) {
     await act('settings', async () => {
-      await db.upsertShared(
-        'settings',
-        { ...patch },
-        'main',
-        { groupId: APP_GROUP, visibleTo: 'public' }
-      )
-      setNotice('تم حفظ الإعدادات')
+      const res = await sdkFetch('/api/admin/settings', {
+        method: 'PUT',
+        headers: getHeaders(),
+        body: JSON.stringify(patch),
+      }, { route: 'admin/settings' })
+      if (!res.ok) await throwFromResponse(res, 'Settings save failed', 'admin/settings')
+      setEdit({})
+      setNotice('تم حفظ الإعدادات على سيرفر سهرة')
     })
   }
 
