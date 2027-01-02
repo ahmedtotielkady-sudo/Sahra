@@ -70,6 +70,20 @@ The initial collection allow-list is `gifts`, `messages`, `packages`, `profiles`
 **Compatibility warning:** these are Sahra-owned REST routes, not yet a drop-in replacement for the old `db.js` action transport. Do not switch the frontend to them until the adapter and shared authorization model are implemented and end-to-end tested. This first CRUD slice is intentionally user-scoped; it is not yet sufficient for room-wide chat, public rooms, agency data, or administrative shared views.
 
 
+## Sahra room API — current migration slice
+
+The frontend room directory and room lifecycle now use the authenticated Sahra API:
+
+- `GET /api/rooms` lists active rooms and returns the host identity from the authenticated user database.
+- `POST /api/data/rooms` creates a room owned by the current account. A partial unique MongoDB index enforces at most one active room per account, including concurrent create requests.
+- `PATCH /api/data/rooms/:id` and `DELETE /api/data/rooms/:id` update or remove a room owned by the signed-in account.
+- `GET /api/rooms/:roomId/messages` and `POST /api/rooms/:roomId/messages` read and send authenticated text/voice messages for room members.
+- `DELETE /api/rooms/:roomId/messages/:messageId` allows the message author, room owner, or current owner/admin to remove a message.
+
+Room messages are stored under the room owner's record scope; sender identity and display name are derived server-side, never trusted from client-supplied fields. The room screen polls the message endpoint while realtime delivery is not yet implemented. Voice messages currently accept a previously uploaded HTTPS audio URL; server-managed media upload and retention remain separate work.
+
+The room create/edit/delete and message routes are not a production cutover by themselves. Validate them against a configured staging API and a replica-set-capable MongoDB before release. Existing legacy room records are not automatically migrated by these routes.
+
 ## LiveKit voice token endpoint
 
 Configure these server-only Railway environment variables (never put the API secret in the frontend):
