@@ -8,11 +8,10 @@ import {
 import { auth } from '../lib/auth'
 import { getHeaders } from '../lib/_headers'
 import { sdkFetch } from '../lib/_fetch'
-import { db } from '../lib/db'
 import { realtime } from '../lib/realtime'
 import { audio } from '../lib/audio'
 import {
-  useAuthUser, useMyProfile, useSettings, useWallet, useRooms, roleOf, APP_GROUP, fmt,
+  useAuthUser, useMyProfile, useSettings, useWallet, useRooms, fmt,
   roomCode, clockOf, initialsOf,
 } from '../hooks/useApp'
 import TopBar from '../components/TopBar'
@@ -73,7 +72,6 @@ export default function Room() {
   const { settings } = useSettings()
   const { profile } = useMyProfile(user)
   const { balance } = useWallet(user)
-  const role = roleOf(profile, isOwner)
   const myName = profile?.name || user?.displayName || 'مستخدم'
 
   const { rooms, loading: roomsLoading } = useRooms()
