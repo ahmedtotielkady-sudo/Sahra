@@ -70,6 +70,14 @@ const publicUser = user => ({
   banned: !user.active
 });
 
+async function profilePayload(user) {
+  const profile = publicUser(user);
+  const Host = mongoose.models.SahraHost;
+  if (Host && await Host.exists({ userId: user._id, status: 'active' })) profile.role = 'agent';
+  return profile;
+}
+
+
 async function requireAuth(req, res, next) {
   const token = (req.headers.authorization || '').replace(/^Bearer\s+/i, '');
   try {
@@ -161,7 +169,7 @@ app.get('/api/profile/me', requireAuth, async (req, res, next) => {
   try {
     const user = await User.findById(req.claims.sub);
     if (!user || !user.active) return res.status(401).json({ error: 'UNAUTHORIZED' });
-    res.json({ profile: publicUser(user) });
+    res.json({ profile: await profilePayload(user) });
   } catch (e) { next(e); }
 });
 
