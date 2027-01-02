@@ -22,7 +22,13 @@ export function mountLiveKitRoutes(app, { requireAuth, roomPermission }) {
       if (!parsed.success) return res.status(400).json({ error: 'INVALID_ROOM_ID' });
       const roomId = parsed.data;
       const permission = await roomPermission(roomId, req.claims.sub);
-      if (!permission.allowed) return res.status(404).json({ error: 'ROOM_NOT_FOUND' });
+      const isAdmin = ['owner', 'admin'].includes(req.claims.role);
+      if (!permission.room || (!permission.allowed && !isAdmin)) return res.status(404).json({ error: 'ROOM_NOT_FOUND' });
+      const roomData = permission.room.data || {};
+      const kickedIds = Array.isArray(roomData.kickedIds) ? roomData.kickedIds.map(String) : [];
+      const mutedIds = Array.isArray(roomData.mutedIds) ? roomData.mutedIds.map(String) : [];
+      if (!permission.owner && !isAdmin && roomData.isActive === false) return res.status(403).json({ error: 'ROOM_CLOSED' });
+      if (!permission.owner && !isAdmin && kickedIds.includes(String(req.claims.sub))) return res.status(403).json({ error: 'ROOM_ACCESS_REVOKED' });
 
       const { LIVEKIT_URL, LIVEKIT_API_KEY, LIVEKIT_API_SECRET } = process.env;
       if (!LIVEKIT_URL || !LIVEKIT_API_KEY || !LIVEKIT_API_SECRET) {
@@ -36,7 +42,7 @@ export function mountLiveKitRoutes(app, { requireAuth, roomPermission }) {
       const roomName = `sahra-${roomId}`;
       const token = await createRoomToken({
         roomId, userId: identity, apiKey: LIVEKIT_API_KEY, apiSecret: LIVEKIT_API_SECRET,
-        canPublish: permission.owner || Boolean(permission.access?.speakerSeats?.some(seat => String(seat.userId) === identity))
+        canPublish: !mutedIds.includes(identity) && (permission.owner || Boolean(permission.access?.speakerSeats?.some(seat => String(seat.userId) === identity)))
       });
       res.json({ serverUrl: LIVEKIT_URL, roomName, identity, token, expiresIn: 3600 });
     } catch (error) { next(error); }
